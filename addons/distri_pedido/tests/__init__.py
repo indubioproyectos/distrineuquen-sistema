@@ -155,3 +155,4 @@ from . import test_v129_48_reclamar
 from . import test_v129_48_login
 from . import test_v129_49_nombre_comercio
 from . import test_v129_50
+from . import test_v129_51_correo
