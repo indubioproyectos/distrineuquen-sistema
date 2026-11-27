@@ -1,0 +1,36 @@
+schema: spec-driven
+context: |
+  Project: odoo-lab, DistriNeuquen Odoo 19 deployment (Docker compose, Postgres).
+  Main custom addon: addons/distri_pedido (version 19.0.1.129.x). Other: oca-addons, practica/.
+  Stack: Python (Odoo 19 ORM/controllers), XML views/data, OWL/JS static assets, shell scripts.
+  Production (DB distri_lab, containers odoo-lab-odoo-1, odoo-lab-db-1, /srv/odoo-lab/prod) is OFF LIMITS.
+  Tests run only on the copy DB distri_prueba. Code comments/artifacts in English.
+  Active change branch: feat/pasar-pedido. practica/* uncommitted edits are not ours.
+strict_tdd: true
+delivery_strategy: auto-chain
+review_budget_lines: 400
+testing:
+  runner:
+    framework: Odoo TransactionCase (odoo.tests)
+    command: >-
+      NAME=distri-prueba-tests scripts/l10n_ar/lab.sh odoo -d distri_prueba -u distri_pedido
+      --test-tags <tags> --stop-after-init --http-port 8169 --db-filter '^distri_prueba$'
+      --workers 0 --max-cron-threads 0 --no-database-list --smtp=127.0.0.1 --smtp-port=9
+      --log-level=test
+    cwd: /srv/odoo-lab
+    reference: run/prueba-2026-11-16/correr-tests.sh
+    tags: "per-version tag like distri_v129_58; whole suite: /distri_pedido"
+  layers: {unit: true, integration: true, e2e: false}
+  coverage: false
+  linter: false
+  type_checker: false
+  formatter: false
+  known_failures: "pre-existing in v129_24/31/38/39 (data and locale issues on the copy)"
+rules:
+  proposal: [keep scope within 400 changed lines per slice]
+  specs: [Given/When/Then scenarios]
+  design: [never touch prod DB or containers]
+  tasks: [include Review Workload Guard forecast, auto-chain slices]
+  apply: [write failing TransactionCase first, run on distri_prueba only, no commits unless asked]
+  verify: [run tagged tests on distri_prueba; ignore known pre-existing failures]
+  archive: [merge deltas into openspec/specs]
