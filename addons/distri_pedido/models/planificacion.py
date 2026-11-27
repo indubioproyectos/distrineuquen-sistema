@@ -47,7 +47,7 @@ from odoo import api, fields, models
 from odoo.exceptions import UserError, ValidationError
 
 from .despacho import ar_time, can_self_dispatch, first_name
-from .reparto import TRIPS, _money
+from .reparto import _money
 from .reparto_cliente import today_ar
 
 PLANNING_GROUP = "distri_pedido.grupo_administracion"
@@ -283,15 +283,27 @@ class DistriRoutePlanning(models.Model):
     # ------------------------------------------------------------ actions
 
     @api.model
-    def planning_create(self, day=None, trip="1", driver=None):
+    def _planning_trip_number(self, value):
+        """The trip typed in «Nueva ruta» (a number or its text): a whole
+        number from 1 up, no upper limit. None means the first trip."""
+        if value is None:
+            return 1
+        if isinstance(value, bool):
+            raise UserError("Elegí el viaje.")
+        text = str(value).strip()
+        if not text.isascii() or not text.isdigit() or int(text) < 1:
+            raise UserError("Elegí el viaje: un número entero desde 1.")
+        return int(text)
+
+    @api.model
+    def planning_create(self, day=None, trip=1, driver=None):
         """«Nueva ruta»: an empty route of the day (today or later), with or
         without its driver."""
         check_planner(self.env)
         day = fields.Date.to_date(day) if day else today_ar()
         if day < today_ar():
             raise UserError("Las rutas nuevas son de hoy en adelante.")
-        if trip not in dict(TRIPS):
-            raise UserError("Elegí el viaje.")
+        trip = self._planning_trip_number(trip)
         driver = driver or self.env["res.users"]
         if driver:
             self._planning_check_driver(driver)
@@ -592,7 +604,6 @@ class DistriRoutePlanning(models.Model):
             "pickup_count": self.env["sale.order"].sudo().search_count(
                 pickup + [("distri_entrega", "=", "retira")]),
             "drivers": [{"id": u.id, "name": u.name} for u in drivers],
-            "trips": TRIPS,
         }
 
     @api.model
@@ -743,7 +754,7 @@ class DistriRoutePlanning(models.Model):
             "twin": self._planning_twin_warning(),
             # 19.0.1.119.0: a customer of the route with another open order
             "siblings": self._planning_sibling_notes(),
-            "next_trip": next((t for t, _ in TRIPS if t > (self.trip or "1")), None)
+            "next_trip": (self.trip or 1) + 1
             if self.state != "draft" and self.driver_id and self.date == today_ar() else None,
             "sheet_url": "/report/pdf/distri_pedido.hoja_ruta_documento/%s" % self.id,
             "remitos_url": "/report/pdf/distri_pedido.remitos_ruta_documento/%s" % self.id,

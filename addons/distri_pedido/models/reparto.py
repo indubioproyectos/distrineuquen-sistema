@@ -71,7 +71,6 @@ SENT_TO_VENDOR = [
     ("unknown", "No sabe"),
 ]
 
-TRIPS = [("1", "Viaje 1"), ("2", "Viaje 2")]
 
 ROUTE_KINDS = [
     ("route", "Reparto"),
@@ -121,6 +120,9 @@ class DistriRoute(models.Model):
     _inherit = ["mail.thread"]
     _order = "date desc, trip, id desc"
 
+    _trip_positive = models.Constraint(
+        "CHECK(trip >= 1)", "El viaje es un número entero desde 1.")
+
     name = fields.Char(string="Ruta", compute="_compute_name", store=True)
     # "depot": one per user and day, holds the deliveries at the depot
     # (deposito.py) with the same stops, returns and promises as a route.
@@ -132,7 +134,7 @@ class DistriRoute(models.Model):
     )
     date = fields.Date(string="Fecha", required=True, default=lambda self: today_ar(),
                        tracking=True)
-    trip = fields.Selection(TRIPS, string="Viaje", required=True, default="1")
+    trip = fields.Integer(string="Viaje", required=True, default=1)
     zone_ids = fields.Many2many("distri.zona", string="Zonas")
     state = fields.Selection(ROUTE_STATES, string="Estado", default="draft",
                              required=True, tracking=True, copy=False)
@@ -241,7 +243,7 @@ class DistriRoute(models.Model):
                 route.name = "Depósito · %s · %s" % (route.driver_id.name or "", day)
                 continue
             route.name = "%s · %s · Viaje %s" % (
-                route.driver_id.name or "Sin repartidor", day, route.trip or "")
+                route.driver_id.name or "Sin repartidor", day, route.trip or 1)
 
     @api.depends("state", "date", "kind")
     def _compute_depot_status(self):
@@ -474,7 +476,7 @@ class DistriRoute(models.Model):
             "name": self.name,
             "state": self.state,
             "state_label": dict(ROUTE_STATES).get(self.state, ""),
-            "title": "Viaje %s%s" % (self.trip or "", " · %s" % ", ".join(
+            "title": "Viaje %s%s" % (self.trip or 1, " · %s" % ", ".join(
                 self.zone_ids.mapped("name")) if self.zone_ids else ""),
             "detail": " · ".join(b for b in bits if b),
         }

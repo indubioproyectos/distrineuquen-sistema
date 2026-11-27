@@ -183,7 +183,7 @@ class TestRepartoV113(RepartoMixin, HttpCase):
     def test_a3_two_routes_on_route_first(self):
         first = self._route(self.o1)                          # draft, older
         second = self._route(self.o2, on_road=True)           # on the road
-        second.sudo().trip = "2"
+        second.sudo().trip = 2
         self.authenticate(self.driver.login, self.driver.login)
         data = self._get("/reparto/api/route")
         self.assertEqual([r["id"] for r in data["routes"]], [second.id, first.id])
@@ -305,7 +305,7 @@ class TestPlanningTwinV113(PlanningMixin, HttpCase):
         self.assertTrue(res["ok"], res)
         self.assertIn("Ojo: Repartidor ya tiene otra ruta del mismo día y viaje", res["message"])
         second = self.env["distri.route"].search(
-            [("driver_id", "=", self.driver.id), ("date", "=", today_ar()), ("trip", "=", "1")],
+            [("driver_id", "=", self.driver.id), ("date", "=", today_ar()), ("trip", "=", 1)],
             order="id desc", limit=1)
         self.assertNotEqual(second, first)
         self.assertIn(first._planning_title(), second._planning_twin_warning())
@@ -319,10 +319,10 @@ class TestPlanningTwinV113(PlanningMixin, HttpCase):
         res = self._post("repartidor", {"route_id": empty.id, "driver_id": self.driver.id}).json()
         self.assertTrue(res["ok"], res)
         self.assertIn("otras 2 rutas", res["message"])
-        trip2 = self._new_route(self.other_driver, trip="2")
+        trip2 = self._new_route(self.other_driver, trip=2)
         self.assertFalse(trip2._planning_twin_warning())
         # the backend form warns too (onchange), never blocks
         form_route = self.env["distri.route"].new({
-            "kind": "route", "driver_id": self.driver.id, "date": today_ar(), "trip": "1"})
+            "kind": "route", "driver_id": self.driver.id, "date": today_ar(), "trip": 1})
         warning = form_route._onchange_planning_twin()
         self.assertIn("Ojo", warning["warning"]["message"])

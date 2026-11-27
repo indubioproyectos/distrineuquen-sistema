@@ -65,7 +65,7 @@ class PlanningMixin(RepartoMixin):
     def _planner(self, user=None):
         return self.env["distri.route"].with_user(user or self.admin)
 
-    def _new_route(self, driver=None, trip="1", user=None):
+    def _new_route(self, driver=None, trip=1, user=None):
         return self._planner(user).planning_create(today_ar(), trip, driver)
 
     def _move(self, order, route=None, before=None, user=None):
@@ -155,7 +155,7 @@ class TestPlanificacion(PlanningMixin, HttpCase):
         twin = self._new_route(self.driver)
         self.assertIn("Ojo", twin._planning_twin_warning())
         twin.sudo().unlink()
-        self.assertEqual(self._new_route(self.driver, trip="2")._planning_title(), "Ruta 1 · Viaje 2")
+        self.assertEqual(self._new_route(self.driver, trip=2)._planning_title(), "Ruta 1 · Viaje 2")
         with self.assertRaisesRegex(UserError, "de hoy en adelante"):
             self._planner().planning_create(fields.Date.subtract(today_ar(), days=1), "1")
         with self.assertRaisesRegex(UserError, "permiso de reparto"):
@@ -225,9 +225,9 @@ class TestPlanificacion(PlanningMixin, HttpCase):
         # the departed column offers the next trip, which the board creates
         column = {c["id"]: c for c in self._planner()._planning_board()["columns"]}[self.r1.id]
         self.assertFalse(column["editable"])
-        self.assertEqual(column["next_trip"], "2")
+        self.assertEqual(column["next_trip"], 2)
         self.assertEqual(column["locked"], "Ya salió: los cambios de paradas los hace el repartidor.")
-        trip2 = self._new_route(self.driver, trip="2")
+        trip2 = self._new_route(self.driver, trip=2)
         self._move(self.o3, trip2)
         self.assertEqual(self.o3.distri_stop_ids.route_id, trip2)
 
@@ -305,7 +305,7 @@ class TestPlanificacion(PlanningMixin, HttpCase):
         res = self._post("nueva", {"trip": "2", "driver_id": ""}).json()
         self.assertTrue(res["ok"])
         self.assertIn("Ruta 1 · Viaje 2", res["message"])
-        new = self.env["distri.route"].search([("trip", "=", "2"), ("driver_id", "=", False),
+        new = self.env["distri.route"].search([("trip", "=", 2), ("driver_id", "=", False),
                                                ("date", "=", today_ar())])
         res = self._post("repartidor", {"route_id": new.id, "driver_id": self.driver.id}).json()
         self.assertTrue(res["ok"])

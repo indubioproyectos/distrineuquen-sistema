@@ -165,3 +165,4 @@ from . import test_v129_55_total_deuda
 from . import test_v129_56_mostrador
 from . import test_v129_58_operacion_alfanumerica
 from . import test_v129_59_nueva_venta_precio
+from . import test_trip_integer

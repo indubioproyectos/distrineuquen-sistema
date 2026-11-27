@@ -156,7 +156,7 @@ class Rutas(http.Controller):
         Route = env["distri.route"]
         if action == "nueva":
             driver = env["res.users"].browse(_int(form.get("driver_id"))).exists()
-            route = Route.planning_create(day, form.get("trip") or "1", driver)
+            route = Route.planning_create(day, form.get("trip") or 1, driver)
             # 19.0.1.113.0: a second route of the same day and trip is warned
             return " ".join(filter(None, ["Listo: %s." % route._planning_title(),
                                           route._planning_twin_warning()]))

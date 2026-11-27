@@ -49,9 +49,7 @@
         <form class="rt-pop" data-rt-form="nueva">
           <b>Nueva ruta de <t t-esc="b['day_text'].lower()"/></b>
           <label for="rt-new-trip">Viaje</label>
-          <select id="rt-new-trip" name="trip" class="rt-inp">
-            <option t-foreach="b['trips']" t-as="t" t-att-value="t[0]" t-esc="t[1]"/>
-          </select>
+          <input id="rt-new-trip" name="trip" class="rt-inp" type="number" min="1" step="1" value="1" required="required"/>
           <label for="rt-new-driver">Repartidor</label>
           <select id="rt-new-driver" name="driver_id" class="rt-inp">
             <option value="">Lo elijo después</option>
