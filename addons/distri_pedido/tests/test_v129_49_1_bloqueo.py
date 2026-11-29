@@ -50,6 +50,11 @@ class TestV129491Bloqueo(PedidoAbiertoMixin, RepartoMixin, AccountTestInvoicingH
         cls.env["res.config.settings"].create({"group_product_pricelist": True}).execute()
         cls.env["website"].search([]).company_id = cls.env.company
         Pricelist = cls.env["product.pricelist"]
+        # a copy of production: «General» (every partner's default list,
+        # ir.default) belongs to the real company, not to the test one
+        Pricelist.sudo().search([("name", "=", LISTA_GENERAL),
+                                 ("company_id", "not in", [False, cls.env.company.id])]
+                                ).company_id = False
         if not Pricelist.search([("name", "=", LISTA_GENERAL)], limit=1):
             Pricelist.create({"name": LISTA_GENERAL, "company_id": False,
                               "currency_id": cls.env.company.currency_id.id})

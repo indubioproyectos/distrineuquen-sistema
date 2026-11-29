@@ -19,6 +19,7 @@ from odoo.tests import tagged
 from odoo.addons.account.tests.common import AccountTestInvoicingCommon
 from odoo.addons.distri_pedido.models.caja import PARAM_INVOICE_CASH_SINCE
 from odoo.addons.distri_pedido.models.caja_contabilidad import ACCOUNTS, PARAM_JOURNAL
+from odoo.addons.distri_pedido.models.factura_directa import DIRECTA_INTERNA
 from odoo.addons.distri_pedido.models.caja_pago import NO_OPEN_CAJA_NOTICE
 from odoo.addons.distri_pedido.models.gasto import EXPENSE_ACCOUNTS
 from odoo.addons.distri_pedido.models.reparto_cliente import today_ar
@@ -61,11 +62,19 @@ class TestV124CajaMp(CajaMixin, AccountTestInvoicingCommon):
 
     # ------------------------------------------------------------ helpers
 
+    def _directa_invoice(self, amount):
+        """A posted invoice not linked to an order (a product-less line).
+        With distri_pedido.nueva_venta on (production) such an invoice is
+        refused to the test user: the fixture posts it as the module's own
+        account tools do (DIRECTA_INTERNA)."""
+        invoice = self.init_invoice("out_invoice", partner=self.partner, amounts=[amount])
+        invoice.with_context(**{DIRECTA_INTERNA: True}).action_post()
+        return invoice
+
     def _register(self, amount, user=None, journal=None):
         """«Registrar pago» on a new invoice, as `user` (default the
         cashier), in `journal` (default the caja's), as in test_v118."""
-        invoice = self.init_invoice("out_invoice", partner=self.partner, amounts=[2000000],
-                                    post=True)
+        invoice = self._directa_invoice(2000000)
         payments = self.env["account.payment.register"].with_user(user or self.cashier).sudo(
         ).with_context(active_model="account.move", active_ids=invoice.ids).create({
             "journal_id": (journal or self.cash_journal).id, "amount": amount,
@@ -80,7 +89,7 @@ class TestV124CajaMp(CajaMixin, AccountTestInvoicingCommon):
         return self.env["distri.caja.movimiento"].sudo().search([("payment_id", "=", payment.id)])
 
     def _wizard(self, user, journal=None):
-        invoice = self.init_invoice("out_invoice", partner=self.partner, amounts=[50000], post=True)
+        invoice = self._directa_invoice(50000)
         # as in production: no preferred payment method on the invoices
         invoice.preferred_payment_method_line_id = False
         values = {"journal_id": journal.id} if journal else {}
