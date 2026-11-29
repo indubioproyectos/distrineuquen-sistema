@@ -1789,6 +1789,14 @@
     };
   }
 
+  // 19.0.1.129.59.1 (#14): the order's remito (PDF, online), before or
+  // after the visit is saved: /reparto/api/remito checks the route's driver
+  function remitoLink(stop) {
+    return '<a class="link remito" href="/reparto/api/remito?stop=' + encodeURIComponent(stop.id) +
+      '" target="_blank" rel="noopener">Ver / imprimir remito</a>' +
+      '<div class="small muted">Necesita señal. Muestra lo entregado según lo que ya se sincronizó.</div>';
+  }
+
   function viewVisit(stop) {
     if (needsArrival(stop)) return viewArrive(stop);
     if (!draft || draft.stop_id !== stop.id) {
@@ -1841,9 +1849,12 @@
       '<div class="split"><span style="font-size:22px;font-weight:800">' + (stop.parcels || 0) +
       (stop.parcels === 1 ? " bulto" : " bultos") + '</span><span class="small muted">Controlá con el cliente</span></div>' +
       '<div class="lines">' + shown.map(function (l) {
-        return "<div><b>" + qty(l.qty) + "</b><span>" + h(l.product) + "</span></div>";
+        var unit = Number(l.unit_price) || 0;
+        return "<div><b>" + qty(l.qty) + "</b><span>" + h(l.product) + '<small class="lpu">' + money(unit) +
+          ' c/u</small></span><span class="lsub">' + money(unit * (Number(l.qty) || 0)) + "</span></div>";
       }).join("") + "</div>" +
       (lines.length > 4 && !d.showAll ? '<button class="link" data-a="all-lines">Ver los ' + lines.length + " productos</button>" : "") +
+      remitoLink(stop) +
       '<div class="sep"><div class="q">¿Devolvió algo?</div><div class="grid2">' +
       '<button class="opt' + (d.returns_answer === "none" ? " on" : "") + '" data-a="ret-none">No</button>' +
       '<button class="opt' + (d.returns_answer === "yes" ? " on" : "") + '" data-a="ret-yes">Sí</button></div>';
@@ -3128,6 +3139,7 @@
     saveRoute: saveRoute,
     rerender: rerender,
     money: money,
+    remitoLink: remitoLink,
     h: h,
     fetchWithTimeout: fetchWithTimeout,
     isLoginPage: isLoginPage,
