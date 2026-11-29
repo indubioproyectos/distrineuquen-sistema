@@ -169,3 +169,4 @@ from . import test_v129_59_1_enviar
 from . import test_v129_59_1_listas
 from . import test_v129_59_1_remito_reparto
 from . import test_v129_59_1_armado
+from . import test_v129_59_1_whatsapp_cliente

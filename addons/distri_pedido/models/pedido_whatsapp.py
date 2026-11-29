@@ -195,6 +195,18 @@ class ResUsersSeller(models.Model):
         users = self.sudo().search([("distri_whatsapp_vendedor", "!=", False), ("share", "=", False)])
         return users.filtered(lambda u: phone_key(u.distri_whatsapp_vendedor) == key)[:1]
 
+    @api.model
+    def _distri_is_staff_number(self, number):
+        """19.0.1.129.59.1: whether `number` is any internal user's (work
+        WhatsApp, or the phone / WhatsApp of his contact)."""
+        key = phone_key(number)
+        if not key:
+            return False
+        users = self.sudo().with_context(active_test=False).search([("share", "=", False)])
+        return any(phone_key(value) == key for user in users for value in (
+            user.distri_whatsapp_vendedor, user.partner_id.phone, user.partner_id.distri_whatsapp)
+            if value)
+
 
 class SaleOrderWhatsapp(models.Model):
     _inherit = "sale.order"
@@ -304,7 +316,37 @@ class SaleOrderWhatsapp(models.Model):
                         "El cliente de %s no tiene un WhatsApp cargado. Cargalo en el contacto "
                         "(campo WhatsApp) antes de confirmar: es el canal de contacto con el "
                         "cliente." % order.name)
-        return super(SaleOrderWhatsapp, self.with_context(distri_wa_ask=False)).action_confirm()
+        result = super(SaleOrderWhatsapp, self.with_context(distri_wa_ask=False)).action_confirm()
+        if not isinstance(result, dict):
+            self._distri_copy_typed_whatsapp()
+        return result
+
+    def _distri_copy_typed_whatsapp(self):
+        """19.0.1.129.59.1 (owner): the number typed on the order (the
+        verified one first) goes to its real customer when he has no
+        WhatsApp on file, with a chatter line. Called when the customer is
+        assigned and when the order is confirmed. Never over an existing
+        number, never a staff user's number, never one another customer
+        has; a number that cannot be read is left alone."""
+        Partner = self.env["res.partner"].sudo()
+        for order in self.sudo():
+            partner = order.partner_id.commercial_partner_id
+            typed = order.distri_wa_phone or order.distri_telefono
+            if not typed or not partner or order.partner_id.distri_generic_partner \
+                    or partner.distri_whatsapp:
+                continue
+            try:
+                number = normalize_whatsapp(typed)
+            except ValueError:
+                continue
+            if not number or self.env["res.users"]._distri_is_staff_number(number):
+                continue
+            if Partner.with_context(active_test=False).search_count([
+                    ("distri_whatsapp", "=", number),
+                    ("commercial_partner_id", "!=", partner.id)], limit=1):
+                continue
+            partner.write({"distri_whatsapp": number})
+            partner.message_post(body="WhatsApp cargado desde el pedido %s." % order.name)
 
     def action_distri_counter_sale(self):
         """«Venta en mostrador» is an exception: the customer is present.
@@ -515,6 +557,8 @@ class SaleOrderWhatsapp(models.Model):
             # a customer assigned after the WhatsApp arrived gets the number
             self.filtered(lambda o: o.distri_wa_phone and not o.partner_id.distri_generic_partner
                           and o.distri_wa_state in ("received",))._distri_wa_store_phone()
+            # 19.0.1.129.59.1: else the typed number, when he has none
+            self._distri_copy_typed_whatsapp()
         return result
 
     @api.model
