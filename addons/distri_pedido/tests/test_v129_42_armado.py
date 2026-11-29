@@ -64,6 +64,11 @@ class TestV12942Armado(HttpCase):
         page = self.url_open("/armado/pedido/%s" % order.id)
         self.assertEqual(page.status_code, 200, page.text[:300])
         self.csrf = re.search(r'name="csrf-token" content="([^"]+)"', page.text).group(1)
+        if order.distri_armado == "pendiente":
+            # 19.0.1.129.59.1: «Empezar a armar» takes it, opening does not
+            self.url_open("/armado/pedido/%s/tomar" % order.id, data={"csrf_token": self.csrf},
+                          headers=FETCH, allow_redirects=False)
+            self.env.invalidate_all()
         return page
 
     def _finish(self, order, fetch=True):

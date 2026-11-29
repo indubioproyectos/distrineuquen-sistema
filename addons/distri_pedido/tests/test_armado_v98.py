@@ -70,11 +70,18 @@ class TestArmadoV98(HttpCase):
         self.line = {l.product_id: l for l in self.order.order_line}
         self.url = "/armado/pedido/%s" % self.order.id
 
-    def _open(self, login="armador_v98"):
+    def _open(self, login="armador_v98", tomar=True):
+        """Open the order and, as the packer does, tap «Empezar a armar»
+        (19.0.1.129.59.1: opening alone no longer takes it)."""
         self.authenticate(login, login)
         page = self.url_open(self.url)
         self.assertEqual(page.status_code, 200, page.text[:300])
         self.csrf = CSRF.search(page.text).group(1)
+        self.env.invalidate_all()
+        if tomar and self.order.distri_armado == "pendiente":
+            self._post(self.url + "/tomar")
+            self.env.invalidate_all()
+            page = self.url_open(self.url)
         return page
 
     def _post(self, url, **data):
@@ -134,11 +141,14 @@ class TestArmadoV98(HttpCase):
         self.assertTrue(res.headers["Location"].endswith(self.url))
         self.assertEqual(self.packer.distri_armado_vista, "tarjetas")
 
-    def test_opening_takes_the_order(self):
+    def test_opening_does_not_take_the_order(self):
+        # 19.0.1.129.59.1 (#10): looking at it does not take it; «Empezar a
+        # armar» does (19.0.1.98.0 took it on opening)
+        self.assertEqual(self.order.distri_armado, "pendiente")
+        self._open(tomar=False)
         self.assertEqual(self.order.distri_armado, "pendiente")
         page = self._open()
         self.assertEqual((self.order.distri_armado, self.order.distri_armador_id), ("en_armado", self.packer))
-        self.assertIn("Lo tomaste", page.text)
         self.assertIn("Todo listo", page.text)
         # someone else opening it does not steal it
         self._open("armador_v98_b")

@@ -168,3 +168,4 @@ from . import test_v129_59_nueva_venta_precio
 from . import test_v129_59_1_enviar
 from . import test_v129_59_1_listas
 from . import test_v129_59_1_remito_reparto
+from . import test_v129_59_1_armado
