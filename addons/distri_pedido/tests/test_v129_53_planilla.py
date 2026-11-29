@@ -34,6 +34,7 @@ from odoo.tests import new_test_user, tagged
 from odoo.addons.account.tests.common import AccountTestInvoicingHttpCommon
 from odoo.addons.distri_pedido.controllers.kit import PARAM_UI_V2
 from odoo.addons.distri_pedido.controllers.main import LISTA_GENERAL
+from odoo.addons.distri_pedido.models.agil_tienda import PARAM_CATALOGO_AGIL
 from odoo.addons.distri_pedido.models.nueva_venta import PARAM_NUEVA_VENTA
 from odoo.addons.distri_pedido.models.remito import numerar_remitos
 from odoo.addons.distri_pedido.models.reparto_cliente import today_ar
@@ -68,6 +69,11 @@ class PlanillaCase(RepartoMixin, AccountTestInvoicingHttpCommon):
         cls.env["res.config.settings"].create({"group_product_pricelist": True}).execute()
         cls.env["website"].search([]).company_id = cls.env.company
         Pricelist = cls.env["product.pricelist"]
+        # a copy of production: «General» (every partner's default list,
+        # ir.default) belongs to the real company, not to the test one
+        Pricelist.sudo().search([("name", "=", LISTA_GENERAL),
+                                 ("company_id", "not in", [False, cls.env.company.id])]
+                                ).company_id = False
         if not Pricelist.search([("name", "=", LISTA_GENERAL)], limit=1):
             Pricelist.create({"name": LISTA_GENERAL, "company_id": False,
                               "currency_id": cls.env.company.currency_id.id})
@@ -105,6 +111,9 @@ class PlanillaCase(RepartoMixin, AccountTestInvoicingHttpCommon):
             "distri_whatsapp": "2995003153", "distri_lista_oculta": True,
             "property_product_pricelist": cls.oculta.id})
         numerar_remitos(cls.env)
+        # a copy of production may show the temporary AgilPedido catalog,
+        # where these synthetic products are not offered
+        cls.env["ir.config_parameter"].sudo().set_param(PARAM_CATALOGO_AGIL, "0")
 
     # ------------------------------------------------------------ helpers
 
