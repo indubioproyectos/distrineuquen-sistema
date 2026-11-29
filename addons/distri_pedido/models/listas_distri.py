@@ -404,9 +404,27 @@ class DistriListas(models.AbstractModel):
     @api.model
     def _categoria(self, socio):
         """(category key, price list) of a customer, from its list and flag."""
-        socio = self._socio(socio)
-        lista = socio.property_product_pricelist
+        return self._categorias(socio)[socio.id]
+
+    @api.model
+    def _categorias(self, socios):
+        """19.0.1.129.59.1 (#5): {partner id: (category key, price list)} for
+        a whole recordset, keyed by the partners passed (a contact takes its
+        company's). One search of the General list and one pricelist read
+        for all of them, instead of one of each per customer."""
+        socios = self.env["res.partner"].sudo().browse(socios.ids)
+        comerciales = socios.commercial_partner_id
+        Pricelist = self.env["product.pricelist"].sudo()
+        listas = Pricelist._get_partner_pricelist_multi(comerciales.ids)
         general = self._lista("general")
+        return {socio.id: self._categoria_de(
+                    socio.commercial_partner_id,
+                    listas.get(socio.commercial_partner_id.id) or Pricelist, general)
+                for socio in socios}
+
+    @api.model
+    def _categoria_de(self, socio, lista, general):
+        """The category of `socio` (a company) with `lista`, its price list."""
         if not socio.distri_lista_oculta:
             es_general = not lista or lista == general or (
                 not general and lista.name == LISTA_GENERAL)
@@ -550,6 +568,11 @@ class DistriListas(models.AbstractModel):
         """Customers for the list of the screen: companies (no contacts of a
         company), not the generic ones, with the category of each."""
         Partner = self.env["res.partner"].sudo()
+        dominio = self._dominio_clientes(texto)
+        return self._filas_clientes(Partner.search(dominio, order="name, id"), categoria)
+
+    @api.model
+    def _dominio_clientes(self, texto=""):
         dominio = [("parent_id", "=", False), ("distri_generic_partner", "=", False),
                    "|", "|", ("customer_rank", ">", 0), ("distri_lista_oculta", "=", True),
                    ("distri_usuario_id", "!=", False)]
@@ -557,9 +580,14 @@ class DistriListas(models.AbstractModel):
         if texto:
             dominio += ["|", "|", ("name", "ilike", texto), ("ref", "ilike", texto),
                         ("vat", "ilike", texto)]
+        return dominio
+
+    @api.model
+    def _filas_clientes(self, socios, categoria=""):
+        categorias = self._categorias(socios)
         filas = []
-        for socio in Partner.search(dominio, order="name, id"):
-            cat, lista = self._categoria(socio)
+        for socio in socios:
+            cat, lista = categorias[socio.id]
             if categoria and cat != categoria:
                 continue
             filas.append({"socio": socio, "categoria": cat,
@@ -567,6 +595,18 @@ class DistriListas(models.AbstractModel):
                           "lista": lista.name or "General",
                           "acceso": bool(socio.distri_usuario_id)})
         return filas
+
+    @api.model
+    def _clientes_pagina(self, texto="", categoria="", limite=200):
+        """19.0.1.129.59.1 (#5): (the first `limite` rows, how many there
+        are). Without a category filter only the page is read."""
+        if categoria:
+            filas = self._clientes(texto, categoria)
+            return filas[:limite], len(filas)
+        Partner = self.env["res.partner"].sudo()
+        dominio = self._dominio_clientes(texto)
+        socios = Partner.search(dominio, order="name, id", limit=limite)
+        return self._filas_clientes(socios), Partner.search_count(dominio)
 
     # ------------------------------------------------- cigarette prices
 
@@ -854,9 +894,11 @@ class DistriListas(models.AbstractModel):
             [("parent_id", "=", False), "|", ("distri_lista_oculta", "=", True),
              ("distri_usuario_id", "!=", False)], order="name, id")
         filas = []
-        for socio in socios.filtered("active"):
+        socios = socios.filtered("active")
+        categorias = self._categorias(socios)
+        for socio in socios:
             usuario = socio.distri_usuario_id.sudo().with_context(active_test=False)
-            cat, lista = self._categoria(socio)
+            cat, lista = categorias[socio.id]
             filas.append({
                 "socio": socio, "categoria": cat, "categoria_nombre": NOMBRE_CATEGORIA[cat],
                 "lista": lista.name or "General", "cuit": cuit_digitos(socio.vat),

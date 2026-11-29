@@ -104,9 +104,10 @@ class ListasAccesos(http.Controller):
     def clientes(self, q="", cat="", **kw):
         Listas = self._check()
         cat = cat if cat in NOMBRE_CATEGORIA else ""
-        filas = Listas._clientes(q, cat)
+        # 19.0.1.129.59.1 (#5): only the 200 rows shown are read
+        filas, total = Listas._clientes_pagina(q, cat, limite=200)
         return self._page("distri_pedido.listas_clientes_page", "clientes", {
-            "filas": filas[:200], "total": len(filas), "q": q, "cat": cat})
+            "filas": filas, "total": total, "q": q, "cat": cat})
 
     def _socio(self, socio_id):
         socio = request.env["res.partner"].sudo().browse(socio_id).exists()
