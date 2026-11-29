@@ -354,6 +354,7 @@
           <button type="button" class="dn-btn dn-btn--outline dn-btn--sm" id="pl-compartir">Compartir remito</button>
         </div>
         <p class="nv-meta" id="pl-h-remito-aviso" role="status" hidden="hidden"></p>
+        <a class="dn-btn dn-btn--sm" id="pl-h-empresa" href="#" target="_blank" rel="noopener" hidden="hidden">Enviar a la empresa por WhatsApp</a>
         <a class="dn-btn dn-btn--outline dn-btn--sm" id="pl-h-enviar" href="#" target="_blank" rel="noopener" hidden="hidden">Enviar al cliente por WhatsApp</a>
         <div class="pl-acts pl-acts--fin">
           <button type="button" class="dn-btn dn-btn--lg" id="pl-nueva">Nueva venta <small class="pl-key pl-key--btn">Alt+N</small></button>

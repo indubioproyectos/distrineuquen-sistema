@@ -213,10 +213,7 @@ class NuevaVentaPlanilla(http.Controller):
             documentos.append({"tipo": "Remito", "nombre": remitos, "url": REMITO_PDF % o.id})
         documentos.append({"tipo": "Pedido", "nombre": o.name,
                            "url": ficha_url("pedido", o.id)})
-        enviar = ""
-        if o.distri_wa_state == "staff" and o._distri_wa_customer_number():
-            enviar = self._nv()._pedido()._url_enviar_al_cliente(
-                o, o.partner_id.name, o._distri_wa_customer_number())
+        envios = self._nv()._envios(o)
         user = request.env.user
         # a transfer declared at the delivery is not a payment yet (its
         # receipt is pending): «Cobrar» offers only what is really left
@@ -239,7 +236,10 @@ class NuevaVentaPlanilla(http.Controller):
             "cobrar": cobrar,
             "pagos": self._pagos(o, facturas),
             "documentos": documentos,
-            "enviar": enviar,
+            # 19.0.1.129.59.1 (#6): «Enviar al cliente» / «Enviar a la empresa»
+            "enviar": envios["enviar"],
+            "enviar_empresa": envios["enviar_empresa"],
+            "enviado_url": envios["enviado_url"],
             # 19.0.1.129.56
             "facturada": bool(facturas),
             # delivered «a cuenta corriente»: «Cobrar» stays at hand but is

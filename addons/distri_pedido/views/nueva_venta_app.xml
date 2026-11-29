@@ -348,9 +348,13 @@
       <p class="nv-hecho__name"><b t-esc="order.name"/> · <span t-esc="order.partner_id.name"/></p>
       <p class="nv-total">Total <b class="dn-num" t-esc="total"/></p>
       <p t-if="factura" class="nv-meta">Factura: <t t-esc="factura"/></p>
+      <!-- 19.0.1.129.59.1 (#6): the company's WhatsApp until it is tapped -->
+      <a t-if="enviar_empresa" class="dn-btn" t-att-href="enviar_empresa" target="_blank"
+         rel="noopener" t-att-data-enviado-url="enviado_url">Enviar a la empresa por WhatsApp</a>
       <a t-if="enviar" class="dn-btn dn-btn--outline" t-att-href="enviar" target="_blank" rel="noopener">
         Enviar al cliente por WhatsApp</a>
     </section>
+    <t t-if="enviar_empresa" t-call="distri_pedido.enviado_empresa_js"/>
     <!-- 19.0.1.129.42 (ui_v2): a counter sale's next steps, where pending -->
     <t t-if="pasos">
       <a t-if="pasos.get('entregar')" class="dn-btn dn-btn--lg" t-att-href="pasos['entregar']"
