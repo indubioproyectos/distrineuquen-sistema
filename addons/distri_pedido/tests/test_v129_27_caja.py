@@ -20,6 +20,14 @@ from odoo.addons.distri_pedido.tests.test_reparto import _uuid
 from odoo.addons.distri_pedido.models.reparto_cliente import today_ar
 
 
+def flag_absent(env):
+    """Start from a database without the parameter (the default): a copy of
+    production has distri_pedido.caja_v2 on. set_param(False) deletes it, so
+    «absent» stays what test_off_by_default_closing_is_129_26 proves; the
+    flag-on tests turn it on themselves."""
+    env["ir.config_parameter"].sudo().set_param(PARAM_CAJA_V2, False)
+
+
 class CajaV2Mixin(CajaMixin):
 
     @classmethod
@@ -124,6 +132,7 @@ class TestCajaV2(CajaV2Mixin, AccountTestInvoicingCommon):
     def setUpClass(cls):
         super().setUpClass()
         cls._setup_v2()
+        flag_absent(cls.env)
 
     # ------------------------------------------------------------ flag off
 
@@ -134,6 +143,10 @@ class TestCajaV2(CajaV2Mixin, AccountTestInvoicingCommon):
         self.assertFalse(self.env["ir.config_parameter"].sudo().get_param(PARAM_CAJA_V2))
         self.assertFalse(caja_v2_on(self.env))
         balance = self._customer_balance()
+        # a copy of production already lists its own (flag on) cash debts
+        Debt = self.env["distri.employee.debt"]
+        cash_debts = [("origin", "in", ("cash", "expense"))]
+        before = Debt.search(cash_debts)
         caja, route, short, fuel = self._scenario()
         diff = caja_account(self.env, self.env.company, "diferencias")
         lines = self._lines(caja, diff)
@@ -152,8 +165,7 @@ class TestCajaV2(CajaV2Mixin, AccountTestInvoicingCommon):
         # twin test gets the same
         self.assertEqual(self._customer_balance(), balance - 150000)
         # the cash cases are not «Deudas de empleados» without the flag
-        self.assertFalse(self.env["distri.employee.debt"].search(
-            [("origin", "in", ("cash", "expense"))]))
+        self.assertFalse(Debt.search(cash_debts) - before)
 
     def test_off_explicit_zero_same_as_absent(self):
         self._v2(False)
@@ -411,6 +423,10 @@ class TestCajaV2(CajaV2Mixin, AccountTestInvoicingCommon):
 
     def test_opening_debts_dry_run_apply_and_idempotent(self):
         # the shortfalls of before the flag: in «Diferencias de caja»
+        Case = self.env["distri.route.case"]
+        # self-contained on a copy of production: its own open shortfalls
+        # (any company) are out of this test's scope
+        Case._distri_opening_debt_cases().write({"replenished": True})
         caja = self._caja().open_session("0")
         route = self._closed_route(cash=10000)
         short = caja.with_user(self.cashier).receive_route(route, "9400", difference_mode="manana")
@@ -421,7 +437,6 @@ class TestCajaV2(CajaV2Mixin, AccountTestInvoicingCommon):
             "route_id": surplus.id, "kind": "cash", "amount": -50, "replenished": True})
         cases = short.case_id | caja.case_id
         self.assertEqual(caja.case_id.amount, -200)
-        Case = self.env["distri.route.case"]
         self.assertEqual(Case._distri_opening_debt_cases(), cases)
         balance = self._customer_balance()
         dry = Case._distri_book_opening_debts()
@@ -473,6 +488,7 @@ class TestCajaV2Http(CajaMixin, HttpCase):
         super().setUpClass()
         cls._setup_reparto()
         cls._setup_caja(cls.env.company)
+        flag_absent(cls.env)
 
     def _csrf(self, path):
         import re

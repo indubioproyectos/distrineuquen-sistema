@@ -13,6 +13,7 @@ from odoo.addons.account.tests.common import AccountTestInvoicingCommon
 from odoo.addons.distri_pedido.models.caja import CajaQuestion
 from odoo.addons.distri_pedido.models.caja_contabilidad import (
     ACCOUNTS, PARAM_ACCOUNT, PARAM_JOURNAL, caja_account)
+from odoo.addons.distri_pedido.models.caja_v2 import PARAM_CAJA_V2
 from odoo.addons.distri_pedido.models.gasto import EXPENSE_ACCOUNTS
 from odoo.addons.distri_pedido.models.reparto_cliente import today_ar
 from odoo.addons.distri_pedido.tests.common_pedido import ensure_company_chart
@@ -89,6 +90,9 @@ class TestCaja(CajaMixin, AccountTestInvoicingCommon):
                 Account.create({"name": "Caja %s" % code, "code": code, "account_type": kind,
                                 "reconcile": kind == "liability_payable"})
         cls.ticket = receipt_images.fuel_ticket(20000)
+        # the «diferencias de caja» mapping (before 19.0.1.129.27): a copy of
+        # production has distri_pedido.caja_v2 on (test_v129_27_caja covers it)
+        cls.env["ir.config_parameter"].sudo().set_param(PARAM_CAJA_V2, "0")
 
     # ------------------------------------------------------------ helpers
 

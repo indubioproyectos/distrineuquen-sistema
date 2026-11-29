@@ -18,6 +18,7 @@ from odoo.tools import file_path
 from odoo.addons.account.tests.common import AccountTestInvoicingCommon
 from odoo.addons.distri_pedido.models.caja import PARAM_INVOICE_CASH_SINCE
 from odoo.addons.distri_pedido.models.caja_contabilidad import ACCOUNTS, PARAM_JOURNAL
+from odoo.addons.distri_pedido.models.factura_directa import DIRECTA_INTERNA
 from odoo.addons.distri_pedido.models.gasto import EXPENSE_ACCOUNTS
 from odoo.addons.distri_pedido.models.reparto_cliente import today_ar
 from odoo.addons.distri_pedido.tests.test_caja import CajaMixin
@@ -60,11 +61,19 @@ class TestV118CajaFactura(CajaMixin, AccountTestInvoicingCommon):
 
     # ------------------------------------------------------------ helpers
 
+    def _directa_invoice(self, amount):
+        """A posted invoice not linked to an order (a product-less line).
+        With distri_pedido.nueva_venta on (production) such an invoice is
+        refused to the test user: the fixture posts it as the module's own
+        account tools do (DIRECTA_INTERNA)."""
+        invoice = self.init_invoice("out_invoice", partner=self.partner, amounts=[amount])
+        invoice.with_context(**{DIRECTA_INTERNA: True}).action_post()
+        return invoice
+
     def _register(self, amount, user=None, journal=None, date=None):
         """«Registrar pago» on a new invoice of the customer, as `user`
         (default the cashier), in `journal` (default the caja's)."""
-        invoice = self.init_invoice("out_invoice", partner=self.partner, amounts=[2000000],
-                                    post=True)
+        invoice = self._directa_invoice(2000000)
         values = {"journal_id": (journal or self.cash_journal).id, "amount": amount,
                   "payment_difference_handling": "open"}
         if date:

@@ -6,6 +6,7 @@ from odoo.tests import HttpCase, new_test_user, tagged
 
 from odoo.addons.account.tests.common import AccountTestInvoicingCommon
 from odoo.addons.distri_pedido.models.deposito import COUNTER_REASON, WITHOUT_CODE_REASON
+from odoo.addons.distri_pedido.models.factura_directa import DIRECTA_INTERNA
 from odoo.addons.distri_pedido.models.factura_numeracion import PARAMETRO
 from odoo.addons.distri_pedido.models.remito import numerar_remitos
 from odoo.addons.distri_pedido.models.reparto import DEPOT_JOURNAL_CODE
@@ -62,7 +63,9 @@ class TestDeposito(RepartoMixin, AccountTestInvoicingCommon):
                 "name": "deuda vieja", "quantity": 1, "price_unit": amount,
                 "tax_ids": [Command.clear()]})],
         })
-        invoice.action_post()
+        # an old debt, not from an order: with distri_pedido.nueva_venta on
+        # (production) only the module's own tools post it (DIRECTA_INTERNA)
+        invoice.with_context(**{DIRECTA_INTERNA: True}).action_post()
         return invoice
 
     def _wizard(self, order, **vals):
