@@ -37,6 +37,7 @@ from odoo import api, fields, models
 from odoo.exceptions import AccessError, UserError
 
 from .deposito import ADMIN_GROUP, _check_admin
+from .venta_flexible import fecha_de_venta, venta_flexible_on
 
 PARAM_NUEVA_VENTA = "distri_pedido.nueva_venta"
 ON_VALUES = ("1", "true", "yes", "si", "sí", "on")
@@ -286,8 +287,10 @@ class SaleOrderNuevaVenta(models.Model):
     @api.model
     def _distri_fecha_entregado(self, fecha):
         """The day of «Ya entregado»: a date, today or before (owner: any
-        earlier date)."""
+        earlier date). 19.0.1.129.61, venta-flexible on: no day is today."""
         from .reparto_cliente import today_ar
+        if not fecha and venta_flexible_on(self.env):
+            return today_ar()
         if not fecha:
             raise UserError("Poné el día en que se entregó.")
         try:
@@ -320,7 +323,10 @@ class SaleOrderNuevaVenta(models.Model):
         result = self.action_confirm()
         if isinstance(result, dict):
             raise UserError("No se pudo confirmar la venta: falta el WhatsApp del cliente.")
-        error = self.distri_tomar() or self.distri_terminar(1)
+        # 19.0.1.129.61 (venta-flexible on): the voucher that comes out at
+        # the end of the packing is dated the day of the sale, like the remito
+        with fecha_de_venta(dia if venta_flexible_on(self.env) else None):
+            error = self.distri_tomar() or self.distri_terminar(1)
         if error:
             raise UserError(error)
         if self.distri_factura_error:
@@ -347,7 +353,7 @@ class SaleOrderNuevaVenta(models.Model):
                                "Motivo: %s." % (user.name, dia.strftime("%d/%m/%Y"), motivo))
         return True
 
-    def _distri_fechar_remito(self, dia):
+    def _distri_fechar_remito(self, dia, origen="«Ya entregado»"):
         """The validated remito of «Ya entregado» carries the day of the
         delivery (noon, Argentina) instead of the moment it was loaded.
         Only the dates of the stock documents change: quantities, invoice
@@ -357,14 +363,16 @@ class SaleOrderNuevaVenta(models.Model):
             return
         momento = AR_TZ.localize(datetime.combine(dia, MEDIODIA)).astimezone(
             pytz.utc).replace(tzinfo=None)
-        pickings = self.sudo().picking_ids.filtered(lambda p: p.state == "done")
+        # outgoing: the stock return of a «devolución» keeps its own day (129.66)
+        pickings = self.sudo().picking_ids.filtered(
+            lambda p: p.state == "done" and p.picking_type_code == "outgoing")
         # 19.0.1.129.32: the remito keeps a trace of the date it really had
         for picking in pickings:
-            picking.message_post(body="Fecha del remito cambiada del %s al %s por «Ya entregado» "
+            picking.message_post(body="Fecha del remito cambiada del %s al %s por %s "
                                       "(%s)." % (
                 fields.Datetime.context_timestamp(picking, picking.date_done).strftime(
                     "%d/%m/%Y %H:%M") if picking.date_done else "-",
-                dia.strftime("%d/%m/%Y"), self.env.user.name))
+                dia.strftime("%d/%m/%Y"), origen, self.env.user.name))
         pickings.write({"date_done": momento})
         pickings.move_ids.filtered(lambda m: m.state == "done").write({"date": momento})
         pickings.move_line_ids.write({"date": momento})

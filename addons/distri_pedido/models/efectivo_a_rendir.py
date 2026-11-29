@@ -195,6 +195,7 @@ class DistriRouteDriverCash(models.Model):
             "distri_driver_stop_id": stop.id,
             "distri_driver_route_id": self.id,
             "distri_driver_cash_state": "a_rendir",
+            "distri_sale_order_id": stop.order_id.id,  # 19.0.1.129.64
         })
         # never a caja's own cash: the settlement brings it
         payment.with_context(distri_caja_no_instant=True).action_post()

@@ -247,3 +247,5 @@ access_rearmar_wizard_admin,distri.rearmar.wizard administracion,model_distri_re
 access_distri_correo_codigo_sistema,distri.correo.codigo sistema,model_distri_correo_codigo,base.group_system,1,0,0,0
 access_distri_clave_token_sistema,distri.clave.token sistema,model_distri_clave_token,base.group_system,1,0,0,0
 access_distri_clave_pedido_sistema,distri.clave.pedido sistema,model_distri_clave_pedido,base.group_system,1,0,0,0
+access_venta_editar_wizard_edicion,distri.venta.editar.wizard edicion total,model_distri_venta_editar_wizard,distri_pedido.grupo_venta_edicion_total,1,1,1,1
+access_venta_editar_wizard_line_edicion,distri.venta.editar.wizard.line edicion total,model_distri_venta_editar_wizard_line,distri_pedido.grupo_venta_edicion_total,1,1,1,1

@@ -24,6 +24,8 @@ from psycopg2 import OperationalError
 from odoo import fields, models
 from odoo.exceptions import UserError
 
+from .venta_flexible import fecha_de_venta_actual
+
 _logger = logging.getLogger(__name__)
 
 # "0" deja la factura automática en borrador para que administración la
@@ -115,7 +117,8 @@ class SaleOrder(models.Model):
                 continue
             try:
                 with self.env.cr.savepoint():
-                    pedido._distri_facturar_ahora()
+                    # 19.0.1.129.61: the day of a «Ya entregado» sale
+                    pedido._distri_facturar_ahora(fecha=fecha_de_venta_actual())
             except OperationalError:
                 raise
             except Exception as exc:
@@ -123,8 +126,11 @@ class SaleOrder(models.Model):
                                 exc_info=not isinstance(exc, UserError))
                 pedido._distri_avisar_error_factura(exc)
 
-    def _distri_facturar_ahora(self, contar_canceladas=True):
-        """Entrega, factura y emisión. Devuelve la factura o None. Lanza errores."""
+    def _distri_facturar_ahora(self, contar_canceladas=True, fecha=None):
+        """Entrega, factura y emisión. Devuelve la factura o None. Lanza errores.
+
+        `fecha` (19.0.1.129.61): the day of the sale, when it is not today.
+        """
         self.ensure_one()
         pedido = self.sudo()
         pedido._distri_bloquear()
@@ -142,6 +148,11 @@ class SaleOrder(models.Model):
             return None
 
         factura = pedido._create_invoices()
+        if fecha:
+            factura.invoice_date = fecha
+            if not factura.invoice_payment_term_id:
+                # with no payment term Odoo leaves it due the day it is loaded
+                factura.invoice_date_due = fecha
         emitida = pedido._distri_puede_emitir(factura)
         if emitida:
             # the Argentine date: from 21 h the server (UTC) is already on the

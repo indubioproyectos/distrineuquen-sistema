@@ -670,6 +670,7 @@ class DistriRoute(models.Model):
             "date": today_ar(),
             "memo": "%s %s · %s" % (label, self.name, stop.order_id.name),
             "company_id": self.company_id.id,
+            "distri_sale_order_id": stop.order_id.id,  # 19.0.1.129.64
         })
         # 19.0.1.124.0: linked to the route below, so no caja takes it on post
         payment.with_context(distri_caja_no_instant=True).action_post()

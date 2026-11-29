@@ -145,6 +145,25 @@
       <field name="comment">Publica facturas y notas de crédito a clientes que no salen de un pedido, solo con servicios o cargos que no son mercadería. La mercadería se vende con «Nueva venta».</field>
     </record>
 
+    <!-- 19.0.1.129.61 (venta-flexible, owner 28/11/2026): who edits a sale
+         that already has its voucher, with distri_pedido.venta_flexible on
+         (models/venta_flexible.py). A privilege of its own, so it adds to
+         the user's role. Implied by no group and nobody is put in it here:
+         Ale, Denis and Gonzalo are added by hand when it is deployed. -->
+    <record id="privilegio_venta_edicion_total" model="res.groups.privilege">
+      <field name="name">Edición de ventas</field>
+      <field name="category_id" ref="categoria_distri"/>
+      <field name="sequence">36</field>
+      <field name="description">Quién corrige una venta que ya tiene su comprobante. Se suma al rol de Distri Neuquén, no lo reemplaza.</field>
+    </record>
+
+    <record id="grupo_venta_edicion_total" model="res.groups">
+      <field name="name">Ventas: edición total</field>
+      <field name="privilege_id" ref="privilegio_venta_edicion_total"/>
+      <field name="sequence">10</field>
+      <field name="comment">Corrige los productos, las cantidades, los precios y la fecha de una venta ya cargada, de cualquier día. No lo da ningún otro rol: se asigna a mano.</field>
+    </record>
+
   </data>
 
   <!-- noupdate: the membership is decided here once, only the user admin

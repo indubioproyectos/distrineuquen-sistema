@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+  <!-- 19.0.1.129.67 (venta-flexible, SU): «Volver a borrador», one button and
+       one screen (models/venta_flexible_pantalla.py). -->
+
+  <record id="view_venta_editar_wizard_form" model="ir.ui.view">
+    <field name="name">distri.venta.editar.wizard.form</field>
+    <field name="model">distri.venta.editar.wizard</field>
+    <field name="arch" type="xml">
+      <form string="Volver a borrador">
+        <field name="currency_id" invisible="1"/>
+        <field name="huella" invisible="1"/>
+        <field name="cobrado_sigue" invisible="1"/>
+        <p class="text-muted">Cambiá lo que haga falta. La venta, su remito, su comprobante y su cobro
+          siguen como están hasta que toques «Confirmar».</p>
+        <group>
+          <group>
+            <field name="order_id" options="{'no_open': True}"/>
+            <field name="partner_id" options="{'no_open': True}"/>
+            <field name="fecha"/>
+          </group>
+          <group>
+            <field name="total" widget="monetary" class="fw-bold"/>
+            <field name="cobrado" widget="monetary" readonly="cobrado_fijo"/>
+            <field name="cobrado_fijo" nolabel="1" colspan="2" class="text-muted small"
+                   invisible="not cobrado_fijo"/>
+            <field name="saldo" nolabel="1" colspan="2" class="text-warning fw-bold"
+                   invisible="not saldo"/>
+          </group>
+        </group>
+        <field name="line_ids" nolabel="1">
+          <list editable="bottom">
+            <control>
+              <create string="+ Agregar producto"/>
+            </control>
+            <field name="sale_line_id" column_invisible="1"/>
+            <field name="currency_id" column_invisible="1"/>
+            <field name="product_id" readonly="sale_line_id"
+                   options="{'no_create': True, 'no_open': True}"/>
+            <field name="cantidad"/>
+            <field name="precio"/>
+            <field name="subtotal" widget="monetary" sum="Total"/>
+          </list>
+        </field>
+        <group>
+          <field name="motivo" placeholder="Opcional: por qué se cambia"/>
+        </group>
+        <footer>
+          <button name="action_confirmar" type="object" string="Confirmar" class="btn-primary"
+                  data-hotkey="q"/>
+          <button string="Descartar" special="cancel" class="btn-secondary" data-hotkey="x"/>
+        </footer>
+      </form>
+    </field>
+  </record>
+
+  <!-- the voucher: the button of the editors, where «Restablecer a borrador»
+       was (hidden on a circuit voucher since 129.49) -->
+  <record id="view_move_form_volver_a_borrador" model="ir.ui.view">
+    <field name="name">account.move.form.distri.volver.a.borrador</field>
+    <field name="model">account.move</field>
+    <field name="inherit_id" ref="account.view_move_form"/>
+    <field name="arch" type="xml">
+      <xpath expr="//header/button[@name='button_draft']" position="after">
+        <field name="distri_volver_a_borrador" invisible="1"/>
+        <button name="button_draft" type="object" string="Volver a borrador"
+                groups="distri_pedido.grupo_venta_edicion_total"
+                invisible="not distri_volver_a_borrador"/>
+      </xpath>
+    </field>
+  </record>
+
+  <!-- the order of that sale: the same screen -->
+  <record id="view_order_form_volver_a_borrador" model="ir.ui.view">
+    <field name="name">sale.order.form.distri.volver.a.borrador</field>
+    <field name="model">sale.order</field>
+    <field name="inherit_id" ref="sale.view_order_form"/>
+    <field name="arch" type="xml">
+      <xpath expr="//header" position="inside">
+        <field name="distri_volver_a_borrador" invisible="1"/>
+        <button name="action_distri_editar_venta" type="object" string="Volver a borrador"
+                groups="distri_pedido.grupo_venta_edicion_total"
+                invisible="not distri_volver_a_borrador"/>
+      </xpath>
+    </field>
+  </record>
+</odoo>

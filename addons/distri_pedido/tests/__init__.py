@@ -165,3 +165,12 @@ from . import test_v129_55_total_deuda
 from . import test_v129_56_mostrador
 from . import test_v129_58_operacion_alfanumerica
 from . import test_v129_59_nueva_venta_precio
+from . import test_vf_s0_core
+from . import test_vf_s0_comprobante
+from . import test_vf_s1a
+from . import test_vf_s2a
+from . import test_vf_s2b
+from . import test_vf_s4
+from . import test_vf_s4b
+from . import test_vf_s4c
+from . import test_vf_su

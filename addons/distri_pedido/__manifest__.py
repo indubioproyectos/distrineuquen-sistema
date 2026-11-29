@@ -1,7 +1,7 @@
 {
     "name": "Distri Neuquen - Toma de pedidos",
     "summary": "Carga de pedidos en una sola pantalla, sin login",
-    "version": "19.0.1.129.59",
+    "version": "19.0.1.129.67",
     "license": "LGPL-3",
     # website_sale aporta `is_published` en product.template, que es el
     # interruptor visible/oculto del catalogo. Sin declararlo, al instalar
@@ -1031,6 +1031,79 @@
     # (such a line is left out of «Actualizar precios» and list changes) and
     # product.template.distri_nueva_venta_creado. Kit files change: their
     # URLs carry a new version on their own (controllers/kit.py kit_version).
+    # 19.0.1.129.61 (venta-flexible, slice S1a; 129.60 is taken by the
+    # pasar-pedido branch). Everything behind the new parameter
+    # distri_pedido.venta_flexible, OFF by default: with it off nothing
+    # changes. New group «Ventas: edición total» (security/grupos.xml,
+    # grupo_venta_edicion_total; models/venta_flexible.py), implied by no
+    # group and assigned by hand: it will be the only one that edits a sale
+    # that already has its voucher (nothing uses it yet). With the flag on,
+    # «Ya entregado» of «Nueva venta» dates the voucher on the day of the
+    # sale, as the remito and its stock movements already were, and no day
+    # typed means today; a sale of another year is numbered by Odoo in that
+    # year's series (0001/YYYY/NNNNN). That series starts after the last
+    # number it has in the Odoo Online history (distri.cuenta.movimiento:
+    # 0001/2025/04521 -> 04522; models/factura_numeracion.py), and the
+    # backdated voucher with no payment term is due on the day of the sale.
+    # No new column, no migration.
+    # 19.0.1.129.62 (venta-flexible, slice S2a; flag OFF: nothing changes).
+    # The writer sale.order.distri_editar_venta (models/venta_flexible.py):
+    # with the flag on, a member of «Ventas: edición total» changes the lines
+    # of an unpaid sale that already has its voucher, in one savepoint. The
+    # remito stays done and is the same one: each changed line moves the
+    # stock by its difference on its done move (lowering and removing write
+    # the move first, raising the order line first; a removed line stays at
+    # 0, a new product is a new move in the same remito; core's
+    # skip_procurement, so no second remito). The voucher is not regenerated
+    # yet (S2b) and no screen calls the writer: the flag stays OFF in
+    # production. The 129.49 lock is untouched. No new column, no migration.
+    # 19.0.1.129.63 (venta-flexible, slice S2b; flag OFF: nothing changes).
+    # The writer brings the voucher along: the same record with the same
+    # number is reopened, its changed lines brought to the order, and posted
+    # again (no credit note, no second document). `fecha` changes the day of
+    # the sale on voucher, remito and stock movements together; a day of
+    # another year is refused before anything is written (the number carries
+    # its year: void the sale and load it again). Every sale that cannot be
+    # edited answers with its reason (credit note, voucher of two orders,
+    # being packed, Mercado Pago, parcel, settled return, visited stop); a
+    # pending stop takes the new amount. The diff goes to the chatter of
+    # order, voucher and customer, and no user changes or deletes it: new
+    # column mail.message.distri_venta_editada (boolean, no migration). A
+    # paid sale is still refused (S4a) and no screen calls the writer: the
+    # flag stays OFF in production.
+    # 19.0.1.129.64 (venta-flexible, slice S4a; flag OFF: nothing changes).
+    # The paid sale. New nullable column account.payment.distri_sale_order_id
+    # (no migration): the sale a payment was collected for, written by the
+    # depot delivery, the route settlement and the driver's cash; an older
+    # payment is found by its memo. A payment that is settled (box settled,
+    # session closed or booked, driver's cash, not cash) is never reopened:
+    # the writer takes off the voucher what was applied, regenerates it and
+    # puts it back, own voucher first and the remainder on the oldest open
+    # ones (models/imputacion.py, called by the writer only; every other
+    # collection applies oldest first as before). A sale whose payment is in
+    # an open box is refused until 129.65.
+    # 19.0.1.129.65 (venta-flexible, slice S4b; flag OFF: nothing changes).
+    # The paid sale whose cash is still in an open box: the writer rewrites
+    # that same payment to what was really collected (same record, number
+    # and entry; zero voids it keeping its number), its «cobro» movement of
+    # the cashier's open session takes the new amount in place
+    # (distri.caja._refresh_own_collection, models/venta_flexible_pago.py)
+    # and the visit of the depot box follows. Only the owner of that open
+    # box edits such a sale; once it is settled the payment is frozen as in
+    # 129.64. No new column, no migration.
+    # 19.0.1.129.66 (venta-flexible, slice S4c; flag OFF: nothing changes).
+    # Owner, 29/11: «que se pueda editar todo». «Editar venta» takes every
+    # circuit sale: a visited stop, a settled route, a transfer or Mercado
+    # Pago payment, a parcel, a return or credit note, cash in another
+    # person's open box. Frozen money is only re-applied; a route keeps its
+    # totals. Still refused: an order being packed or handed to another
+    # route, and a returned line below what came back or at another price.
+    # 19.0.1.129.67 (venta-flexible, slice SU; flag OFF: nothing changes).
+    # One button, one screen: «Volver a borrador» on the voucher and on the
+    # order, for «Ventas: edición total» only, opens distri.venta.editar.wizard
+    # (models/venta_flexible_pantalla.py, views/venta_flexible.xml): products,
+    # day and what was collected; «Confirmar» is one call to the writer,
+    # «Descartar» leaves nothing. Two transient models, no migration.
     "depends": ["sale_management", "sale_stock", "website", "website_sale", "purchase",
                 "auth_signup", "auth_oauth", "mail_bot", "digest"],
     "data": ["security/grupos.xml", "security/listas.xml", "security/ir.model.access.csv", "security/reglas.xml", "views/sitio.xml", "views/producto.xml", "views/templates.xml", "views/portal.xml", "views/partner.xml", "views/cuenta.xml", "views/estado_cuenta.xml", "views/importar.xml", "views/categoria.xml", "views/roles.xml", "views/presentacion.xml", "views/presentacion_cobranza.xml", "views/presentacion_reparto.xml", "views/proyecto_paginas.xml", "views/presentacion_migracion.xml", "views/presentacion_presupuesto.xml", "views/proyecto.xml", "views/mercado_pago.xml", "views/whatsapp.xml", "views/factura.xml", "data/whatsapp_cron.xml", "views/privacidad.xml", "views/kit.xml", "views/armado.xml", "views/reparto.xml", "views/deudas_empleados.xml", "views/etiquetas.xml", "views/reparto_gps.xml", "views/reparto_app.xml", "views/deposito.xml", "views/despacho.xml", "views/socio_generico.xml", "views/cobros.xml", "views/pedido_whatsapp.xml", "views/whatsapp_cliente.xml", "views/revisar.xml", "views/comprobante_app.xml", "views/pedido_link.xml", "views/gastos_encomiendas.xml", "views/agilpedido_wa.xml", "views/agil_equivalencia.xml", "views/puesta_al_dia.xml", "views/revision_cliente.xml", "views/ajuste_cuenta.xml", "views/tarjeta_confirmacion.xml", "views/migracion.xml", "views/visor_chat.xml", "views/deudores.xml", "views/cuentas.xml", "views/cash_sheet.xml", "views/tablero.xml", "views/login.xml", "data/cobros_cron.xml", "data/zonas.xml", "data/parametros.xml", "data/proyecto.xml", "data/zona_horaria.xml", "data/encomiendas.xml", "data/ventas_sin_registrar.xml", "data/ajuste_cuenta.xml", "data/iconos.xml", "views/whatsapp_numero.xml", "views/catalogo_agil.xml", "data/catalogo_agil.xml", "views/respaldo.xml", "views/cobro.xml", "views/alta_revendedor.xml", "data/caja.xml", "views/caja.xml", "views/caja_backend.xml", "views/factura_sin_armar.xml",
@@ -1051,7 +1124,7 @@
              "views/equipo.xml", "views/fichas.xml", "views/venta_v129_35.xml",
              "views/factura_directa.xml", "views/contactos.xml", "views/correo.xml", "views/listas.xml",
              "views/nueva_venta_planilla.xml", "views/novedades.xml",
-             "views/entradas_viejas.xml"],
+             "views/entradas_viejas.xml", "views/venta_flexible.xml"],
     "assets": {
         # ver el comentario dentro del archivo: cambia el hash de la URL del
         # paquete para esquivar un 502 que quedo cacheado en Cloudflare
