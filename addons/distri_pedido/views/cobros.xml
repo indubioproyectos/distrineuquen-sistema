@@ -560,8 +560,9 @@
               Elegí el cliente («Elegir cliente») y después acreditalo.
             </div>
             <div class="alert alert-warning" role="alert" invisible="not receipt_amount_typed_note">
+              <field name="receipt_amount_typed_kept" invisible="1"/>
               Importe distinto: <field name="receipt_amount_typed_note" readonly="1" class="fw-bold"/>.
-              Quedó el leído; confirmalo mirando la foto.
+              <span invisible="receipt_amount_typed_kept">Quedó el leído</span><span invisible="not receipt_amount_typed_kept">Quedó el cargado</span>; confirmalo mirando la foto.
             </div>
             <field name="receipt_context_html" widget="html" readonly="1" nolabel="1"/>
             <group>
@@ -1028,8 +1029,9 @@
             Elegí el cliente y después acreditalo.
           </div>
           <div class="alert alert-warning" role="alert" invisible="not distri_amount_typed_note">
+            <field name="distri_amount_typed_kept" invisible="1"/>
             Importe distinto: <field name="distri_amount_typed_note" readonly="1" class="fw-bold"/>.
-            Quedó el leído; confirmalo mirando la foto y, si hace falta, escribí el importe.
+            <span invisible="distri_amount_typed_kept">Quedó el leído</span><span invisible="not distri_amount_typed_kept">Quedó el cargado</span>; confirmalo mirando la foto y, si hace falta, escribí el importe.
           </div>
           <group>
             <group>

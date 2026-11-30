@@ -1752,3 +1752,29 @@ receipt is credited at once and the credit may close his own charge
 (replaces the 129.37 «own upload does not close own charge» rule for the
 depot/claim upload path only). A charge closed by such a credit gets a
 chatter line saying who credited it and from which order.
+
+## 19.0.1.129.93
+
+fix(distri_pedido): read Naranja X amounts from their own band; doubtful reading yields to the typed amount (version 19.0.1.129.93)
+
+Naranja X draws the amount big and bold with a small «$» before it and raised
+«00» cents. Whole-page Tesseract glued the «$» to the first digit
+(«$ 8.890» -> 58.890) or read a bold «5» as «3» («$ 55.000» -> 33.000), and
+every second reading repeated the mistake, so the wrong amount passed the
+double check as «Leído» (high).
+
+- ocr_comprobante: for Naranja X receipts, the line of the amount (between
+  «Enviaste» and the date) is read again alone as digits, at three margins
+  and with the English and Spanish models; when at least three of the six
+  readings agree (and no other amount as often) that is the amount, and it
+  counts as the double check. Measured on 465 production Naranja X photos
+  with a known amount (typed or matched income): 456 right / 7 wrong marked
+  high before, 465 right / 0 wrong high after.
+- comprobante_subir: an uploaded receipt whose amount differs from the
+  typed one keeps the typed amount when the reading is doubtful (low/none),
+  or when a pending MP income of exactly the typed amount is within 5
+  minutes of the receipt time and the receipt is not addressed to another
+  account. A sure reading still wins otherwise (a typed 4.000.000 for a
+  $ 400.000 receipt). A matched/credited/closed receipt never changes amount.
+- «Importe distinto» note now says «Quedó el cargado» or «Quedó el leído»
+  (new computed distri_amount_typed_kept / receipt_amount_typed_kept).

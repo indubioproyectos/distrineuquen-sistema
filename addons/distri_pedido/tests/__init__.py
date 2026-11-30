@@ -202,3 +202,4 @@ from . import test_v129_89_listas_limpieza
 from . import test_v129_90_usuarios_web
 from . import test_may_general_agil
 from . import test_deposito_subir_acreditar
+from . import test_v129_93_naranja_ocr

@@ -297,6 +297,35 @@ def naranja_x(d):
     return c.png(), {"destination": d["dest_cvu"]}
 
 
+def naranja_x_enviaste(amount):
+    """The Naranja X layout of 2025-2026 (made-up data): «Enviaste», a small
+    «$», the amount big and bold and the cents «00» raised after it."""
+    c = Canvas(width=520)
+    c.margin = 20
+    c.text("Naranja X", 30, True, (250, 90, 0), gap=30)
+    c.text("Comprobante de transferencia", 28, True, gap=30)
+    c.text("Enviaste", 20, True, gap=4)
+    big = _font(44, True)
+    c.draw.text((c.margin, c.y + 18), "$", font=_font(20, True), fill=(30, 30, 40))
+    text = money(amount)
+    c.draw.text((c.margin + 22, c.y), text, font=big, fill=(30, 30, 40))
+    width = c.draw.textlength(text, font=big)
+    c.draw.text((c.margin + 28 + width, c.y), "00", font=_font(16, True), fill=(30, 30, 40))
+    c.y += 60
+    c.text("25/NOV/2026 - 09:02 h", 14, gap=30)
+    c.text("Cuenta origen", 20, True)
+    c.text("Valeria Gómez", 18, gap=4)
+    c.text("CUIL", 14, gap=2)
+    c.text("27-11111111-2", 18, gap=20)
+    c.text("Cuenta destino", 20, True)
+    c.text("Martín Sánchez", 18, gap=4)
+    c.text("CVU", 14, gap=2)
+    c.text("0000003100090000000018", 18, gap=20)
+    c.text("Código de transacción", 16, gap=2)
+    c.text("1a2b3c4d-0000-4000-8000-000000000001", 18)
+    return c.png()
+
+
 LAYOUTS = {
     "Mercado Pago": mercado_pago,
     "Ualá": uala,
