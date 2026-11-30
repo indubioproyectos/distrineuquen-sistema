@@ -191,21 +191,27 @@
 
     <!-- 19.0.1.129.48: «Mis comprobantes a reclamar», the main task of the
          day, first (controllers/tablero.py reclamar_block); not drawn when
-         there is nothing to claim. No totals: each receipt has its amount. -->
+         there is nothing to claim. No totals: each receipt has its amount.
+         19.0.1.129.83 (owner, 30/11): folded by default, so a long list does
+         not fill Inicio. The card (summary) shows the title, the count and
+         the hint; tapping it opens every receipt. No JavaScript. -->
     <section t-if="reclamos" class="dn-card tab2-rec" aria-labelledby="tab2-rec-t" data-tab="reclamar">
-      <div class="tab2-rec__top">
-        <span class="dn-tile__ico"><t t-call="distri_pedido.dn_icon"><t t-set="i" t-value="'receipt'"/></t></span>
-        <h2 id="tab2-rec-t" class="tab2-rec__t">Mis comprobantes a reclamar</h2>
-        <span class="dn-tile__bd" t-esc="reclamos['n']"/>
-      </div>
-      <p class="tab2-rec__hint">Te pedimos que nos ayudes a pedirle a cada cliente su comprobante. Cada uno se borra solo cuando llega a la empresa.</p>
-      <ul class="tab2-rec__list">
-        <t t-foreach="reclamos['rows']" t-as="r"><t t-call="distri_pedido.tablero_v2_reclamo"/></t>
-      </ul>
-      <details t-if="reclamos['more']" class="tab2-rec__more">
-        <summary class="dn-btn dn-btn--ghost dn-btn--sm dn-btn--auto">Ver <t t-esc="len(reclamos['more'])"/> más</summary>
+      <details class="tab2-rec__fold">
+        <summary class="tab2-rec__sum">
+          <span class="tab2-rec__top">
+            <span class="dn-tile__ico"><t t-call="distri_pedido.dn_icon"><t t-set="i" t-value="'receipt'"/></t></span>
+            <h2 id="tab2-rec-t" class="tab2-rec__t">Mis comprobantes a reclamar</h2>
+            <span class="dn-tile__bd" t-esc="reclamos['n']"/>
+          </span>
+          <span class="tab2-rec__hint">Te pedimos que nos ayudes a pedirle a cada cliente su comprobante. Cada uno se borra solo cuando llega a la empresa.</span>
+          <span class="tab2-rec__go">
+            <span class="tab2-rec__ver"><t t-if="reclamos['n'] == 1">Ver el comprobante</t><t t-else="">Ver los <t t-esc="reclamos['n']"/></t></span>
+            <span class="tab2-rec__ocultar">Ocultar</span>
+            <t t-call="distri_pedido.dn_icon"><t t-set="i" t-value="'next'"/></t>
+          </span>
+        </summary>
         <ul class="tab2-rec__list">
-          <t t-foreach="reclamos['more']" t-as="r"><t t-call="distri_pedido.tablero_v2_reclamo"/></t>
+          <t t-foreach="reclamos['rows']" t-as="r"><t t-call="distri_pedido.tablero_v2_reclamo"/></t>
         </ul>
       </details>
     </section>

@@ -10,6 +10,9 @@ screens (reparto_v2; tests/data/reparto_v129_28.js checks the app).
   «Reclamar por WhatsApp» action and the /comprobantes upload.
 - One merged block without duplicates; not drawn when there is nothing; no
   totals and nothing «a tu cargo»; with ui_v2 off, the 129.47 page.
+- 19.0.1.129.83 (owner, 30/11): the block is folded by default (a closed
+  <details>); its summary is the card (title, count, hint, «Ver los N») and
+  every receipt is inside, without a first-rows split.
 Read-only: the ledger is compared before and after. Synthetic data only.
 """
 import re
@@ -19,7 +22,6 @@ from odoo import Command, fields
 from odoo.tests import HttpCase, new_test_user, tagged
 
 from odoo.addons.distri_pedido.controllers.kit import PARAM_UI_V2
-from odoo.addons.distri_pedido.controllers.tablero import RECLAMAR_MAX
 from odoo.addons.distri_pedido.models.nueva_venta import PARAM_NUEVA_VENTA
 from odoo.addons.distri_pedido.models.reclamar_inicio import days_ago
 from odoo.addons.distri_pedido.models.reparto import _money
@@ -233,14 +235,44 @@ class TestV12948Reclamar(RepartoMixin, HttpCase):
         self.assertEqual(self._block(html).count('data-rec="%s"' % both.id), 1)
         self.assertIn('<span class="dn-tile__bd">2</span>', self._block(html))
 
-    def test_more_than_the_first_rows_fold(self):
+    def test_block_is_folded_with_every_row_inside(self):
         promises = [self._promise(self.mine, 100 + i, self.driver, days=i + 1)
-                    for i in range(RECLAMAR_MAX + 2)]
+                    for i in range(7)]
         block = self._block(self._inicio(self.vendedor))
-        self.assertEqual(len(ROW_RE.findall(block)), len(promises))
-        self.assertIn("Ver 2 más", block)
+        # one closed <details> (no «open» attribute): folded on every load
+        fold = re.search(r'<details class="tab2-rec__fold"([^>]*)>', block)
+        self.assertTrue(fold, "the list folds behind the card")
+        self.assertNotIn("open", fold.group(1))
+        summary = re.search(r'<summary class="tab2-rec__sum">(.*?)</summary>', block, re.S)
+        self.assertTrue(summary)
+        summary = summary.group(1)
+        self.assertIn("Mis comprobantes a reclamar", summary)
+        self.assertIn('<span class="dn-tile__bd">7</span>', summary)
+        self.assertIn("Te pedimos que nos ayudes a pedirle a cada cliente su comprobante. "
+                      "Cada uno se borra solo cuando llega a la empresa.", summary)
+        self.assertIn("Ver los 7", summary)
+        self.assertNotIn("tab2-rec__item", summary, "no receipt on the folded card")
+        # every receipt is inside the fold, in one list, oldest first
+        inside = block[block.index("</summary>"):]
+        self.assertEqual(len(ROW_RE.findall(inside)), len(promises))
+        self.assertEqual(block.count('class="tab2-rec__list"'), 1)
+        self.assertNotIn("más</summary>", block)
+        self.assertNotIn("tab2-rec__more", block)
         self.assertLess(block.index('data-rec="%s"' % promises[-1].id),
                         block.index('data-rec="%s"' % promises[0].id), "oldest first")
+        # the row actions stay inside the opened card
+        self.assertIn("Subir comprobante", inside)
+        self.assertIn("Pedir por WhatsApp", inside)
+
+    def test_folded_card_with_one_receipt(self):
+        self._promise(self.mine, 380, self.admin, days=3, depot=True)
+        block = self._block(self._inicio(self.admin))
+        summary = re.search(r'<summary class="tab2-rec__sum">(.*?)</summary>', block, re.S).group(1)
+        self.assertIn('<span class="dn-tile__bd">1</span>', summary)
+        self.assertIn("Ver el comprobante", summary)
+        self.assertNotIn("Ver los", summary)
+        # the depot upload (a nested <details>) is inside the fold
+        self.assertLess(block.index("</summary>"), block.index('class="tab2-rec__up"'))
 
     # ------------------------------------------------------------ empty / flag off
 

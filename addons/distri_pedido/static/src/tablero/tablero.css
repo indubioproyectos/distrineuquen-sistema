@@ -189,10 +189,21 @@ body.tab2{background:var(--dn-bg)}
 /* 19.0.1.129.48: «Mis comprobantes a reclamar», the first block of Inicio
    (views/tablero.xml, controllers/tablero.py reclamar_block). A card of the
    system with a ListRow per receipt; calm colours (no red, no totals). */
-.tab2-rec{display:flex;flex-direction:column;gap:10px;border:2px solid var(--dn-navy);padding:14px 14px 12px}
+.tab2-rec{border:2px solid var(--dn-navy);padding:0}
+/* 19.0.1.129.83: folded by default; the summary is the whole tappable card */
+.tab2-rec__fold>summary{list-style:none;cursor:pointer;display:flex;flex-direction:column;gap:8px;
+  padding:14px 14px 12px;-webkit-tap-highlight-color:transparent}
+.tab2-rec__fold>summary::-webkit-details-marker{display:none}
+.tab2-rec__fold>summary:focus-visible{outline:3px solid var(--dn-navy);outline-offset:-3px}
+.tab2-rec__fold[open]>.tab2-rec__list{padding:0 14px 14px}
 .tab2-rec__top{display:flex;align-items:center;gap:10px}
 .tab2-rec__t{flex:1;min-width:0;margin:0;font-size:18px;font-weight:800;line-height:1.2;color:var(--dn-ink)}
-.tab2-rec__hint{margin:0;font-size:14px;color:var(--dn-muted)}
+.tab2-rec__hint{display:block;margin:0;font-size:14px;color:var(--dn-muted)}
+.tab2-rec__go{display:inline-flex;align-items:center;gap:4px;align-self:flex-end;font-size:15px;font-weight:700;color:var(--dn-navy)}
+.tab2-rec__go .dn-i{width:18px;height:18px;flex:none;transition:transform .15s}
+.tab2-rec__fold[open] .tab2-rec__go .dn-i{transform:rotate(90deg)}
+.tab2-rec__ocultar,.tab2-rec__fold[open] .tab2-rec__ver{display:none}
+.tab2-rec__fold[open] .tab2-rec__ocultar{display:inline}
 .tab2-rec__list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
 .tab2-rec__item{display:flex;flex-direction:column;gap:6px;padding:12px;border:1px solid var(--dn-line);
   border-radius:var(--dn-r);background:var(--dn-bg)}
@@ -210,7 +221,4 @@ body.tab2{background:var(--dn-bg)}
 .tab2-rec__up[open]>summary{margin-bottom:8px}
 .tab2-rec__up form{display:flex;flex-direction:column;gap:8px}
 .tab2-rec__up input[type=file]{font-size:15px;min-height:44px}
-.tab2-rec__more>summary{list-style:none;cursor:pointer;display:inline-flex}
-.tab2-rec__more>summary::-webkit-details-marker{display:none}
-.tab2-rec__more[open]>summary{margin-bottom:8px}
 @media (max-width:359px){.tab2-rec__acts{grid-template-columns:1fr}}

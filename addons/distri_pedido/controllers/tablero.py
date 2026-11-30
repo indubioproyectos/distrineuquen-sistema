@@ -593,8 +593,8 @@ def reclamar_row(env):
 # Inicio (ui_v2), for whoever is asked to help claim receipts: the depot
 # («Lo manda después»), the driver (his pending receipts, reparto_v2) and the
 # seller (his customers' pending receipts). One merged list, no totals,
-# nothing «a tu cargo»; the first RECLAMAR_MAX rows show, the rest fold.
-RECLAMAR_MAX = 5
+# nothing «a tu cargo». 19.0.1.129.83 (owner, 30/11): the whole list folds
+# behind the card (views/tablero.xml), so there is no first-rows split.
 
 
 def reclamar_roles(env):
@@ -624,7 +624,7 @@ def reclamar_roles(env):
 
 
 def reclamar_block(env):
-    """{"rows", "more", "n"} for the Inicio block, or None when there is
+    """{"rows", "n"} for the Inicio block, or None when there is
     nothing to claim (the block is then not drawn)."""
     roles = reclamar_roles(env)
     if not roles:
@@ -632,7 +632,7 @@ def reclamar_block(env):
     rows = env["distri.promised.transfer"]._distri_inicio_claims(env.user, roles)
     if not rows:
         return None
-    return {"rows": rows[:RECLAMAR_MAX], "more": rows[RECLAMAR_MAX:], "n": len(rows)}
+    return {"rows": rows, "n": len(rows)}
 
 
 def my_route_today(env):
