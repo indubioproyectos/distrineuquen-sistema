@@ -1,9 +1,10 @@
 """19.0.1.129.70 (owner): the «Especial» list, for customers without a Sarandí
 list (models/listas_distri.py).
 
-- «Especial» is a third, standalone category (the customer's «Categoría»
-  General / Especial / Mayorista; only Mayorista has «Cigarrillos» and «May
-  general»). Lookup: Especial, General; it combines with nothing. Hidden like
+- «Especial» was a third, standalone category; 19.0.1.129.72 (owner) made it
+  the «Precio especial» checkbox, combinable with anything
+  (tests/test_listas_especial_tilde.py): «Especial» is General + the
+  checkbox. Lookup of the list itself: Especial, General. Hidden like
   the wholesale lists: sellers cannot read it, gerencia and administración
   can; its customers get the hidden-list flag.
 - Its prices are derived, never typed: per unit product mapped to a bulk
@@ -25,8 +26,8 @@ from odoo.exceptions import ValidationError
 from odoo.tests import HttpCase, TransactionCase, new_test_user, tagged
 
 from odoo.addons.distri_pedido.models.listas_distri import (
-    CIGARRILLOS, CLAVE_POR_CATEGORIA, ESPECIAL_OCULTA, NOMBRE_CATEGORIA, SEMILLA_ESPECIAL, TIPOS,
-    categoria_de_tipo, tipo_de,
+    CIGARRILLOS, CLAVE_POR_CATEGORIA, ESPECIAL, ESPECIAL_OCULTA, NOMBRE_CATEGORIA,
+    SEMILLA_ESPECIAL, TIPOS, categoria_de_tipo, tipo_de,
 )
 from odoo.addons.distri_pedido.tests.test_v129_53_planilla import PlanillaCase
 
@@ -92,25 +93,23 @@ class TestListasEspecial(EspecialMixin, TransactionCase):
         self.assertEqual(especial.name, "Especial")
         self.assertTrue(ESPECIAL_OCULTA)
         self.assertTrue(especial.distri_mayorista and especial._distri_es_oculta())
-        self.assertEqual(CLAVE_POR_CATEGORIA["especial"], "especial")
-        self.assertEqual(NOMBRE_CATEGORIA["especial"], "Especial")
-        self.assertFalse([c for c in CLAVE_POR_CATEGORIA if c.startswith("especial_")])
-        self.assertFalse(self.env["product.pricelist"].search(
-            [("name", "ilike", "Especial +")]))
-        self.assertEqual(len(CLAVE_POR_CATEGORIA), 9)
-        self.assertEqual([n for _v, n in TIPOS], ["General", "Especial", "Distribuidoras"])
+        # 19.0.1.129.72: General + «Precio especial» is the Especial list itself
+        self.assertEqual(CLAVE_POR_CATEGORIA[ESPECIAL], "especial")
+        self.assertEqual(NOMBRE_CATEGORIA[ESPECIAL], "Especial")
+        self.assertEqual([n for _v, n in TIPOS], ["General", "Distribuidoras"])
         self.assertEqual([n for _v, n in CIGARRILLOS],
                          ["Ninguno", "Sarandí 2 + May cigarrillos",
                           "Sarandí 3 + May cigarrillos", "Sarandí 4 + May cigarrillos"])
-        # Especial ignores the wholesale settings; Mayorista + Ninguno + Sí = May general
-        self.assertEqual(categoria_de_tipo("especial", "s3", "1"), "especial")
+        # 129.70's «especial» ignores the wholesale settings; Mayorista +
+        # Ninguno + Sí = May general
+        self.assertEqual(categoria_de_tipo("especial", "s3", "1"), ESPECIAL)
         self.assertEqual(categoria_de_tipo("general", "s3", "1"), "ninguno_0")
         self.assertEqual(categoria_de_tipo("mayorista", "ninguno", "1"), "ninguno_1")
         self.assertEqual(categoria_de_tipo("mayorista", "s2", "0"), "s2_0")
         self.assertEqual(categoria_de_tipo("", "s2", "0"), "")
         self.assertEqual((tipo_de("especial"), tipo_de("ninguno_0"), tipo_de("ninguno_1"),
                           tipo_de("s4_1"), tipo_de("otra")),
-                         ("especial", "general", "mayorista", "mayorista", ""))
+                         ("general", "general", "mayorista", "mayorista", ""))
 
     def test_derived_price_and_lookup(self):
         especial = self.listas["especial"]
@@ -203,13 +202,13 @@ class TestListasEspecial(EspecialMixin, TransactionCase):
         self.Listas._aplicar_categoria(cliente, "especial")
         self.assertEqual(cliente.property_product_pricelist, self.listas["especial"])
         self.assertTrue(cliente.distri_lista_oculta)
-        self.assertEqual(self.Listas._categoria(cliente)[0], "especial")
+        self.assertEqual(self.Listas._categoria(cliente)[0], ESPECIAL)
         self.assertIn("Especial", cliente.message_ids[:1].body)
         # Especial without the hidden flag matches no category
         cliente.distri_lista_oculta = False
         self.assertEqual(self.Listas._categoria(cliente)[0], "revisar")
         filas = self.Listas._leer_csv("id;lista\n%s;Especial\n" % cliente.id)
-        self.assertEqual((filas[0]["estado"], filas[0]["categoria"]), ("ok", "especial"))
+        self.assertEqual((filas[0]["estado"], filas[0]["categoria"]), ("ok", ESPECIAL))
 
     def test_only_gerencia_and_administracion_read_especial(self):
         especial = self.listas["especial"]
@@ -247,9 +246,11 @@ class TestListasEspecialPantalla(EspecialMixin, HttpCase):
         url = "/listas/cliente/%s" % self.cliente.id
         html = self.url_open(url).text
         self.assertIn('name="tipo"', html)
-        for valor, nombre in (("general", "General"), ("especial", "Especial"), ("mayorista", "Distribuidoras")):
+        # 19.0.1.129.72: «Especial» is the «Precio especial» checkbox
+        for valor, nombre in (("general", "General"), ("mayorista", "Distribuidoras")):
             self.assertIn('<option value="%s"' % valor, html)
             self.assertIn(nombre, html)
+        self.assertIn('name="esp"', html)
         self.assertIn('class="ls-mayorista"', html)
         html = self.url_open(url + "?tipo=especial&cig=s3&mg=1").text
         self.assertIn("Especial", html)
@@ -299,7 +300,7 @@ class TestListasEspecialNuevaVenta(PlanillaCase):
         self._login(self.admin)
         data = self.url_open(url).json()
         lv = data["lista_venta"]
-        self.assertEqual([o["nombre"] for o in lv["tipos"]], ["General", "Especial", "Distribuidoras"])
+        self.assertEqual([o["nombre"] for o in lv["tipos"]], ["General", "Distribuidoras"])
         self.assertEqual((lv["tipo"], lv["asignada"]), ("general", "General"))
         self.assertNotIn("Especial", [o["nombre"] for o in lv["opciones"]])
         data = self.url_open(url + "&lista_tipo=especial&lista_cig=s3&lista_mg=1").json()

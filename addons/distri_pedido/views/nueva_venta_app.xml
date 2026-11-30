@@ -134,7 +134,7 @@
         <p class="nv-meta" id="nv-lv-asignada"></p>
         <label class="nv-meta" for="nv-lv-tipo">Categoría</label>
         <select class="dn-input" id="nv-lv-tipo" name="lista_tipo"></select>
-        <!-- 19.0.1.129.70: only for «Mayorista» -->
+        <!-- 19.0.1.129.70: only for «Distribuidoras» -->
         <span id="nv-lv-may" hidden="hidden">
           <label class="nv-meta" for="nv-lv-cig">Cigarrillos</label>
           <select class="dn-input" id="nv-lv-cig" name="lista_cig"></select>
@@ -144,6 +144,8 @@
             <option value="1">Sí</option>
           </select>
         </span>
+        <!-- 19.0.1.129.72: «Precio especial», with any Categoría -->
+        <label class="nv-meta nv-lv-esp"><input type="checkbox" id="nv-lv-esp" name="lista_esp" value="1"/> Precio especial</label>
       </div>
       <!-- 19.0.1.129.40: /pedido's catalog on the whole screen, the main way on a phone -->
       <a t-if="v2" class="dn-btn dn-btn--secondary dn-btn--lg nv-elegir" id="nv-elegir" href="/nueva-venta/productos">

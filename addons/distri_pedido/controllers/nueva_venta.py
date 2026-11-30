@@ -313,15 +313,17 @@ class NuevaVenta(http.Controller):
 
     def _lista_elegida(self, user, valores):
         """The combination list of `lista_cig` / `lista_mg` (the two
-        settings of «Listas y accesos»), or None: not allowed, not sent or
-        not valid. Never anything else than one of the 8 customer lists."""
+        settings of «Listas y accesos»; 19.0.1.129.72: plus `lista_esp`, the
+        «Precio especial» checkbox), or None: not allowed, not sent or not
+        valid. Never anything else than one of the 16 customer lists."""
         if not self._puede_elegir_lista(user):
             return None
         from ..models.listas_distri import CLAVE_POR_CATEGORIA, categoria_de_tipo
-        # 19.0.1.129.70: «lista_tipo» (general / especial / mayorista; "" = the
-        # customer's own); without it, the two settings of 129.69
+        # 19.0.1.129.70: «lista_tipo» (general / mayorista; "" = the
+        # customer's own; 129.70's «especial» = general + lista_esp); without
+        # it, the two settings of 129.69
         categoria = categoria_de_tipo(valores.get("lista_tipo"), valores.get("lista_cig"),
-                                      valores.get("lista_mg"))
+                                      valores.get("lista_mg"), valores.get("lista_esp"))
         if not categoria:
             return None
         return request.env["distri.listas"].sudo()._lista(CLAVE_POR_CATEGORIA[categoria]) or None
@@ -329,18 +331,21 @@ class NuevaVenta(http.Controller):
     def _lista_venta(self, user, cliente):
         """What the screen needs for the chooser, or None for everybody else
         (they see nothing new): the customer's two settings ("" when his list
-        is none of the 8, e.g. «Revendedor 01») and the options."""
+        is none of the 16, e.g. «Revendedor 01») and the options."""
         if not self._puede_elegir_lista(user):
             return None
         from ..models.listas_distri import (
-            CIGARRILLOS, CLAVE_POR_CATEGORIA, NOMBRE_CATEGORIA, TIPOS, ajustes_de, tipo_de,
+            CIGARRILLOS, CLAVE_POR_CATEGORIA, NOMBRE_CATEGORIA, TIPOS, ajustes_de, especial_de,
+            tipo_de,
         )
         categoria, lista = request.env["distri.listas"].sudo()._categoria(cliente)
         cig, mg = ajustes_de(categoria)
-        # 19.0.1.129.70: «Lista asignada: <the customer's category>»
+        # 19.0.1.129.70: «Lista asignada: <the customer's category>» (the
+        # combination's name, e.g. «Sarandí 3 + May general + Especial»)
         asignada = (NOMBRE_CATEGORIA[categoria] if categoria in CLAVE_POR_CATEGORIA
                     else lista.name or "General")
-        return {"tipo": tipo_de(categoria), "cig": cig, "mg": mg, "lista": lista.name or "General",
+        return {"tipo": tipo_de(categoria), "cig": cig, "mg": mg, "esp": especial_de(categoria),
+                "lista": lista.name or "General",
                 "asignada": asignada,
                 "tipos": [{"valor": v, "nombre": n} for v, n in TIPOS],
                 "opciones": [{"valor": v, "nombre": n} for v, n in CIGARRILLOS]}

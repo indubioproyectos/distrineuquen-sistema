@@ -83,7 +83,8 @@
     <div t-if="cat_actual == a_revisar" class="dn-banner dn-banner--warn">La lista y la marca de lista oculta de este cliente no coinciden con ninguna de las listas. Elegí la que corresponde.</div>
     <form method="get" t-att-action="'/listas/cliente/%s' % socio.id" class="dn-card ls-form">
       <!-- 19.0.1.129.70: «Categoría» first; Cigarrillos and May general only
-           for «Mayorista» (shown by listas.css :has) -->
+           for «Distribuidoras» (shown by listas.css :has); 19.0.1.129.72:
+           «Precio especial» is a checkbox for any category -->
       <label class="dp-fl" for="ls-tipo">Categoría</label>
       <select class="dn-input" id="ls-tipo" name="tipo">
         <t t-foreach="tipos" t-as="t">
@@ -103,7 +104,11 @@
           <option value="1" t-att-selected="'selected' if mg_elegido else None">Sí</option>
         </select>
       </div>
-      <p class="dp-hint">«Especial»: el precio de cada producto con bulto es el del bulto dividido por sus unidades, sin llegar a la cantidad del bulto; lo demás a precio General. Con cualquier categoría que no sea «General» (ni Distribuidoras con «Ninguno» y «No»), la lista es oculta: los precios los ve el cliente solo entrando con su usuario, y los vendedores no.</p>
+      <label class="dp-chk ls-esp">
+        <input type="checkbox" id="ls-esp" name="esp" value="1" t-att-checked="'checked' if esp_elegido else None"/>
+        <span>Precio especial</span>
+      </label>
+      <p class="dp-hint">«Precio especial»: el precio de cada producto con bulto es el del bulto dividido por sus unidades, sin llegar a la cantidad del bulto. Se combina con cualquier categoría: solo pone precio a lo que no tienen las listas de distribuidoras elegidas (los cigarrillos Sarandí siguen con su precio Sarandí); lo demás a precio General. Con cualquier elección que no sea «General» sola (ni Distribuidoras con «Ninguno» y «No»), la lista es oculta: los precios los ve el cliente solo entrando con su usuario, y los vendedores no.</p>
       <label class="dp-fl" for="ls-lista">Otra lista (en lugar de las de arriba)</label>
       <select class="dn-input" id="ls-lista" name="lista">
         <option value="">—</option>

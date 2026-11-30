@@ -205,5 +205,9 @@
 .pl-pre{text-align:right}
 .pl-pre--cambiado{color:var(--dn-warn-ink,#8a5a00);font-weight:700;border-color:var(--dn-line)}
 
-/* 19.0.1.129.71: a price list heading of the lines (planilla.js grupos) */
-.pl-grupo td{font-weight:800;color:var(--dn-muted);padding-top:10px;border-bottom:1px solid var(--dn-input)}
+/* 19.0.1.129.72: the rows stay in entry order; a small tag per row with the
+   list of its price, and the subtotals per list above the total */
+.pl-origen{display:inline-block;margin-left:6px;padding:0 6px;border-radius:999px;font-size:11px;font-weight:700;line-height:18px;background:var(--dn-tint);color:var(--dn-muted);white-space:nowrap}
+.pl-origen--distribuidora{color:var(--dn-ink,inherit)}
+.pl-origen-sub td{font-size:13px;font-weight:700;color:var(--dn-muted);padding-top:4px;padding-bottom:4px}
+.pl-origenes tr:first-child td{border-top:1px solid var(--dn-input)}

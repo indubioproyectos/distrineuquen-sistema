@@ -94,7 +94,7 @@
           <p class="nv-meta" id="pl-lv-asignada"></p>
           <label class="nv-meta" for="pl-lv-tipo">Categoría</label>
           <select class="dn-input pl-input" id="pl-lv-tipo" name="lista_tipo" form="pl-form"></select>
-          <!-- 19.0.1.129.70: only for «Mayorista» -->
+          <!-- 19.0.1.129.70: only for «Distribuidoras» -->
           <span id="pl-lv-may" hidden="hidden">
             <label class="nv-meta" for="pl-lv-cig">Cigarrillos</label>
             <select class="dn-input pl-input" id="pl-lv-cig" name="lista_cig" form="pl-form"></select>
@@ -104,6 +104,8 @@
               <option value="1">Sí</option>
             </select>
           </span>
+          <!-- 19.0.1.129.72: «Precio especial», with any Categoría -->
+          <label class="nv-meta pl-lv-esp"><input type="checkbox" id="pl-lv-esp" name="lista_esp" value="1" form="pl-form"/> Precio especial</label>
         </div>
         <div class="pl-anteriores" id="pl-anteriores" hidden="hidden"></div>
         <!-- «Nuevo cliente»: /nueva-venta/cliente, as the phone's sheet -->
@@ -143,6 +145,9 @@
                 <th class="pl-c-x"><span class="dn-sr">Quitar</span></th></tr>
             </thead>
             <tbody id="pl-filas"></tbody>
+            <!-- 19.0.1.129.72: the subtotal per price list, only when the
+                 lines mix lists (planilla.js subtotalesOrigen) -->
+            <tbody id="pl-origenes" class="pl-origenes"></tbody>
             <tfoot>
               <tr><td colspan="5" class="pl-total-l">Total <small class="nv-meta" id="pl-conteo"></small></td>
                 <td class="pl-c-sub"><b class="dn-num pl-total" id="pl-total">$ 0</b></td><td></td></tr>

@@ -272,10 +272,12 @@
     // «Mayorista»; empty = the customer's own list
     if (!box || box.hidden || !$('nv-lv-tipo').value) { return ''; }
     var tipo = $('nv-lv-tipo').value;
-    if (tipo !== 'mayorista') { return '&lista_tipo=' + encodeURIComponent(tipo); }
+    // 19.0.1.129.72: «Precio especial», with any Categoría
+    var esp = $('nv-lv-esp').checked ? '&lista_esp=1' : '';
+    if (tipo !== 'mayorista') { return '&lista_tipo=' + encodeURIComponent(tipo) + esp; }
     if (!$('nv-lv-cig').value) { return ''; }
     return '&lista_tipo=mayorista&lista_cig=' + encodeURIComponent($('nv-lv-cig').value) +
-      '&lista_mg=' + encodeURIComponent($('nv-lv-mg').value);
+      '&lista_mg=' + encodeURIComponent($('nv-lv-mg').value) + esp;
   }
   function mostrarMayorista() {
     var may = $('nv-lv-tipo').value === 'mayorista';
@@ -283,6 +285,8 @@
     // disabled: not posted with the sale
     $('nv-lv-cig').disabled = !may;
     $('nv-lv-mg').disabled = !may;
+    // «La de su ficha»: the checkbox goes with it (not posted)
+    $('nv-lv-esp').disabled = !$('nv-lv-tipo').value;
   }
   function pintarListaVenta(lv, elegida) {
     var box = $('nv-lista-venta');
@@ -302,12 +306,18 @@
     cig.innerHTML = opciones(lv.opciones);
     cig.value = lv.cig || 'ninguno';
     $('nv-lv-mg').value = lv.mg ? '1' : '0';
+    $('nv-lv-esp').checked = !!lv.esp;
     // the draft's choice (coming back from «Elegir productos»); a draft of
     // 129.69 has no lista_tipo: its Cigarrillos meant «Mayorista»
     var t = /lista_tipo=([^&]*)/.exec(elegida || '');
     var c = /lista_cig=([^&]*)/.exec(elegida || ''), m = /lista_mg=([^&]*)/.exec(elegida || '');
-    if (t && tipo.querySelector('option[value="' + decodeURIComponent(t[1]) + '"]')) {
+    // 129.70's «Especial» Categoría: General + Precio especial (129.72)
+    if (t && decodeURIComponent(t[1]) === 'especial') {
+      tipo.value = 'general';
+      $('nv-lv-esp').checked = true;
+    } else if (t && tipo.querySelector('option[value="' + decodeURIComponent(t[1]) + '"]')) {
       tipo.value = decodeURIComponent(t[1]);
+      if (t[1]) { $('nv-lv-esp').checked = /lista_esp=1/.test(elegida); }
     } else if (!t && c) {
       tipo.value = 'mayorista';
     }
@@ -342,6 +352,7 @@
     $('nv-lv-tipo').addEventListener('change', cambiarListaVenta);
     $('nv-lv-cig').addEventListener('change', cambiarListaVenta);
     $('nv-lv-mg').addEventListener('change', cambiarListaVenta);
+    $('nv-lv-esp').addEventListener('change', cambiarListaVenta);
   }
 
   // #59 «Repetir»: the lines of one of his last orders replace the cart

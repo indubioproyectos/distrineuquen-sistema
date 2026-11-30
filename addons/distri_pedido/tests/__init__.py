@@ -183,3 +183,4 @@ from . import test_v129_59_1_whatsapp_cliente
 from . import test_listas_v2
 from . import test_listas_especial
 from . import test_origen_precio
+from . import test_listas_especial_tilde

@@ -314,6 +314,23 @@
     }).filter(function (g) { return g.filas.length; });
     return grupos.length > 1 ? grupos : null;
   };
+  // 19.0.1.129.72 (owner): the rows stay in entry order while the user
+  // types (129.71 moved them under per-list headings): a small tag per row
+  // and the subtotals per list in the totals area instead
+  var ETIQUETAS = {distribuidora: 'Distribuidora', especial: 'Especial', general: 'General'};
+  function etiquetaOrigen(origen) { return ETIQUETAS[origen] || ''; }
+  // the totals area rows of grupos() ('' when null: one list); the titles
+  // and amounts are ours, escaped anyway
+  function escOrigen(v) {
+    return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  function subtotalesOrigen(grupos, plata) {
+    return (grupos || []).map(function (g) {
+      return '<tr class="pl-origen-sub"><td></td><td colspan="4">' + escOrigen(g.titulo) + '</td>' +
+        '<td class="pl-c-sub dn-num">' + escOrigen(plata(g.total)) + '</td><td></td></tr>';
+    }).join('');
+  }
 
   // the page's shortcuts (by physical key: Alt+letter types other
   // characters on some layouts)
@@ -412,7 +429,8 @@
   var core = {norm: norm, buscarProductos: buscarProductos, Lineas: Lineas, atajo: atajo,
     parseMonto: parseMonto, montoCampo: montoCampo, plata: plata, ubicarError: ubicarError,
     elegirVista: elegirVista, cantidadValida: cantidadValida, VISTA: 'dn:nv:vista',
-    pasosDe: pasosDe, textoPasos: textoPasos, chipSaldo: chipSaldo, precioValido: precioValido};
+    pasosDe: pasosDe, textoPasos: textoPasos, chipSaldo: chipSaldo, precioValido: precioValido,
+    etiquetaOrigen: etiquetaOrigen, subtotalesOrigen: subtotalesOrigen};
   window.DNPlanilla = core;
   if (typeof document === 'undefined' || !document.getElementById || !document.getElementById('pl-form')) {
     return;
@@ -647,10 +665,12 @@
     // «Mayorista»; empty = the customer's own list
     if (!box || box.hidden || !$('pl-lv-tipo').value) { return ''; }
     var tipo = $('pl-lv-tipo').value;
-    if (tipo !== 'mayorista') { return '&lista_tipo=' + encodeURIComponent(tipo); }
+    // 19.0.1.129.72: «Precio especial», with any Categoría
+    var esp = $('pl-lv-esp').checked ? '&lista_esp=1' : '';
+    if (tipo !== 'mayorista') { return '&lista_tipo=' + encodeURIComponent(tipo) + esp; }
     if (!$('pl-lv-cig').value) { return ''; }
     return '&lista_tipo=mayorista&lista_cig=' + encodeURIComponent($('pl-lv-cig').value) +
-      '&lista_mg=' + encodeURIComponent($('pl-lv-mg').value);
+      '&lista_mg=' + encodeURIComponent($('pl-lv-mg').value) + esp;
   }
   function mostrarMayorista() {
     var may = $('pl-lv-tipo').value === 'mayorista';
@@ -658,6 +678,8 @@
     // disabled: not posted with the sale
     $('pl-lv-cig').disabled = !may;
     $('pl-lv-mg').disabled = !may;
+    // «La de su ficha»: the checkbox goes with it (not posted)
+    $('pl-lv-esp').disabled = !$('pl-lv-tipo').value;
   }
   function pintarListaVenta(lv, elegida) {
     var box = $('pl-lista-venta');
@@ -677,12 +699,18 @@
     cig.innerHTML = opciones(lv.opciones);
     cig.value = lv.cig || 'ninguno';
     $('pl-lv-mg').value = lv.mg ? '1' : '0';
+    $('pl-lv-esp').checked = !!lv.esp;
     // the draft's choice (coming back from «Elegir productos»); a draft of
     // 129.69 has no lista_tipo: its Cigarrillos meant «Mayorista»
     var t = /lista_tipo=([^&]*)/.exec(elegida || '');
     var c = /lista_cig=([^&]*)/.exec(elegida || ''), m = /lista_mg=([^&]*)/.exec(elegida || '');
-    if (t && tipo.querySelector('option[value="' + decodeURIComponent(t[1]) + '"]')) {
+    // 129.70's «Especial» Categoría: General + Precio especial (129.72)
+    if (t && decodeURIComponent(t[1]) === 'especial') {
+      tipo.value = 'general';
+      $('pl-lv-esp').checked = true;
+    } else if (t && tipo.querySelector('option[value="' + decodeURIComponent(t[1]) + '"]')) {
       tipo.value = decodeURIComponent(t[1]);
+      if (t[1]) { $('pl-lv-esp').checked = /lista_esp=1/.test(elegida); }
     } else if (!t && c) {
       tipo.value = 'mayorista';
     }
@@ -712,6 +740,7 @@
     $('pl-lv-tipo').addEventListener('change', cambiarListaVenta);
     $('pl-lv-cig').addEventListener('change', cambiarListaVenta);
     $('pl-lv-mg').addEventListener('change', cambiarListaVenta);
+    $('pl-lv-esp').addEventListener('change', cambiarListaVenta);
   }
 
   function pintarCliente() {
@@ -863,6 +892,12 @@
       var n = cantidadValida(f.cantidad);
       if (bloqueada && !p) { return ''; }
       var unidad = p ? h(p.unidad + (p.contiene ? ' x ' + p.contiene : '')) : '';
+      // 19.0.1.129.72: the list of its price (the catalog carries `origen`
+      // only for gerencia, administración and sistemas)
+      var etiqueta = p && etiquetaOrigen(p.origen);
+      if (etiqueta) {
+        unidad += ' <small class="pl-origen pl-origen--' + p.origen + '">' + h(etiqueta) + '</small>';
+      }
       var sub = celdaSub(f);
       return '<tr data-i="' + i + '"' + (p ? '' : ' class="pl-fila--vacia"') + '><td class="pl-c-n dn-num">' +
         (i + 1) + '</td><td class="pl-c-prod"><input class="pl-cell pl-prod" data-i="' + i + '" value="' +
@@ -877,20 +912,9 @@
         (bloqueada || !p ? '' : '<button type="button" class="pl-x" data-x="' + i + '" tabindex="-1" ' +
           'aria-label="Quitar ' + h(f.texto) + '">×</button>') + '</td></tr>';
     };
-    // 19.0.1.129.71: a heading and a subtotal per price list (the rows keep
-    // their index: the keyboard and the inputs go by data-i); the rows
-    // without a product (the empty one to type in) after them
-    var grupos = lineas.grupos();
-    if (grupos) {
-      var puestas = {};
-      tbody.innerHTML = grupos.map(function (g) {
-        return '<tr class="pl-grupo"><td></td><td colspan="4"><b>' + h(g.titulo) + '</b></td>' +
-          '<td class="pl-c-sub dn-num" data-grupo-sub="' + g.origen + '">' + plata(g.total) + '</td><td></td></tr>' +
-          g.filas.map(function (i) { puestas[i] = true; return filaHtml(lineas.filas[i], i); }).join('');
-      }).join('') + lineas.filas.map(function (f, i) { return puestas[i] ? '' : filaHtml(f, i); }).join('');
-    } else {
-      tbody.innerHTML = lineas.filas.map(filaHtml).join('');
-    }
+    // 19.0.1.129.72: entry order, always (the subtotals per list go to the
+    // totals area, pintarTotales)
+    tbody.innerHTML = lineas.filas.map(filaHtml).join('');
     if ($('pl-producto-abrir')) { $('pl-producto-abrir').hidden = bloqueada || !cliente; }
     pintarTotales();
     pintarDrop();
@@ -910,10 +934,7 @@
       var p = f.pid && lineas.porId[f.pid];
       if (pre && p) { pre.classList.toggle('pl-pre--cambiado', !!lineas.precioCambiado(f) && !p.extra); }
     });
-    (lineas.grupos() || []).forEach(function (g) {
-      var td = tbody.querySelector('[data-grupo-sub="' + g.origen + '"]');
-      if (td) { td.textContent = plata(g.total); }
-    });
+    if ($('pl-origenes')) { $('pl-origenes').innerHTML = subtotalesOrigen(lineas.grupos(), plata); }
     pintarListo();
   }
   function inputDe(i, campo) { return tbody.querySelector('input.pl-' + campo + '[data-i="' + i + '"]'); }

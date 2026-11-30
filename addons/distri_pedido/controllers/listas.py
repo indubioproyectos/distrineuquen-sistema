@@ -30,8 +30,8 @@ from odoo.http import request
 
 from ..models.listas_distri import (
     A_REVISAR, CATEGORIAS, CIGARRILLOS, GENERAL, LISTAS_CIGARRILLOS, NOMBRE_CATEGORIA, OTRA,
-    PERSONAL_POR_CLAVE, TIPOS, ajustes_de, categoria_de, categoria_de_tipo, plata, puede_listas,
-    tipo_de,
+    PERSONAL_POR_CLAVE, TIPOS, ajustes_de, categoria_actual, categoria_de, categoria_de_tipo,
+    especial_de, plata, puede_listas, tipo_de,
 )
 from .kit import kit_context, page_nav
 
@@ -97,7 +97,8 @@ class ListasAccesos(http.Controller):
             "categorias": CATEGORIAS,
             "nombre_categoria": NOMBRE_CATEGORIA,
             # 19.0.1.129.69: the two settings of a customer; 19.0.1.129.70:
-            # «Categoría» first (General / Especial / Mayorista)
+            # «Categoría» first; 19.0.1.129.72: General / Distribuidoras plus
+            # the «Precio especial» checkbox
             "cigarrillos": CIGARRILLOS, "tipos": TIPOS,
             "a_revisar": A_REVISAR, "general": GENERAL, "otra": OTRA,
         }
@@ -125,24 +126,27 @@ class ListasAccesos(http.Controller):
         return socio
 
     @staticmethod
-    def _categoria_pedida(categoria="", cig="", mg="", lista="", tipo=""):
+    def _categoria_pedida(categoria="", cig="", mg="", lista="", tipo="", esp=""):
         """19.0.1.129.69: the category the form asks for: «Otra lista» when
         one is picked, else the settings (19.0.1.129.70: «Categoría», and for
-        Mayorista Cigarrillos and May general); a posted `categoria` key (the
+        Distribuidoras Cigarrillos and May general; 19.0.1.129.72: the
+        «Precio especial» checkbox `esp`); a posted `categoria` key (the
         preview's hidden field) as it is."""
         if lista:
             return OTRA
         if tipo:
-            return categoria_de_tipo(tipo, cig, mg)
+            return categoria_de_tipo(tipo, cig, mg, esp)
         if cig:
-            return categoria_de(cig, mg)
+            return categoria_de(cig, mg, esp)
+        categoria = categoria_actual(categoria)
         return categoria if categoria in NOMBRE_CATEGORIA else ""
 
     @http.route("/listas/cliente/<int:socio_id>", type="http", auth="user", methods=["GET"],
                 sitemap=False)
-    def cliente(self, socio_id, categoria="", lista="", hecho="", cig="", mg="", tipo="", **kw):
+    def cliente(self, socio_id, categoria="", lista="", hecho="", cig="", mg="", tipo="", esp="",
+                **kw):
         self._check()
-        categoria = self._categoria_pedida(categoria, cig, mg, lista, tipo)
+        categoria = self._categoria_pedida(categoria, cig, mg, lista, tipo, esp)
         return self._cliente_page(self._socio(socio_id), categoria, lista, hecho)
 
     def _cliente_page(self, socio, categoria="", lista="", hecho="", error_msg=""):
@@ -162,14 +166,16 @@ class ListasAccesos(http.Controller):
             "pedidos_abiertos": Listas._pedidos_abiertos(socio),
             "cig_elegido": cig_elegido or "ninguno", "mg_elegido": mg_elegido,
             "tipo_elegido": tipo_de(categoria or cat_actual) or "mayorista",
+            "esp_elegido": especial_de(categoria or cat_actual),
             "ok": "Listo: lista aplicada." if hecho else ""})
 
     @http.route("/listas/cliente/<int:socio_id>", type="http", auth="user", methods=["POST"],
                 sitemap=False)
-    def cliente_aplicar(self, socio_id, categoria="", lista="", cig="", mg="", tipo="", **kw):
+    def cliente_aplicar(self, socio_id, categoria="", lista="", cig="", mg="", tipo="", esp="",
+                        **kw):
         Listas = self._check()
         socio = self._socio(socio_id)
-        categoria = self._categoria_pedida(categoria, cig, mg, lista, tipo)
+        categoria = self._categoria_pedida(categoria, cig, mg, lista, tipo, esp)
         pedidos = request.httprequest.form.getlist("pedido")
         try:
             Listas._aplicar_categoria(socio, categoria, lista or None, pedidos,

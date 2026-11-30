@@ -47,6 +47,20 @@ prices are derived, never typed: per unit product with a «Bulto para
 Especial» and «Unidades del bulto», the bulk's General price (list_price) /
 units, rounded to whole pesos (_sincronizar_especial, run on every change of
 a bulk price or of the mapping and by _asegurar_estructura).
+
+19.0.1.129.72 (owner, supersedes the standalone category of 129.70): «Precio
+especial» is a checkbox of the customer, combinable with anything. Settings:
+«Categoría» General / Distribuidoras (Distribuidoras adds «Cigarrillos» and
+«May general») plus the checkbox for any category: 16 lists. Lookup Sarandí
+N -> May cigarrillos -> May general -> Especial -> General: Especial prices
+only what the enabled distribuidora lists do not. General + Especial is the
+«Especial» base list itself (its base stays General); the others are
+combination lists built like the 129.69 ones, whose next layer is Especial
+(«May general + Especial», «Sarandí N + Especial», «Sarandí N + May general
++ Especial»), so «May general» is a mirrored base list too. The category key
+of a ticked checkbox ends in "_e" (ESPECIAL = "ninguno_0_e"); 129.70's key
+«especial» still reads as General + checkbox (CATEGORIA_ANTERIOR). Its
+customers keep their list: _migrar_especial_tilde moves nobody.
 """
 import csv
 import difflib
@@ -96,6 +110,14 @@ CLAVES_LISTA = [
     ("c_s4_1", "Sarandí 4 + May general"),
     # 19.0.1.129.70 (owner): derived prices, see _sincronizar_especial
     ("especial", "Especial"),
+    # 19.0.1.129.72 (owner): the «Precio especial» checkbox combined
+    ("c_n_1_e", "May general + Especial"),
+    ("c_s2_0_e", "Sarandí 2 + Especial"),
+    ("c_s2_1_e", "Sarandí 2 + May general + Especial"),
+    ("c_s3_0_e", "Sarandí 3 + Especial"),
+    ("c_s3_1_e", "Sarandí 3 + May general + Especial"),
+    ("c_s4_0_e", "Sarandí 4 + Especial"),
+    ("c_s4_1_e", "Sarandí 4 + May general + Especial"),
 ]
 NOMBRE_CLAVE = dict(CLAVES_LISTA)
 # names used to find (and create) each list on a database without the key;
@@ -110,8 +132,9 @@ NOMBRES_POR_CLAVE = dict({clave: (nombre,) for clave, nombre in CLAVES_LISTA}, *
 LISTAS_SARANDI = ("lista2", "lista3", "lista4")
 # the editable columns of /listas/cigarrillos
 LISTAS_CIGARRILLOS = LISTAS_SARANDI + ("maycig",)
-# the base lists the combinations mirror (an item there changes the combos)
-LISTAS_BASE = LISTAS_CIGARRILLOS
+# the base lists the combinations mirror (an item there changes the combos);
+# 19.0.1.129.72: «May general» too, for the combinations with Especial
+LISTAS_BASE = LISTAS_CIGARRILLOS + ("may",)
 # Combination lists, built and kept in sync by _sincronizar_combinaciones.
 # No price is copied: each combination has, per item of the mirrored base
 # list, a rule «based on» that base list (so the price stays loaded once and
@@ -129,6 +152,15 @@ COMBINACIONES = {
     "c_s3_1": (("lista3",), "maycig"),
     "c_s4_0": (("lista4", "maycig"), "general"),
     "c_s4_1": (("lista4",), "maycig"),
+    # 19.0.1.129.72 (owner): with «Precio especial» the next layer is
+    # Especial (-> General), so everything above it is mirrored
+    "c_n_1_e": (("may",), "especial"),
+    "c_s2_0_e": (("lista2", "maycig"), "especial"),
+    "c_s2_1_e": (("lista2", "maycig", "may"), "especial"),
+    "c_s3_0_e": (("lista3", "maycig"), "especial"),
+    "c_s3_1_e": (("lista3", "maycig", "may"), "especial"),
+    "c_s4_0_e": (("lista4", "maycig"), "especial"),
+    "c_s4_1_e": (("lista4", "maycig", "may"), "especial"),
 }
 # the global rule of each base list
 BASE_SIGUIENTE = {"lista2": "maycig", "lista3": "maycig", "lista4": "maycig",
@@ -151,27 +183,35 @@ CIGARRILLOS = [
     ("s4", "Sarandí 4 + May cigarrillos"),
 ]
 NOMBRE_CIGARRILLOS = dict(CIGARRILLOS)
-# category key "<cigarrillos>_<0|1>" -> list key
+# category key "<cigarrillos>_<0|1>[_e]" -> list key; 19.0.1.129.72: "_e"
+# is the «Precio especial» checkbox
+SUFIJO_ESPECIAL = "_e"
 CLAVE_POR_CATEGORIA = {
     "ninguno_0": "general", "ninguno_1": "may",
-    # 19.0.1.129.70 (owner): a third, standalone category (Especial -> General)
-    "especial": "especial",
     "s2_0": "c_s2_0", "s2_1": "c_s2_1",
     "s3_0": "c_s3_0", "s3_1": "c_s3_1",
     "s4_0": "c_s4_0", "s4_1": "c_s4_1",
+    # General + Precio especial: the «Especial» base list itself
+    "ninguno_0_e": "especial", "ninguno_1_e": "c_n_1_e",
+    "s2_0_e": "c_s2_0_e", "s2_1_e": "c_s2_1_e",
+    "s3_0_e": "c_s3_0_e", "s3_1_e": "c_s3_1_e",
+    "s4_0_e": "c_s4_0_e", "s4_1_e": "c_s4_1_e",
 }
 CATEGORIA_POR_CLAVE = {v: k for k, v in CLAVE_POR_CATEGORIA.items()}
 GENERAL = "ninguno_0"
-ESPECIAL = "especial"
+ESPECIAL = "ninguno_0_e"
+# 19.0.1.129.72: the category keys of before (a draft, an old link, a form)
+CATEGORIA_ANTERIOR = {"especial": ESPECIAL}
 # 19.0.1.129.70 (owner): whether «Especial» is a hidden list (prices only for
 # the customer logged in, distri_mayorista on the list) like the wholesale
 # ones. On (owner, 29/11/2026): only gerencia, administración and system see
 # it, never sellers, packers or drivers (security/reglas.xml). The single
 # switch: the list flag, the customer flag and _distri_es_oculta.
 ESPECIAL_OCULTA = True
-# the first setting of a customer: «Categoría». Only «Mayorista» shows the
-# two wholesale settings («Cigarrillos» and «May general»).
-TIPOS = [("general", "General"), ("especial", "Especial"), ("mayorista", "Distribuidoras")]
+# the first setting of a customer: «Categoría». Only «Distribuidoras» shows
+# the two wholesale settings («Cigarrillos» and «May general»); 19.0.1.129.72:
+# «Especial» is no category any more but the «Precio especial» checkbox.
+TIPOS = [("general", "General"), ("mayorista", "Distribuidoras")]
 OTRA = "otra"
 # plain names, never numbered (owner, 29/11/2026)
 CATEGORIAS = [(cat, NOMBRE_CLAVE[clave]) for cat, clave in CLAVE_POR_CATEGORIA.items()]
@@ -183,48 +223,71 @@ A_REVISAR = "revisar"
 NOMBRE_CATEGORIA[A_REVISAR] = "A revisar"
 
 
-def categoria_de(cigarrillos, may_general):
-    """The category key of the two settings, or "" when they are not valid."""
+def _si(valor):
+    return valor in (True, 1, "1", "si", "sí", "on")
+
+
+def categoria_actual(categoria):
+    """19.0.1.129.72: a category key of before (CATEGORIA_ANTERIOR) as it is
+    now; any other value as it is."""
+    categoria = str(categoria or "")
+    return CATEGORIA_ANTERIOR.get(categoria, categoria)
+
+
+def categoria_de(cigarrillos, may_general, especial=False):
+    """The category key of the wholesale settings and (19.0.1.129.72) the
+    «Precio especial» checkbox, or "" when they are not valid."""
     cigarrillos = cigarrillos or ""
     if cigarrillos not in NOMBRE_CIGARRILLOS:
         return ""
-    return "%s_%s" % (cigarrillos, "1" if may_general in (True, 1, "1", "si", "sí", "on")
-                      else "0")
+    return "%s_%s%s" % (cigarrillos, "1" if _si(may_general) else "0",
+                        SUFIJO_ESPECIAL if _si(especial) else "")
 
 
-def categoria_de_tipo(tipo, cigarrillos="", may_general=False):
-    """19.0.1.129.70: the category key of the three settings (Categoría,
-    Cigarrillos, May general), or "" when they are not valid. Without a
-    Categoría (None) the two wholesale settings alone, as before 129.70."""
+def categoria_de_tipo(tipo, cigarrillos="", may_general=False, especial=False):
+    """19.0.1.129.70: the category key of the settings (Categoría, and for
+    Distribuidoras Cigarrillos and May general; 19.0.1.129.72: plus the
+    «Precio especial» checkbox for any), or "" when they are not valid.
+    Without a Categoría (None) the wholesale settings alone, as before
+    129.70; 129.70's Categoría «especial» is General + Precio especial."""
     if tipo == "general":
-        return GENERAL
-    if tipo == ESPECIAL:
+        return categoria_de("ninguno", False, especial)
+    if tipo == "especial":
         return ESPECIAL
     if tipo in ("mayorista", None):
-        return categoria_de(cigarrillos, may_general)
+        return categoria_de(cigarrillos, may_general, especial)
     return ""
 
 
 def tipo_de(categoria):
-    """«Categoría» of a category key: general, especial or mayorista ("" for
-    «Otra lista» and the like)."""
-    if categoria == GENERAL:
+    """«Categoría» of a category key: general or mayorista ("" for «Otra
+    lista» and the like). General with or without Precio especial is
+    general."""
+    categoria = categoria_actual(categoria)
+    if categoria in (GENERAL, ESPECIAL):
         return "general"
-    if categoria == ESPECIAL:
-        return ESPECIAL
     return "mayorista" if categoria in CLAVE_POR_CATEGORIA else ""
+
+
+def especial_de(categoria):
+    """19.0.1.129.72: whether a category key has «Precio especial»."""
+    categoria = categoria_actual(categoria)
+    return categoria in CLAVE_POR_CATEGORIA and categoria.endswith(SUFIJO_ESPECIAL)
 
 
 def es_oculta(categoria):
     """Whether a customer of `categoria` gets the hidden-list flag."""
-    categoria = str(categoria or "")
+    categoria = categoria_actual(categoria)
     return categoria != GENERAL and (categoria != ESPECIAL or ESPECIAL_OCULTA)
 
 
 def ajustes_de(categoria):
     """(cigarrillos, may general) of a category key, or ("", False)."""
-    if categoria not in CLAVE_POR_CATEGORIA or categoria == ESPECIAL:
+    categoria = categoria_actual(categoria)
+    if categoria not in CLAVE_POR_CATEGORIA:
         return "", False
+    if categoria.endswith(SUFIJO_ESPECIAL):
+        categoria = categoria[:-len(SUFIJO_ESPECIAL)]
     cigarrillos, _sep, may = categoria.rpartition("_")
     return cigarrillos, may == "1"
 
@@ -693,6 +756,25 @@ class DistriListas(models.AbstractModel):
         return hecho + self._sembrar_especial()
 
     @api.model
+    def _migrar_especial_tilde(self):
+        """19.0.1.129.72 (owner), idempotent: the combination lists with
+        «Precio especial» (_asegurar_estructura) and the report of the
+        customers of «Especial»: their category reads now General + Precio
+        especial on the same list, so nobody is moved and no price changes.
+        Returns the lines of the report."""
+        _listas, hecho = self._asegurar_estructura()
+        Partner = self.env["res.partner"].sudo().with_context(active_test=False)
+        socios = Partner.search([("parent_id", "=", False)]).filtered(
+            lambda p: p.property_product_pricelist.distri_clave == "especial")
+        categorias = self._categorias(socios)
+        for socio in socios:
+            cat = categorias[socio.id][0]
+            hecho.append("cliente «%s» (id %s): «Especial» → %s (la misma lista, los mismos "
+                         "precios)" % (socio.name, socio.id, "General + Precio especial"
+                                       if cat == ESPECIAL else NOMBRE_CATEGORIA[cat]))
+        return hecho
+
+    @api.model
     def _sincronizar_combinaciones(self, listas=None):
         """19.0.1.129.69: each combination list (COMBINACIONES) holds one
         rule «based on» a base list per item of the base lists it mirrors
@@ -986,10 +1068,10 @@ class DistriListas(models.AbstractModel):
 
     @api.model
     def _lista_destino(self, categoria, lista_id=None):
-        categoria = str(categoria or "")
+        categoria = categoria_actual(categoria)
         if categoria not in CLAVE_POR_CATEGORIA and categoria != OTRA:
-            raise UserError("Elegí la categoría (y si es Mayorista, los cigarrillos y si lleva "
-                            "May general).")
+            raise UserError("Elegí la categoría (y si es Distribuidoras, los cigarrillos y si "
+                            "lleva May general).")
         if categoria != OTRA:
             lista = self._lista(CLAVE_POR_CATEGORIA[categoria])
             if not lista:
@@ -1033,6 +1115,7 @@ class DistriListas(models.AbstractModel):
     def _vista_previa(self, socio, categoria, lista_id=None):
         check_listas(self.env)
         socio = self._socio(socio)
+        categoria = categoria_actual(categoria)
         destino = self._lista_destino(categoria, lista_id)
         cat_antes, lista_antes = self._categoria(socio)
         pedidos = []
@@ -1065,6 +1148,7 @@ class DistriListas(models.AbstractModel):
         check_listas(self.env)
         usuario = self.env.user
         socio = self._socio(socio)
+        categoria = categoria_actual(categoria)
         destino = self._lista_destino(categoria, lista_id)
         cat_antes, lista_antes = self._categoria(socio)
         oculta_antes = bool(socio.distri_lista_oculta)

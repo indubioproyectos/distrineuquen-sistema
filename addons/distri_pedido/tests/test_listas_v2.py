@@ -108,8 +108,8 @@ class TestListasV2(ListasV2Mixin, TransactionCase):
             if categoria != GENERAL:
                 lista = self._lista_de(categoria)
                 self.assertTrue(lista.distri_mayorista and lista._distri_es_oculta(), categoria)
-        # 19.0.1.129.70: plus the standalone «Especial»
-        self.assertEqual(len([c for c in CLAVE_POR_CATEGORIA]), 9)
+        # 19.0.1.129.72: each one with and without «Precio especial»
+        self.assertEqual(len([c for c in CLAVE_POR_CATEGORIA]), 16)
 
     def test_prices_per_customer_list(self):
         general = {"s": 15400.0, "b": 9000.0, "x": 9300.0, "f": 3400.0, "p": 2000.0}
