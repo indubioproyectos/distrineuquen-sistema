@@ -88,7 +88,8 @@ def barra(order, desde=""):
         acts.append({"key": "nuevo", "label": "Nuevo", "url": "/nueva-venta", "kind": "ghost"})
     actual = estado(o)
     estados = [label for _key, label in ESTADOS] + (["Anulada"] if actual == "Anulada" else [])
-    return {"acts": acts, "estados": [(label, label == actual) for label in estados]}
+    return {"acts": acts, "editar": bool(url),
+            "estados": [(label, label == actual) for label in estados]}
 
 
 def _numero(value, decimales=2):

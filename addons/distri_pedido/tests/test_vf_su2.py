@@ -93,6 +93,7 @@ class TestVfSu2Entradas(VfSu2Case):
         self.assertIn('href="/pedidos/%s/anular" data-barra="anular"' % order.id, html)
         self.assertIn('href="/nueva-venta" data-barra="nuevo"', html)
         self.assertEqual(html.count("/pedidos/%s/anular" % order.id), 1, "one way to cancel")
+        self.assertNotIn("Agregar a este cliente", html, "an editor adds to the same sale")
         self.assertLess(html.index('class="dn-formbar"'), html.index("<main"), "at the top")
         # the done page of «Nueva venta» (phone)
         hecho = "/nueva-venta/hecho/%s" % order.id
