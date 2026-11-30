@@ -51,10 +51,16 @@
   </form>
 
   <!-- 19.0.1.113.0: agil_banner, the stopped AgilPedido sync (controllers/tablero.py) -->
-  <div t-if="banner or agil_banner or reclamar" class="tab-banners">
+  <div t-if="banner or agil_banner or reclamar or pagos_banner" class="tab-banners">
     <a t-if="agil_banner" class="tab-alerta tab-alerta--err" t-att-href="agil_banner['url']" role="alert">
       <t t-call="distri_pedido.dn_icon"><t t-set="i" t-value="'alert'"/></t>
       <span t-esc="agil_banner['text']"/>
+      <t t-call="distri_pedido.dn_icon"><t t-set="i" t-value="'next'"/></t>
+    </a>
+    <!-- 19.0.1.129.96: «Pagos sin aplicar» (administración) -->
+    <a t-if="pagos_banner" class="tab-alerta" t-att-href="pagos_banner['url']" data-tab="pagos-sin-aplicar">
+      <t t-call="distri_pedido.dn_icon"><t t-set="i" t-value="'alert'"/></t>
+      <span t-esc="pagos_banner['text']"/>
       <t t-call="distri_pedido.dn_icon"><t t-set="i" t-value="'next'"/></t>
     </a>
     <!-- 19.0.1.129.37 (nueva_venta): the receipts «Lo manda después» left at his name -->
@@ -216,10 +222,16 @@
       </details>
     </section>
 
-    <div t-if="banner or agil_banner or reclamar" class="tab2-banners">
+    <div t-if="banner or agil_banner or reclamar or pagos_banner" class="tab2-banners">
       <a t-if="agil_banner" class="tab2-banner tab2-banner--err" t-att-href="agil_banner['url']" role="alert">
         <t t-call="distri_pedido.dn_icon"><t t-set="i" t-value="'alert'"/></t>
         <span t-esc="agil_banner['text']"/>
+        <t t-call="distri_pedido.dn_icon"><t t-set="i" t-value="'next'"/></t>
+      </a>
+      <!-- 19.0.1.129.96: «Pagos sin aplicar» (administración) -->
+      <a t-if="pagos_banner" class="tab2-banner" t-att-href="pagos_banner['url']" data-tab="pagos-sin-aplicar">
+        <t t-call="distri_pedido.dn_icon"><t t-set="i" t-value="'alert'"/></t>
+        <span t-esc="pagos_banner['text']"/>
         <t t-call="distri_pedido.dn_icon"><t t-set="i" t-value="'next'"/></t>
       </a>
       <a t-if="reclamar" class="tab2-banner" t-att-href="reclamar['url']" data-dn="down" data-tab="reclamar">

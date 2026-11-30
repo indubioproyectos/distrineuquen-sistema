@@ -1841,3 +1841,44 @@ compared it with the order.
   `.dp-debe--neutral`); `.dp-kv` untouched. The driver's app (/reparto) is
   unchanged.
 - Tests: tests/test_v129_95_entrega_deposito.py (tag distri_v129_95).
+
+## 19.0.1.129.96
+
+feat(distri_pedido): loose customer credit is applied to real invoices; cleanup and rearmados scripts (version 19.0.1.129.96)
+
+Owner (Ale, 30/11): a customer's credit «a cuenta» goes to his REAL invoices,
+never to an «Ajuste de cuentas» (AJC), and credit of the Odoo Online history
+is never applied by itself. Applying only reconciles: no entry is created and
+`_distri_account_balance()` of every customer stays the same.
+
+- models/aplicar_a_cuenta.py: posting a real invoice (out_invoice of the
+  circuit, not AJC/VSR) with venta_flexible ON applies the customer's eligible
+  loose credit to it, the sale's own payments first, then the oldest, with a
+  chatter line. Skipped inside the sale writer (`escribiendo()`), which takes
+  its voucher's payments off and puts them back itself. Covers both causes
+  seen on 27/11: credit that arrived before the invoice (imputar() runs only
+  when a payment is created) and a backend «Restablecer a borrador» whose
+  re-post never re-applied the payment (0001/2026/08267, PCSH1/2026/00514).
+- Eligible credit: a customer payment with no `distri_history_invoice_id`, not
+  archived as the same payment of an Online row (`lab_payment_id`), whose memo
+  names no invoice that is not in Odoo, and that is not the money of another
+  sale still waiting for its voucher; or a credit note of a real sales
+  journal. AJC credit notes are never used.
+- Cap: the customer's loose credit first covers his Online history net and his
+  open AJC debits; only the rest may reach real invoices. A payment matched by
+  an AJC debit of the same amount (JONY VIDAL 1.289.000) stays as it is.
+- A pair that leaves both lines open (the cap) is one partial reconcile of
+  exactly its amount; otherwise core's reconcile().
+- /tablero: «Pagos sin aplicar: N clientes …» banner for administración
+  (count kept per database until the accounting changes), linking to
+  /tablero/pagos-sin-aplicar, a read-only list of credit → invoice → amount.
+- scripts/correcciones/aplicar_a_cuenta.py: the one-time cleanup, DRY-RUN by
+  default (COMMIT=1 keeps it). Per customer: credit line → invoice → amount,
+  balance asserted unchanged. Dry run on a 30/11 copy of production: 29
+  customers, $ 9.296.092, 39 reconciliations.
+- scripts/correcciones/rearmados_devolver.py: returns to stock the remitos of
+  the 10 orders cancelled by «Rearmar» before 129.49 (633 units, S00427's 20
+  included, owner 30/11) with `_distri_anular_devoluciones` /
+  `_distri_anular_remito`, no SQL. DRY-RUN by default.
+
+No column, no migration, no new data file.
