@@ -25,6 +25,65 @@ ADMIN_GROUP = "distri_pedido.grupo_administracion"
 WITHOUT_CODE_REASON = "El cliente no tiene el código"
 COUNTER_REASON = "Venta en mostrador (cliente presente)"
 
+# 19.0.1.129.95: the quick answers above «Efectivo» (S00582: the cashier typed
+# the customer's whole balance instead of the cash received)
+CASH_MODES = [
+    ("order", "Pagó el pedido de hoy"),
+    ("all", "Pagó todo el saldo"),
+    ("other", "Otro importe"),
+]
+DEBT_LABEL = "Deuda anterior (no es de este pedido)"
+
+
+def _cents(amount):
+    return round(amount or 0.0, 2)
+
+
+def depot_cash_warning(order_due, balance, paid, mode, no_payment=False, transfer=False):
+    """19.0.1.129.95: the amber warning of the depot delivery, the same text
+    as static/src/deposito/deposito.js (cashWarning). Any difference between
+    what is paid (cash, plus the transfer when there is one) and today's
+    order (minus the returns) is explained; «Pagó todo el saldo» paying
+    exactly the balance is the only difference without a warning. It never
+    blocks: the delivery is saved with any amount. Empty = nothing to say."""
+    order_due = max(_cents(order_due), 0.0)
+    balance, paid = _cents(balance), _cents(paid)
+    if mode == "all" and paid == balance:
+        return ""
+    if paid == order_due:
+        return ""
+    if not paid:
+        if not no_payment:
+            return ""  # nothing typed yet: the form itself asks
+        return "No cobrás nada y el pedido es %s: quedan %s sin pagar." % (
+            _money(order_due), _money(order_due))
+    what = "Cobrás %s%s y el pedido es %s" % (
+        _money(paid), " entre efectivo y transferencia" if transfer else "", _money(order_due))
+    if paid < order_due:
+        return "%s: quedan %s sin pagar." % (what, _money(order_due - paid))
+    excess = _cents(paid - order_due)
+    to_debt = min(excess, max(_cents(balance - order_due), 0.0))
+    extra = _cents(excess - to_debt)
+    parts = []
+    if to_debt:
+        parts.append("%s van a la deuda anterior" % _money(to_debt))
+    if extra:
+        parts.append("%s quedan a favor del cliente" % _money(extra))
+    return "%s: %s." % (what, " y ".join(parts))
+
+
+def depot_cash_status(balance, paid, mode):
+    """19.0.1.129.95: the box under the payment, (label, amount, green).
+    «Queda al día» (green) only when «Pagó todo el saldo» pays it all."""
+    owes = _cents(_cents(balance) - _cents(paid))
+    if owes > 0:
+        return "Queda debiendo", owes, False
+    if mode == "all" and owes == 0:
+        return "Queda al día", 0.0, True
+    if owes < 0:
+        return "Queda a favor", -owes, False
+    return "Queda debiendo", 0.0, False
+
 
 def _check_admin(env):
     if not (env.su or env.user.has_group(ADMIN_GROUP)):
@@ -114,9 +173,11 @@ class DistriDepotDelivery(models.TransientModel):
 
     # the same snapshot the phone gets (distri.route.stop._refresh_amounts)
     order_amount = fields.Monetary(string="Pedido de hoy", readonly=True)
-    previous_debt = fields.Monetary(string="Deuda anterior", readonly=True)
+    previous_debt = fields.Monetary(string=DEBT_LABEL, readonly=True)
     returns_amount = fields.Monetary(string="Devolución", compute="_compute_balance")
     expected_balance = fields.Monetary(string="Saldo total", compute="_compute_balance")
+    # 19.0.1.129.95: today's order minus what was returned («Pagó el pedido de hoy»)
+    order_due = fields.Monetary(string="Pedido de hoy a cobrar", compute="_compute_balance")
 
     # 26/11/2026 (owner): only «No» / «Sí», «No» preselected
     returns_answer = fields.Selection([("none", "No"), ("yes", "Sí")],
@@ -138,7 +199,13 @@ class DistriDepotDelivery(models.TransientModel):
         help="Venta en mostrador: el cliente está presente y no hace falta el código.")
     code = fields.Char(string="Código", size=4)
 
+    # 19.0.1.129.95: «Pagó el pedido de hoy» / «Pagó todo el saldo» fill
+    # «Efectivo» (still editable); «Otro importe» clears it
+    cash_mode = fields.Selection(CASH_MODES, string="¿Cuánto pagó?")
     cash = fields.Monetary(string="Efectivo")
+    cash_warning = fields.Char(string="Aviso del cobro", compute="_compute_cash_warning")
+    cash_status = fields.Char(string="Cómo queda", compute="_compute_cash_warning")
+    cash_settled = fields.Boolean(compute="_compute_cash_warning")
     transfer = fields.Selection(TRANSFER, string="¿Paga con transferencia?", required=True,
                                 default="no")
     transfer_amount = fields.Monetary(string="Importe transferido")
@@ -168,6 +235,35 @@ class DistriDepotDelivery(models.TransientModel):
             wizard.returns_amount = sum(wizard.return_ids.mapped("amount"))
             wizard.expected_balance = (wizard.order_amount + wizard.previous_debt
                                        - wizard.returns_amount)
+            wizard.order_due = max(wizard.order_amount - wizard.returns_amount, 0.0)
+
+    def _paid_now(self):
+        """Cash plus the transfer, when there is one."""
+        self.ensure_one()
+        return (self.cash or 0.0) + (
+            (self.transfer_amount or 0.0) if self.transfer == "yes" else 0.0)
+
+    @api.depends("cash", "cash_mode", "transfer", "transfer_amount", "no_payment",
+                 "order_amount", "previous_debt", "return_ids.amount")
+    def _compute_cash_warning(self):
+        for wizard in self:
+            paid = wizard._paid_now()
+            wizard.cash_warning = depot_cash_warning(
+                wizard.order_due, wizard.expected_balance, paid, wizard.cash_mode,
+                no_payment=wizard.no_payment, transfer=wizard.transfer == "yes")
+            label, amount, green = depot_cash_status(wizard.expected_balance, paid,
+                                                     wizard.cash_mode)
+            wizard.cash_status = "%s %s" % (label, _money(amount))
+            wizard.cash_settled = green
+
+    @api.onchange("cash_mode")
+    def _onchange_cash_mode(self):
+        if self.cash_mode == "order":
+            self.cash = self.order_due
+        elif self.cash_mode == "all":
+            self.cash = max(self.expected_balance, 0.0)
+        elif self.cash_mode == "other":
+            self.cash = 0.0
 
     @api.depends("order_id")
     def _compute_has_code(self):
@@ -300,6 +396,11 @@ class DistriDepotDelivery(models.TransientModel):
                 _money(stop.transfer_amount)))
         if stop.state == "not_paid":
             parts.append("No pagó.")
+        # 19.0.1.129.95: how the cashier answered, and the difference explained
+        if self._paid_now() or self.cash_mode:
+            parts.append("Cobro: «%s»." % dict(CASH_MODES)[self.cash_mode or "other"])
+        if self.cash_warning:
+            parts.append("Aviso: %s" % self.cash_warning)
         if stop.comment:
             parts.append("Comentario: %s" % stop.comment)
         return " ".join(parts)
