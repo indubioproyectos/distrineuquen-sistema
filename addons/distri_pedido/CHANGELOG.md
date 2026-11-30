@@ -1,0 +1,1683 @@
+# distri_pedido — changelog
+
+Moved verbatim from the comments of `__manifest__.py` (19.0.1.129.89):
+Odoo 19 ignores a manifest over 102,400 characters, so the per-version
+notes live here. Oldest first; add each new version at the bottom.
+
+## Notes on `depends`
+
+website_sale aporta `is_published` en product.template, que es el  
+interruptor visible/oculto del catalogo. Sin declararlo, al instalar  
+el campo todavia no existe y la vista no valida.  
+purchase: el rol Gerencia carga compras (security/grupos.xml implica  
+purchase.group_purchase_user); sin declararlo, instalar en una base  
+vacia falla.  
+auth_signup / auth_oauth (19.0.1.92.0): resellers sign up alone, with  
+their email or Google (models/alta_revendedor.py). Updating the module  
+installs auth_oauth; its Google provider stays disabled until the owner  
+pastes the client id. 19.0.1.93.0: that signup is private, by invitation  
+link only (migrations/19.0.1.93.0 creates the secret code).
+
+## Note that sat before `"web.assets_frontend_lazy": [` in the manifest
+
+ver el comentario dentro del archivo: cambia el hash de la URL del  
+paquete para esquivar un 502 que quedo cacheado en Cloudflare
+
+## Note that sat before `"post_init_hook": "post_init_hook",` in the manifest
+
+19.0.1.129.26 (#109): R- remitos and no Odoo.com login on a fresh install
+
+## 19.0.1.94.0
+
+19.0.1.94.0: the Distrineuquén kit (static/src/kit, controllers/kit.py,  
+views/kit.xml) and /armado redesigned on it; sale.order.line gets  
+distri_listo (the packer's «Listo» tick, a plain new column).
+
+## 19.0.1.95.0
+
+19.0.1.95.0: the legacy pages save without stacking browser history  
+(static/src/js/sin_historial.js, models/ir_http.py) and the new DN mark  
+(static/src/img/iconos/dn-logo.svg, navy). No migration needed.
+
+## 19.0.1.96.0
+
+19.0.1.96.0 (audit 2026-11-17 F1/F2/F9): /pedido/enviar requires the  
+page's fields on the server too, refuses fractions and caps public  
+quantities/totals (data/parametros.xml); an anonymous order is held  
+until a customer is assigned (models/revisar.py); armador and reparto  
+read no customers nor hidden lists through the API (security/  
+reglas.xml); the statement wizard follows the portfolio. No migration.
+
+## 19.0.1.97.0
+
+19.0.1.97.0 (audit 3c, F3, F10): «Caja del día» for the new «Cajero»  
+group (models/caja.py, caja_contabilidad.py, controllers/caja.py, page  
+/caja on the kit): cash sessions, receiving settlements and other  
+users' boxes, outflows, bill count, closing label; the closing writes a  
+cash statement that reconciles the cash payments (owner's option B).  
+«Conciliación inicial de efectivo» is a wizard run by hand. A case can  
+be against a cash session (distri.route.case.caja_id). data/caja.xml:  
+bills and account parameters (noupdate). No migration script needed.
+
+## 19.0.1.98.0
+
+19.0.1.98.0 (audit 3b, F5, F6, F13): /armado «Tradicional» (default,  
+the order as a WhatsApp message) and «Tarjetas», order «Alfabético»  
+(natural) or «Por secciones» (product.category.distri_recorrido),  
+per-user preference on res.users; ticks/shortages/finish saved on the  
+phone and replayed idempotently (models/armado_offline.py); opening  
+an order takes it; «Más tarde» keeps the marks. Customer comment and  
+depot note on the order (/pedido, armado, revisar, driver stop);  
+«Mi vendedor es» (models/vendedor_web.py, data/vendedores_web.xml).  
+«Ajustes» gear on every custom page (views/kit.xml dn_ajustes,  
+static/src/kit/ajustes.*): name/role, Salir, letter size, install,  
+armado view. New columns get their defaults: no migration needed.
+
+## 19.0.1.99.0
+
+19.0.1.99.0 (audit F7, F12, F4, F14, F15, F16, 3a steps 1-2, red  
+invoices): the receipt code exists from the moment the customer places  
+the order and shows on the confirmation and his order page; wrong codes  
+lock it after distri_pedido.codigo_recibido_intentos (staff unlock).  
+«Subir comprobante» (/comprobantes, models/comprobante_subir.py) and  
+«Compartir con Distri» (share_target of the /tablero manifest); PDF  
+also from the driver's app. /cobro asks before an amount over the  
+debt. Red invoices are FIFO (estado_cuenta.mark_owed_fifo); the review  
+marks are only a note. No migration needed (orders with a code from  
+before keep only its hash: «Nuevo código de recibido» shows one).
+
+## 19.0.1.100.0
+
+19.0.1.100.0 (owner reports on /comprobantes): optional «Importe» per  
+file (distri_amount_typed; used when the reading has none, a different  
+reading stays and is flagged «Cargado: $ X · leído: $ Y»), «Girar» per  
+photo and EXIF orientation applied before the reading (duplicates  
+still by the original bytes), «Girar» for administración on the  
+receipt form and the board card, «Ver comprobante» (/comprobantes/<id>)  
+and «Mis comprobantes» (/comprobantes/mios, last 30 days). New columns  
+only: no migration needed.
+
+## 19.0.1.103.0
+
+19.0.1.103.0 (audit WhatsApp Web 2026-11-18, 3a step 3): «Pegar número»  
+in «WhatsApp del cliente», on the order and «Pedidos para revisar», and  
+in «Asignar cliente» (models/pegar_numero.py, views/pegar_numero.xml);  
+the phone search of «Asignar cliente» compares the 10 national digits  
+(asignar_cliente._distri_clientes_por_telefono); «Copiar código»  
+(static/src/js/copiar_codigo.*). The customer uploads his transfer  
+receipt from /pedido/<token> (models/comprobante_cliente.py,  
+views/comprobante_cliente.xml). «Salida de caja» takes a PDF too  
+(distri.caja.movimiento.document). «Cliente nuevo» in /cobro: a  
+provisional customer with the cash «a cuenta», confirmed or merged by  
+administración from /caja, the cash closing forms and Cobros › Clientes  
+nuevos a confirmar (models/cliente_provisorio.py). New columns only: no  
+migration.
+
+## 19.0.1.104.0
+
+19.0.1.104.0 (owner decisions 17/11/2026, website phase 1): the public  
+site «/» (controllers/sitio.py, views/sitio.xml, static/src/sitio/):  
+DN header, cover, who we are, catalog categories and brands (Red Point,  
+Master and Kiel first; owner review 18/11/2026), how to order, delivery zones  
+(distri.zona), contact and the tobacco legal notice. /revendedor  
+without its code is the public «Quiero ser revendedor» page (the  
+signup stays invitation-only). Odoo's sample /terms leaves the  
+sitemap. migrations/19.0.1.104.0: the website domain moves from the  
+old piadevs host to web.base.url (robots.txt said «Disallow: /»).
+
+## 19.0.1.105.0
+
+19.0.1.105.0 (owner request, «Reabrir mi caja»): the cashier reopens  
+his own latest closed cash session from /caja with a reason, no  
+gerente (same guard: only the latest one and no later or open one);  
+the next closing rebuilds the statement, the case and the label and  
+REPLACES the previous closing, kept in distri.caja.cierre (models/  
+caja.py). «Cajas cerradas» (/caja/cerradas, last 60 days, one session  
+read only with its movements, count, case and replaced closings) and  
+«Historial de cajas» for gerencia (/caja/historial, every cashier;  
+tile on /tablero, menu Caja). New model and columns only: no migration.
+
+## 19.0.1.106.0
+
+19.0.1.106.0 (owner review of the site): new cover, Pexels 10834810  
+(static/src/sitio/img/portada2-*, og-distri-neuquen-2.jpg; the files  
+of the previous cover stay until this version is installed, since  
+static files are served live). «Quiero ser revendedor» becomes «Soy  
+distribuidora»: the public /revendedor page addresses only other  
+distributors; kiosks and stores order on /pedido. The invitation  
+signup (/revendedor?c=...) is unchanged. No migration.
+
+## 19.0.1.107.0
+
+19.0.1.107.0 (owner's pick): cover Pixabay 8914266 (static/src/sitio/img  
+portada3-*, og-distri-neuquen-3.jpg; 1280 px at most, the free size).  
+On phones the cover is a photo card below the buttons on plain navy (no  
+photo behind the text); desktop keeps the card right of the text.  
+The v105 cover files are deleted; portada2-* stays until this version  
+is installed (static files are served live). No migration.
+
+## 19.0.1.108.0
+
+19.0.1.108.0 (batch 1 of the staff screens moving to the kit, owner-  
+approved mockups): «Pedidos para revisar» on the phone (/revisar,  
+controllers/revisar.py, views/revisar_app.xml, static/src/revisar/:  
+semaphore cards, Retener with its reason, Liberar, Copiar código,  
+Abrir chat, Pegar número with the server's reading, Asignar cliente  
+through the backend wizard for now) and the new «Inicio» (/tablero on  
+the kit: glyph tiles with cheap count badges, the «pedidos en rojo»  
+banner, «Tomar un pedido» and «Pedidos para revisar»). New static  
+files and sprite symbols only; no new fields, no migration.
+
+## 19.0.1.109.0
+
+19.0.1.109.0 (batch 2, owner-approved mockups): «Depósito» on the phone  
+(/deposito, controllers/deposito.py, views/deposito_app.xml,  
+static/src/deposito/): today's depot box, «Entrega en depósito» (with  
+or without the code, returns, cash / transfer / nothing), «Venta en  
+mostrador» and «Cierre de caja depósito», all through the backend's  
+own wizard and methods; the depot role's bottom nav (Armado · Despacho  
+· Cobro · Entregas, kit.depot_nav) and the «Depósito» tile on /tablero.  
+/caja/cierre on the depot PC (>= 1024 px): the day, the bill count and  
+the closing in one screen, Enter to the next bill, «Cerrar e imprimir»  
+opens the label. Town prefixes «C -» (Cutral Có) and «S -»  
+(Senillosa). Owner's decision: the depot cash always goes through a  
+cashier: nobody closes a depot box by hand (action_close_depot  
+refuses, the backend button is gone); a cashier receives it in /caja  
+«Recibir plata» (now also with its returns), or it closes with its own  
+cashier's «Caja del día». No new fields, no migration.
+
+## 19.0.1.110.0
+
+19.0.1.110.0 (owner-approved mockup «pc-reparto-planificacion» and the  
+print designs of 18/11/2026): «Planificación de rutas» on the PC  
+(/rutas, controllers/rutas.py, models/planificacion.py,  
+views/rutas_app.xml, static/src/rutas/): the packed orders without a  
+route by zone (held ones locked), one column per route of the day,  
+drag or «Mover a…» an order between the depot and the routes until the  
+route is «Controlado» or leaves (an order ticked on the truck stays),  
+reorder by drag, «Nueva ruta» empty waiting for its driver (driver_id  
+is no longer required: only NOT NULL is dropped), the driver picked in  
+the column. «Hoja de ruta y pagos» and «Remitos» as QWeb PDF reports  
+(models/hoja_ruta.py, views/hoja_ruta.xml), from the board, the route  
+form and the order's Print menu; the alias holder is the new parameter  
+distri_pedido.alias_titular. No new stored fields, no migration.
+
+## 19.0.1.111.0
+
+19.0.1.111.0 (owner-approved mockups «03 Asignar cliente», «04 Pedidos  
+de AgilPedido», «04 Cargar pedido de AgilPedido» and «pc-agil-corregir»):  
+«Asignar cliente» as a kit screen (/revisar/<id>/asignar,  
+controllers/asignar.py, views/asignar_app.xml, static/src/asignar/) on  
+the backend wizard's rules (candidates and marks, «Pegar número», the  
+verified WhatsApp, «Cliente nuevo», «Asignar y aprobar» / «Solo  
+asignar»); /revisar links to it and the v108 bridge (the server action  
+action_revisar_asignar_cliente) is gone. «Pedidos de AgilPedido» on the  
+kit (/agilpedido, controllers/agilpedido.py, views/agilpedido_app.xml,  
+static/src/agilpedido/): the orders that came by WhatsApp, an order's  
+lines with «Está bien» / «Corregir producto» and «Aprobar», and «Cargar  
+un pedido de AgilPedido» (paste, read, correct and remember, add by  
+hand, create the quotation only when nothing is left to fix); from  
+1024 px the lines are a table with the correction panel beside it.  
+«AgilPedido» tile on /tablero with today's orders. No new stored  
+fields, no migration.
+
+## 19.0.1.112.0
+
+19.0.1.112.0 (owner-approved mockups «05 Estado de cuenta» and  
+«pc-cuentas-deudores»): the «Cuentas» statement takes a free date range  
+besides «Último mes / 3 meses / Todo», shows the period's totals, the  
+open «Comprobantes pendientes» and «Pagos a confirmar», «Compartir PDF»  
+(the existing report_estado_cuenta through the statement wizard and its  
+F9 rules; Web Share API, else a download) and «Por WhatsApp» (a public  
+read-only link /estado-de-cuenta/<token>, signed with the database  
+secret, nothing stored, expiring after distri_pedido.estado_link_dias  
+days, 7 by default, only while the account is shown to the customer;  
+it renders the customer's own «Mi cuenta» page). From 1024 px /cuentas  
+is «Deudores y estado de cuenta»: the debtors (debtor_entries, plus the  
+oldest red invoice, FIFO) with zone, seller, minimum balance and age  
+filters beside the selected statement. The page loads  
+static/src/cuentas/cuentas_app.*; cuentas.* stay until the next version  
+(static files are served live). Bundled: the v106 cover files  
+(portada2-*, og-distri-neuquen-2.jpg) are deleted; the v108 bridge to  
+the backend «Asignar cliente» wizard is gone (the wizard stays); bulto  
+labels print the customer's own city when it is loaded, the name  
+prefix only when the city is empty; depot panel rows. No new stored  
+fields, no migration.
+
+## 19.0.1.113.0
+
+19.0.1.113.0 (owner's tests of 18-19/11/2026): the driver app is  
+static/src/reparto/app2.js (app.js stays until the next version, static  
+files are served live): its state on the phone is kept per user and per  
+route (IndexedDB «reparto»: another user's route is never shown and  
+their pending changes are never sent as someone else; /reparto/api/sync  
+refuses a batch of another user), «Tus rutas de hoy» opens a second  
+route of the day without settling the first, and a route that is gone  
+(/reparto/api/route?id=…) answers "reset" with the current route instead  
+of a 404, keeping its pending changes. «Anular ruta» in the route form  
+(administración, gerencia; models/anular_ruta.py): a test or mistaken  
+route without money is undone (visits dropped, orders free, chatter on  
+each order) and deleted. Planning warns (never blocks) when a driver has  
+two routes of the same date and trip. A cancelled order closes its  
+«Pedido para revisar (rojo)» activities. AgilPedido: an aborted live sync  
+opens one incident (activities for administración and gerencia, a red  
+banner on /tablero) that the next good sync closes; the state lives in  
+the parameter distri_pedido.agil_incidente; a run without changes leaves  
+no record. cuentas.js / cuentas.css are no longer referenced (the files  
+are removed with the install). The pasted AgilPedido message  
+(models/importar_pedido.py): an exact full name with a pack text sold per  
+unit («… Display x 12 u.») takes its own unit; among same-name products the  
+temporary AgilPedido copy wins while the switch is on; «Corregir y  
+recordar» with the product and unit it already had learns nothing.  
+No new stored fields, no migration.
+
+## 19.0.1.114.0
+
+19.0.1.114.0 (go-live 19/11/2026): /proyecto becomes «Capacitación Distri  
+Neuquén», the owner-approved staff training page (role picker, steps,  
+«Si pasa esto…», «Ya lo sé hacer», order cycle, «Practicá sin miedo»);  
+the former project hub lives collapsed in «Historia del proyecto».  
+Styles and script: static/src/proyecto/ through the kit route. The  
+presentations' strip goes back to /proyecto#historia. No new stored  
+fields, no migration.
+
+## 19.0.1.115.0
+
+19.0.1.115.0 (go-live fixes, owner-approved review): package labels  
+are concurrency-safe; the driver app is static/src/reparto/app3.js  
+(Argentine amounts without Intl, a reopened route opens again; app2.js  
+stays for the cached page) and a visit's cash/transfer has a sanity  
+bound; the caja refuses a box already counted in another session and  
+drops a collection whose payment was reset or cancelled; a route is  
+settled only from a cashier's caja; remitos and wholesale customers  
+(«Es mayorista», lista oculta) only for who may see them; every staff  
+role uploads receipts; staff orders take the customer's phone on file;  
+one tap = one order; «Anular ruta» only before departure; multi-role  
+users land on Inicio; «Salida de caja» ignores a twin post. No new  
+stored fields, no migration.
+
+## 19.0.1.116.0
+
+19.0.1.116.0 (stress test on the practice copy): a pasted AgilPedido  
+«May …» line whose full name is a temporary product takes it at its own  
+price, and «Corregir producto» always resolves the line (also to a  
+«May …» product or the same one proposed); /rutas says when the  
+customer is missing; cash amounts up to $ 10.000.000.000; the route's  
+remitos follow the single remito's access rule; a failed invoice at  
+packing warns every person of administración/gerencia and shows on  
+/tablero. No new stored fields, no migration.
+
+## 19.0.1.117.0
+
+19.0.1.117.0: «Cobros en efectivo cargados en Online» on /caja: a cash  
+payment the cashier registered in Odoo Online (the read-only mirror,  
+Online cash journals in distri_pedido.online_diarios_efectivo) enters  
+his open caja once («Traer a mi caja», kind «online», unique  
+distri.caja.movimiento.online_payment_id) without a lab payment nor an  
+account row; «Sacar de mi caja» while open; cancelled in Online, it  
+leaves the open caja. The closing books it against the «cobros de  
+Online» account (suspense by default), never the receivable. New  
+column and index created by the upgrade; migrations/19.0.1.117.0 sets  
+distri_pedido.caja_online_desde (the list starts at the first caja).  
+Also in 19.0.1.117.0 (real case S00239): /armado lists «Facturados sin  
+armar» (confirmed orders invoiced by hand before packing, last 14  
+days), which the normal list hides and route planning cannot take;  
+«Ya lo armé» asks the bultos, marks the order packed and validates its  
+depot delivery as ordered, without a second invoice  
+(models/factura_sin_armar.py). No new stored fields.
+
+## 19.0.1.119.0
+
+19.0.1.119.0: orders of the same customer travel together on the  
+routes, each with its own invoice (never merged): /rutas shows them  
+side by side with the address, moving one moves the customer's other  
+movable orders, and a route whose customer has another open order off  
+it is warned on the board and before «Controlado» in /despacho  
+(models/planificacion.py). Also: «Bajar al depósito» on /despacho is  
+one tap (the reason is optional, «Bajado en el despacho»); /proyecto  
+and /presentacion* need an internal user (controllers/proyecto.py  
+staff_only: logged out → login, portal → 404); Inicio gets the  
+«Capacitación» tile and /proyecto «Ir a practicar». No new fields, no  
+migration.
+
+## 19.0.1.120.0
+
+19.0.1.120.0 (owner, day 1): every packer and driver lands on Inicio  
+(res.users._distri_landing) with a tile for each screen he may open  
+(Cuentas for whoever opens the accounts app), and every staff screen  
+has «Inicio» (button next to the floating gear and first link of the  
+«Ajustes» sheet, views/kit.xml dn_ajustes); a seller locked to /cuentas  
+who also packs or drives lands on Inicio without backend tiles. Wholesale  
+customers: administración and gerencia see them and their balance in  
+/cuentas (deudores.direct_customers wholesale=True); the driver  
+delivers and collects their stops like any other, «Ver cuenta» of a  
+wholesale customer stays with administración. No new fields, no  
+migration.
+
+## 19.0.1.121.0
+
+19.0.1.121.0 (owner, from real use): the colour of «Pedidos para  
+revisar» is the order status (sale.order.distri_revisar_color, stored,  
+from state and customer): green confirmed, yellow not confirmed, red  
+not confirmed and without a real customer, grey cancelled; sorted by  
+distri_revisar_orden. /revisar: tabs «Por confirmar» (default),  
+«Confirmados», «Retenidos», «Todos»; the risk reasons are chips of the  
+orders not confirmed yet. The risk (distri_semaforo) stays and feeds  
+those chips and the gerencia alert, minus «Sin WhatsApp», which is no  
+longer a risk. Inicio's «Pedidos para revisar» badge counts the orders  
+missing confirmation; the banner, the ones without customer. Two new  
+stored fields, computed by the upgrade from state and customer (no  
+searches, no alerts); no migration.  
+Also in 19.0.1.121.0 (owner, real order S00296): the package label of  
+a parcel (encomienda) shows only the recipient (who picks it up, DNI,  
+the parcel's town, the order's phone) and the «Remite» block (the DN  
+logo in black, the sender from the new editable parameter  
+distri_pedido.encomienda_remitente, the company line under it); the  
+package box, the order number and the barcode stay. Other labels are  
+unchanged.
+
+## 19.0.1.122.0
+
+19.0.1.122.0 (owner): the home page «/» no longer shows the «Farmacia ·  
+Venta libre» card (controllers/sitio.py CATEGORIAS_OCULTAS_INICIO, by  
+the section key); /pedido is unchanged. «Rearmar» on the sale order  
+form (models/rearmar.py, administración; gerencia implies it): an  
+invoiced order not delivered and without payments goes back to /armado  
+as the script of 20/11/2026 did (invoice and order cancelled, a  
+confirmed copy back in the packing queue, both chatters linked). An  
+invoice with a CAE of ARCA is refused. «Inicio» lists its tiles in  
+the order of the daily work (controllers/tablero.py  
+DEFAULT_TILE_ORDER, one list a per-user order can replace later).  
+The driver app gets «Rutas anteriores» (/reparto/anteriores,  
+controllers/reparto_anteriores.py): his own routes of the last 30  
+days, read only, with each visit's result and what he collected,  
+never a customer's balance. No new fields, no migration.
+
+## 19.0.1.123.0
+
+19.0.1.123.0 (owner, invoice 0001/2026/08157 paid by PCSH1/2026/00469  
+still red): the red of the statement is allocated by priority passes  
+(models/estado_cuenta.py mark_owed): reconciliations of this Odoo, then  
+the invoice a memo names (full number or 5-digit tail), then an exact  
+amount nearest in date, then FIFO. The red total still equals the  
+balance. Statement rows carry line_id, reconciled and memo (never  
+shown). «Deudores» keeps dating «Deuda más vieja» FIFO  
+(mark_owed_fifo). No new fields, no migration.
+
+## 19.0.1.124.0
+
+19.0.1.124.0 (owner): a cash payment the cashier registers on the  
+invoice enters his open caja when it is posted (models/caja_pago.py,  
+same 19.0.1.118.0 rule; the route and depot box flows opt out); with  
+no open caja a note and a notice say it goes to the next one.  
+«Registrar pago» proposes the caja's journal (CSH1) to a cashier, «Banco»  
+stays. Confirming a Mercado Pago income already registered by hand in a  
+bank journal of the same customer, amount and +-2 days ties the card to  
+that payment (no second payment); two candidates stop it  
+(models/cobros.py _bank_twin_payments). Forward only: no migration, past  
+payments and cajas untouched.
+
+## 19.0.1.125.0
+
+19.0.1.125.0 (pendientes L2): /cobro lists the invoices the statement  
+still marks owed, this Odoo's and the old Odoo Online ones («Online»),  
+and pays an Online one on its own: an unreconciled payment whose memo  
+ends with the invoice number and whose new  
+account.payment.distri_history_invoice_id links it by id to the history  
+row (never oldest first, never lab_payment_id, so the caja keeps it).  
+mark_owed clears that row by id before any memo match (pass 1b): an  
+Online number may also be a lab number (L4). Same box and journal as  
+any /cobro cash. New column only: no migration, past records untouched.
+
+## 19.0.1.126.0
+
+19.0.1.126.0 (D11 replaced, analisis-cobro-un-paso-2026-11-21): a  
+receipt is credited when validated («Acreditar», models/acreditar.py):  
+payment in «Mercado Pago» at once, card «Acreditado · a verificar»  
+(credited_by_id, credited_at, audit_state); the report later ties to it  
+by operation, operation with one OCR slip, amount and time, or amount,  
+customer and day (unique), never a second payment. «Acreditar  
+comprobantes»: cajero, reparto, vendedor, administración, gerencia,  
+admin; customer-sent receipts wait in «Para acreditar» for  
+administración, gerencia or admin; drivers' receipts follow  
+distri_pedido.acreditar_repartidor (inmediato by default). Warning over  
+$ 100.000 in favor (distri_pedido.acreditar_aviso_saldo_a_favor). The  
+statements show «Pago confirmado» (✓) once the report tied the payment.  
+One-time notice on /tablero (res.users.distri_aviso_acreditar_visto).  
+New columns are prefetch=False and guarded (models/esquema_v126.py) so  
+a restart before -u keeps v125 behaviour. No migration: past payments,  
+cards and balances untouched.
+
+## 19.0.1.126.1
+
+19.0.1.126.1 (practice of v126: receipts uploaded without customer or  
+left uncredited): on the staff upload (/comprobantes and «Compartir con  
+Distri», same form) the customer is mandatory; «No está en el sistema»  
++ who sent it (distri_whatsapp_message.distri_sender_note) leaves it  
+«Pendiente de asignación», no customer created, assigned and credited  
+by administración, gerencia or admin. «Subir y acreditar» uploads and  
+credits in one step with _distri_credit (same defenses; a warning is  
+confirmed with «Acreditar igual» without uploading again). Customers are  
+only SUGGESTED from the reading (payer CUIT, order/invoice number, payer  
+name; /comprobantes/sugerir before the upload), never set by  
+themselves on a staff upload. The uploader cancels (soft, image kept,  
+credit undone), replaces or turns his upload the same day while not  
+verified by MP; administración, gerencia and admin always. A cancelled  
+file can be uploaded again. Large photo with zoom on the upload screen.  
+models/subir_v126_1.py. New column prefetch=False and guarded  
+(v126_1_ready). No migration.
+
+## 19.0.1.126.2
+
+19.0.1.126.2 (practice of v126.1: a cashier re-uploading his own photo  
+«No está en el sistema» was refused, and after cancelling it the attempt  
+still said «ya estaba»): a cancelled upload is never a duplicate on any  
+path of _distri_upload_duplicate; one still holding its unique  
+wa_message_id frees it (CANCEL_KEY) on cancel and lazily on the next  
+duplicate check. The same bytes as one's own uncredited receipt pending  
+assignment offer «Ya subiste este comprobante y quedó sin acreditar.  
+Completalo:» (/comprobantes/<id>/completar: photo, amount, suggestions,  
+customer picker, «Completar y acreditar» through _distri_credit with  
+every defense and warning; no new record). Someone else's or a credited  
+receipt is still refused, naming who uploaded it and its state.  
+models/subir_v126_2.py. No new column, no migration.
+
+## 19.0.1.126.3
+
+19.0.1.126.3 (owner, SALAZAR YANET LORENA: invoice 0001/2026/05777 paid  
+the same day by PCSH1/2026/01889 + PBNK1/2026/03670 still red): the red  
+rule gets pass 3b «pago dividido» after the same amount and before FIFO  
+(models/estado_cuenta.py _split_payments): 2 or 3 open credits whose  
+remaining amounts add up exactly (to the cent) to an open invoice, all  
+dated from its day to 7 days after, pay it. Invoices by date; smallest  
+maximum gap, then fewer credits, then the earliest; a full tie is  
+skipped (never guessed). At most the 12 nearest credits per invoice.  
+The red total still equals the balance. No new fields, no migration.
+
+## 19.0.1.127.0
+
+19.0.1.127.0 (owner, small improvements; models/paquete_v127.py):  
+/armado «Buscar cliente o pedido» filters the cards on the phone by  
+customer or order and hides empty zones, outside #lista so the 60 s  
+refresh keeps the query. The packer: «Armó: Juan» under the package box  
+of the common label, packed_by/packed_at/missing (also fully missing  
+lines) on the driver's stop with a compact card in app3.js, and the  
+«Armado» tab banner with /armado's sentence (sale.order  
+distri_armado_resumen, computed, not stored). Receipt photos zoom (form  
+and WhatsApp message) with «Foto en pestaña nueva»; the receipt list no  
+longer edits the amount (open_form_view). Home subtitle and meta  
+description without brands nor «farmacia». Tile «Reparto» is  
+«Rendiciones y casos» on «Rendición de caja» (the Reparto menu bar stays);  
+menu «Planificación (PC)» removed (/rutas gets «Rendiciones»).  
+Self-dispatch: administración and gerencia may control their own  
+route's load (models/despacho.py can_self_dispatch), noted once on the  
+route «Autodespacho: X controló su propia carga»; a plain driver never.  
+Customer suggestion by «0001/2026/NNNNN» and a bare 5-digit tail (the  
+v123 memo parser) in lab invoices and Online history; a tail only when  
+it names one customer. No new stored column, no migration.
+
+## 19.0.1.127.1
+
+19.0.1.127.1 (owner): the tile «Rendiciones y casos» opens the kit page  
+/rendiciones (controllers/rendiciones.py, views/rendiciones_app.xml,  
+/deposito's look) instead of the backend «Rendición de caja»: «Recibir  
+rendiciones» (/caja/rendicion), «Rutas para rendir» (/rendiciones/rutas,  
+each route opens its backend form), «Casos», «Cargos al repartidor»,  
+«Comprobantes pendientes» (backend menus) with count badges, and  
+«Ajustes de reparto (PC)». Same access as the tile (the menu); the tile  
+still hangs from that menu, so «Reparto» stays out of the app list.  
+Until the module is updated /rendiciones sends to the backend menu.
+
+## 19.0.1.128.0
+
+19.0.1.128.0 (docs cobros/analisis-cobro-un-paso-2026-11-21.md, audit  
+2026-11-22 «En v128»): «Cobrar» in one step from the customer invoice  
+(wizard distri.cobrar.wizard, models/cobrar_wizard.py) and /cobro: cash  
+plus one or more transfers, «A cuenta» / «Factura del sistema» /  
+«Factura de Online», engine distri.cobro.collect (models/cobrar.py). A  
+cashier's cash goes to CSH1 and his open caja at once (v124 hook); each  
+transfer needs its receipt and is credited by the v126 machinery  
+(_distri_credit). A cashier loses «Pagar» and the «Banco» journals  
+(Gerencia/Sistemas keep them; Administración too unless also Cajero,  
+parameter distri_pedido.cajero_admin_conserva_banco). Interactive OCR  
+gives up after distri_pedido.ocr_segundos (default 7). /cobro only for  
+cajero, reparto, vendedor, administración, gerencia and Sistemas. The  
+payment opens its receipt card and its collection, the card the  
+collection's payments. The v126 rollout guards (models/esquema_v126.py)  
+are gone. New tables only (distri.cobro and its links): no migration.
+
+## 19.0.1.129.0
+
+19.0.1.129.0 (docs cobros/analisis-cobro-un-paso-2026-11-21.md «Objetivo  
+2», decisions 5-7; audit 2026-11-22 «En v129»): every Mercado Pago report  
+upload runs the full collections audit (models/auditoria.py): every  
+credited receipt and every electronic payment up to the last movement of  
+the reports, the match cascade, audit_state complete, «sin comprobante»,  
+duplicates, anomalies in «Auditoría de cobros» («Marcar revisado»,  
+«Anular pago»), the 3-day alert to Gerencia (by report coverage) and the  
+daily summary per person (cron). A report income that may be a credited  
+receipt of the same customer and amount (±$1, ±2 days) is never  
+confirmed with a second payment. Unique partial index on the operation  
+of credited cards plus the missing indexes of distri_mp_collection. The  
+bank-twin guard proposes the tie, a person confirms it. «Pago a  
+proveedor de Distri» (models/pago_proveedor.py): group  
+grupo_pago_proveedor, journal PPCC, list «Autorizados por Gerencia».  
+SFTP fetcher of the report (models/mp_sftp.py), cron disabled.  
+migrations/19.0.1.129.0 grants the new group to Denis and the admins.
+
+## 19.0.1.129.1
+
+19.0.1.129.1 (owner's UX fixes to the v128 «Cobrar»): the wizard opens  
+with one empty transfer row and a clear «+ Agregar transferencia» button;  
+an empty row (no file, no amount) is ignored on collect; «Total  
+transferencias» shows only when a transfer has an amount. Each transfer  
+opens a form with its receipt big (image, or PDF in the PDF.js viewer;  
+widget distri_receipt_preview, static/src/js/receipt_preview.js). /cobro  
+previews the picked receipt big (<img>, or <iframe> for a PDF) with a tap  
+to full screen. Views and assets only: no migration.
+
+## 19.0.1.129.2
+
+19.0.1.129.2 (owner's design of 22/11/2026, models/efectivo_a_rendir.py):  
+the cash a driver marks at a visit becomes the customer payment at once,  
+applied oldest invoice first, in the driver's own «Efectivo a rendir ·  
+<driver>» cash journal (created the first time, like «Caja depósito»),  
+linked to the stop and the route and marked «a rendir» (statement:  
+«Efectivo cobrado por el repartidor, a rendir»). An edit of the visit  
+(other amount, «No pagó», not delivered) cancels and remakes it; a resend  
+changes nothing; one live payment per stop (unique partial index). The  
+settlement reuses it (no second payment), adds it to the route's  
+payments and verifies it (✓ «Pago confirmado»); the caja counts the route  
+and its closing reconciles those payments as before, a shortfall stays  
+the driver's cash case. The audit flags an «a rendir» payment older than  
+distri_pedido.auditoria_dias_efectivo_a_rendir days (default 1) and  
+alerts Gerencia; never «sin comprobante», never matched against Mercado  
+Pago, never «Anular pago». migrations/19.0.1.129.2 leaves the routes on  
+the road or closed at the upgrade on the old path (payments at  
+settlement, `distri_cash_at_settlement`).
+
+## 19.0.1.129.3
+
+19.0.1.129.3 (owner): the WhatsApp text the customer sends after ordering  
+follows AgilPedido's format (controllers/main.py _mensaje_whatsapp):  
+«Soy *NOMBRE* y quiero hacer el siguiente pedido hacia *DOMICILIO*:»  
+(or «para retirar en el depósito», «por encomienda a la terminal de»),  
+«- N x Producto ($ 13.760,00)» with AgilPedido's money format (thousands  
+dot from 10.000 up), «*Total: $ ...*», «Comentario:», then the compact  
+extras and, at the end, the code line and ONE link: «Tu pedido (link  
+personal, no lo compartas): <base>/p/<token>». /p/ now sends the team to  
+the backend order and everyone else to «Tu pedido» (/pedido/<access  
+token>); «Enviar al cliente» and the thank-you page use /p/ too. The  
+AgilPedido auto-import skips the page's own text (its code line or /p/  
+link, models/agilpedido_wa.py es_mensaje_de_la_pagina). No migration.
+
+## 19.0.1.129.4
+
+19.0.1.129.4 (owner): no user-visible «Odoo»; the system is  
+«DistriNeuquén» (base Odoo is Community, LGPL). views/marca.xml: tab  
+title and favicon of web.layout, no «Powered by Odoo» (brand promotion,  
+core login card, portal sidebar, notification emails, password email,  
+digest), PDF report title, offline page. static/src/js/marca.js(.xml):  
+backend tab title, user menu without Help/Shortcuts/«My Odoo.com  
+Account», error dialog titles, session expired, toasts, «Install Odoo».  
+models/marca.py + data/marca.xml (every update): core email templates  
+cleaned in every language, system partner «DistriNeuquén», mail_bot  
+silent (no onboarding chat). controllers/marca.py: /web/database/*  
+answers 404 while list_db is off. The module's own texts: «Odoo  
+Online» is «el sistema anterior», this Odoo is «el sistema»;  
+migrations/19.0.1.129.4 renames them in the noupdate project records.  
+New dependencies (already installed): mail_bot, digest.
+
+## 19.0.1.129.5
+
+19.0.1.129.5 (owner, after testing 19.0.1.129.3): a cleaner order  
+WhatsApp text (models/enviar_empresa.py _distri_company_message): field  
+lines «*Cliente:*», «*Dirección:*» (or «*Retira:* En el depósito», or  
+«*Encomienda:* terminal de X» + «*Retira:* nombre, DNI n»),  
+«*Teléfono:*»; one blank line between blocks; money without cents and  
+always with the thousands dot («$ 4.240»); «*Comentario:*»; at the end  
+the code line, «Tu pedido (link personal, no lo compartas):» and the  
+/p/ link on its own line. AgilPedido's money format (_plata_agil) is  
+gone. Every order reaches the company's WhatsApp (a plain phone, the  
+server cannot send to it): «Enviar a la empresa» on the seller's  
+confirmation (a pending step until tapped), on the backend order form,  
+and the customer's «Enviar por WhatsApp»; any of them sets  
+sale.order.distri_enviado_empresa + _el (POST /pedido/<token>/  
+enviado-empresa from the page). Confirmed orders not sent show a  
+warning; «Pedidos para revisar» gets the «No enviado a la empresa»  
+filter and column. migrations/19.0.1.129.5 marks the earlier orders as  
+sent (the step did not exist).
+
+## 19.0.1.129.6
+
+19.0.1.129.6 (owner): «Enviar al cliente» sends the same text as the  
+company's WhatsApp (fields, lines, total, code and the /p/ link), so the  
+customer checks his order line by line as with AgilPedido; the link label  
+names the account only when the customer sees it. Both texts open with  
+«*Pedido:* S0xxxx» above «*Cliente:*».
+
+## 19.0.1.129.7
+
+19.0.1.129.7 (owner): «Transferencias cargadas» under «Auditoría de  
+cobros» (now a menu with «Anomalías» and this list), for Administración,  
+Gerencia and Sistemas: every transfer receipt the staff credited  
+(credited_at, also annulled ones) or uploaded and not credited yet,  
+newest first, with who, customer, amount, operation, destination  
+invoice or «a cuenta», payment, audit_state, «sin comprobante», the  
+report income it crossed with, ✓ «Pago confirmado» and the photo  
+(models/transferencias_cargadas.py, a read-only SQL model). Report  
+incomes and customer receipts nobody credited stay out. Filters by user,  
+day, week, month, range, customer, audit state, «no cruzadas» and «con  
+anomalía»; groups with totals. «Resumen diario por persona» lines open  
+it filtered by that person and day («Ver transferencias»).
+
+## 19.0.1.129.8
+
+19.0.1.129.8 (owner): «Transferencias» inside /cuentas, so Gerencia  
+reviews the loaded transfers from the phone: a «Transferencias» button  
+in the header (only Administración, Gerencia and Sistemas; the API  
+/cuentas/api/transfers checks the same groups and answers 403 to anyone  
+else), newest first, 50 per page with «Ver más»; period Hoy / Ayer /  
+Semana / Mes / Fechas, person and the chips Todas / No cruzadas / Con  
+anomalía / Sin comprobante, with the count, the amount and «Por  
+persona» of the filter. A row opens its receipt big (image or PDF), its  
+details and the customer's statement. Read-only, over the  
+distri.loaded.transfer model of 19.0.1.129.7 (models/  
+cuentas_transferencias.py). No migration.
+
+## 19.0.1.129.9
+
+19.0.1.129.9 «Imputación revisada»: reviewed allocations of the red  
+rows (models/imputacion_revisada.py, distri.owed.allocation: customer,  
+credit and debit line_key, amount, confidence, reason, source,  
+approved_by, active). mark_owed applies the customer's active ones  
+first (pass 0, by the rows' stable line_key, each up to what both rows  
+still have); unknown keys or a wrong side are skipped and counted; the  
+other passes run unchanged on what is left, so the red total still  
+equals the balance. Staff see «Revisado: <reason>» in the row's review  
+note; the customer views never read it. Sellers read (their portfolio);  
+administración, gerencia and Sistemas write. Loaded with  
+scripts/rojo/cargar-imputaciones.sh (dry-run unless DO_COMMIT=1). New  
+model only: no migration.  
+Also (owner): the home «Condiciones de compra» block says «Reparto de  
+lunes a viernes, 9 a 19 hs · Feriados: consultar» and the footer adds  
+«Feriados: consultar» under the delivery line (views/sitio.xml).  
+Also (owner): /pedido follows the AgilPedido order exactly: products with  
+no section there (e.g. «Cerveza Corona 710 x 12 u.») show FIRST, always  
+open and with no heading, not last under «Otros» (agil_tienda.  
+SIN_SECCION_ORDEN = -1, the sync updates it; then section posicion and  
+the feed order inside each section, as before).  
+migrations/19.0.1.129.9 moves the stored 9999 rows to -1.
+
+## 19.0.1.129.10
+
+19.0.1.129.10 (owner, 23/11/2026): the AgilPedido section «Vent espec  
+Distribuidoras + $ 10.000.000» stays in AgilPedido only and no longer  
+shows on /pedido (agil_tienda.SECCIONES_SOLO_AGIL, by name prefix); the  
+hidden DISTRIBUIDORAS list for authorized buyers is untouched; whoever sees the  
+hidden list (Gerencia, Administración, flagged customers) still sees it. Home:  
+«Envíos al interior · a toda la provincia del Neuquén».
+
+## 19.0.1.129.11
+
+19.0.1.129.11 (owner): the incomes of the Mercado Pago report and the  
+«Tablero de migración» only for the new group «Cobros: confirmar  
+ingresos del reporte y migración» (grupo_ingresos_reporte, only the  
+user admin, noupdate; implied by no group). Receipts are credited when  
+they arrive and the report is a later audit: confirming an income  
+before its receipt collides with it. models/ingresos_reporte.py gates  
+every path that turns an income into a payment (`_confirm_todo`,  
+`_confirm_one` and each button: Confirmar, Confirmar todos/los  
+elegidos, Asignar y confirmar, Aprobar / Aprobar sin comprobante,  
+Confirmar: es otro pago / no es ese pago, Confirmar of the review,  
+Venta sin registrar of a pending income) and every migration approval  
+with AccessError; superuser mode (crons, report import, auto ties)  
+passes. The board hides the pending incomes from the rest  
+(`board_visible` in the action's domain and the counters), except the  
+ones waiting for a tie, which create no payment and stay with  
+grupo_cobros. The migration menu is for the group only. No migration.
+
+## 19.0.1.129.12
+
+19.0.1.129.12 (owner): the new brand logo (navy rounded square, white  
+«DN», teal smile). static/src/img/marca, built from the owner's PNGs:  
+the square icon (512/192, 180 full bleed for apple-touch), favicons  
+(32/16), the Open Graph image (1200x630, horizontal logo on white) and  
+the horizontal logo (820 px). /pedido: the round avatar is the icon,  
+og:* tags («Distri Neuquén · Hacé tu pedido») and twitter:card; home:  
+og:image is the logo, the header mark is the icon; both pages get the  
+favicons and apple-touch-icon (views/marca.xml marca_iconos, models/  
+marca.py marca_publica, og:image absolute on web.base.url). The other  
+public pages that showed the company logo as a round avatar or tab  
+icon (tracking, account, password, thanks, delivery data, order link,  
+signup, presentations, privacy, armado) use the icon too.  
+migrations/19.0.1.129.12: the horizontal logo as res.company.logo  
+(report headers) and the icon as the website favicon (/favicon.ico).
+
+## 19.0.1.129.13
+
+19.0.1.129.13 (owner): v129.11 left every report income to Sistemas,  
+also the ones whose receipt was uploaded after the report («Subir y  
+acreditar» ties it to the income and credits nothing): 74 of 112  
+confirmations since 19/11. An income with its customer's receipt tied  
+(`_distri_receipt_tied`: receipt «Con ingreso» with this very income,  
+same customer) is confirmed again by grupo_cobros and Settings  
+(`can_authorize_money`): Confirmar (card, form, list, chosen ones),  
+Asignar y confirmar (with the receipt's customer), Aprobar of the  
+statement, Confirmar of the review per customer and the notice of  
+Confirmar. Without a receipt, Confirmar todos, Aprobar sin  
+comprobante, Confirmar: es otro pago / no es ese pago, Venta sin  
+registrar of a pending income and the migration board stay with  
+grupo_ingresos_reporte, and so does a call with their context. The  
+board shows those incomes to everybody; `can_confirm_income` is per  
+card and hides the buttons (`invisible`, the server check is the  
+guard); `can_confirm_income_any` keeps Venta sin registrar for the  
+group. «Subir y acreditar» of a receipt whose transfer is already in  
+the report confirms that income at once when the match is sure (same  
+operation, or same amount and customer within 2 minutes of the time  
+read), with every guard of a confirmation and the credit's own  
+(customer, amount, a receipt older than yesterday for approvers); the  
+receipt's card ends credited, tied to the income, «verificado», with  
+the income's payment: one payment. No migration.
+
+## 19.0.1.129.14
+
+19.0.1.129.14 (owner): «Es un pago a proveedor autorizado por  
+Gerencia» in «Subir comprobante», only for grupo_pago_proveedor (the  
+page shows it, the server checks it: AccessError otherwise). The  
+option on /comprobantes takes one file, the customer, the supplier (an  
+existing partner by name or CUIT, /comprobantes/proveedores, or a new  
+one from the CUIT and name read on the receipt; the destination CUIT  
+of the reading preselects an existing supplier), the amount and the  
+transfer date (prefilled from the reading, editable) and «Autorizó» (a  
+Gerencia or Sistemas user, the current user when he is Gerencia). It  
+uploads the receipt and registers it in one savepoint: a  
+`distri.supplier.payment` with the file, posted (the customer is  
+credited in PPCC). The receipt ends «Ya registrado», note «Registrado  
+como pago a proveedor PPC-…», linked (`distri_supplier_payment_id`),  
+bucket «Aprobado», label «Pago a proveedor»; its «Esperando reporte MP»  
+card is discarded with the new reason «Pago a proveedor autorizado por  
+Gerencia»: never offered for crediting again nor matched against the  
+report. A receipt refused for «transferencia a otra cuenta» links  
+«¿Es un pago a proveedor autorizado? Cargalo como pago a proveedor»  
+(the upload result, its row, «Ver comprobante») to  
+/comprobantes/<id>/pago-proveedor, the same form for the receipt  
+already uploaded. Guards: the same receipt (operation or file  
+checksum) once, as a supplier payment or as a credit (the credit  
+review refuses a receipt that is already a supplier payment); amount  
+> 0; never the generic customer. Backend: «Autorizados por Gerencia»  
+shows the receipt («Comprobante», the uploaded receipt and its  
+operation). models/pago_proveedor_subir.py. migrations/19.0.1.129.14:  
+the checksum of the receipts of supplier payments loaded by hand.
+
+## 19.0.1.129.15
+
+19.0.1.129.15 (owner, 23/11/2026): /pedido search box closes the phone  
+keyboard on Enter (blur, no submit), like AgilPedido; type="search" and  
+enterkeyhint="search" show the search key. The «Ajustes» gear of /pedido  
+is a small wrench that no longer pushes the logo off center, and the  
+line «Precios de la lista mayorista general» is gone. Compact header: a  
+64 px logo, no locality line, the data in one wrapped row; the search  
+no longer prints «N productos» (only «Nada coincide»).
+
+## 19.0.1.129.16
+
+19.0.1.129.16 (owner-approved items of the board proposal and the  
+pending list):  
+A. Board with less noise: `_cron_alerts` no longer creates «Cobro sin  
+   resolver en el tablero» for the incomes of the report (it stays for  
+   «Sin transferencia» and the authorized deliveries waiting for the  
+   report); migrations/19.0.1.129.16 deletes the open ones of that To-Do  
+   on the income cards (no chatter). «Cierre diario» and «Sin  
+   identificar» (menu and board counter) only for grupo_ingresos_reporte;  
+   the data stays.  
+B. The driver sees «Pagado / comprobante cargado» in the visit  
+   (models/reparto_pagos.py): `payments` per stop in the route and in  
+   the /reparto/api/load poll (credited or waiting, amount, when, who,  
+   channel, verified with MP), the order's receipts first, else the  
+   customer's since the stop exists; none for a wholesale customer.  
+   /reparto/api/receipt serves the receipt only for the driver's own  
+   stops. static/src/reparto/app4.js, loaded after app3.js (which gets  
+   two guarded hooks and works alone for the cached page), draws the  
+   green or amber notice, «Ver comprobante» fullscreen, and polls while  
+   a visit is open. Only informs: no balance changes, nothing credited.  
+C. Home (pendiente 55): the «Cigarrillos» card no longer names Red  
+   Point, Master and Kiel, and «Quiénes somos» no longer says farmacia.  
+D. Armado (pendiente 63): the «Buscar cliente o pedido» box (customer  
+   name and order number, on the loaded list) shows the search key and  
+   closes the phone keyboard on Enter, like /pedido.
+
+## 19.0.1.129.17
+
+19.0.1.129.17 (pendiente 86, what 19.0.1.129.4 left showing «Odoo»;  
+the module's «Odoo Online» texts, the previous system, stay): no  
+<meta name="generator" content="Odoo"> on the website pages; the tab  
+icon of the backend, login and staff pages and the icons of the  
+home-screen apps (/tablero, /pedido, /cuentas manifests; distri_tema
+
+## 19.0.1.1.1
+
+19.0.1.1.1 for /web/manifest) are the brand icon (models/marca.py  
+marca_manifest_icons; no maskable variant); portal  
+quote/purchase without «Connect with your software!» and its dialog  
+about Odoo; every translated text of the web client and the website  
+says «DistriNeuquén» (static/src/js/marca_textos.js patches  
+TranslatedString.valueOf, in both bundles). No migration.
+
+## 19.0.1.129.18
+
+19.0.1.129.18 (pendiente 78): «Mis ventas» (/mis-ventas, kit page,  
+read only; models/mis_ventas.py, controllers/mis_ventas.py,  
+views/mis_ventas_app.xml, static/src/mis_ventas/): the orders whose  
+salesperson is the user, Gerencia everyone's with a seller picker  
+(decided on the server). Search by customer or number (live in the  
+page, ?q= on the server; Enter closes the keyboard), period (hoy, esta  
+semana, este mes) and status filters; each card: number, customer,  
+date, amount, status, armado and its shortages, delivery  
+(distri_delivery_state) and payment (its posted invoices); totals at  
+the top (orders, amount, cobrado / a cobrar). Tile «Mis ventas» in  
+Inicio and a link in «Ajustes» (a seller locked to /cuentas). No  
+migration.
+
+## 19.0.1.129.27
+
+19.0.1.129.27 (owner, 24/11/2026; behind distri_pedido.caja_v2, OFF by  
+default: with it off the caja behaves as 129.26): A. a person's cash  
+shortfall (rejected expense, a settlement's «a cargo» / «lo trae  
+mañana», the cashier's count) is that employee's debt in «Deudores  
+varios» (1.1.5.01.010) under his res.users partner, and the «ajuste»  
+cancels it; surpluses and the opening float stay in «Diferencias de  
+caja». B. #103 «Adelanto para la ruta» in /caja: cash for a route that  
+comes back in its settlement. models/caja_v2.py has the mapping table.  
+Scripts: scripts/correcciones/v129_27_activar_caja_v2.sh and  
+v129_27_deudas_iniciales.sh (dry run). No migration.
+
+## 19.0.1.129.28
+
+19.0.1.129.28 («Reparto v2», the owner-approved «cobro del repartidor»  
+proposal, stages 1 and 2; behind distri_pedido.reparto_v2, OFF by  
+default: with it off the driver app and the server behave as 129.27).  
+models/reparto_v2.py and static/src/reparto/app5.js (loaded after  
+app4.js; app3.js gets guarded hooks): the one-screen visit with what is  
+due precomputed, the receipt code optional, «Ya estaba pagado» with debt  
+accepted «a revisar», a partial payment charged to the driver with a  
+To-Do for the salesperson (decision C, PENDING OWNER CONFIRMATION:  
+current-account customers, distri_cuenta_corriente, and the hidden-list  
+ones are exempt; parameter distri_pedido.reparto_v2_exento_cc), a late  
+receipt closes the driver's charge by itself, «Mis comprobantes a  
+reclamar» on the app's home (GET /reparto/api/home), a gentle reminder  
+of a route of an earlier day left open, and #4 the driver's own visit  
+order (POST /reparto/api/order). New column res.partner  
+distri_cuenta_corriente. Script scripts/correcciones/  
+v129_28_activar_reparto_v2.sh. No migration.
+
+## 19.0.1.129.29
+
+19.0.1.129.29 («Etapa 3a · Navegación y kit mínimo»). #100, live for  
+everyone: «‹ Atrás» goes UP one level in the three hash apps that  
+pushed history (despacho.js, cuentas_app.js, reparto/app3.js and the  
+app5.js screens drawn by it); the parent of every staff screen is  
+declared once in controllers/kit.py SCREEN_PARENTS. Behind  
+distri_pedido.ui_v2 (OFF by default): the role's bottom bar  
+(kit.role_nav) on every top-level kit screen, and /pedido and /cobro  
+with the kit's look (static/src/kit/pedido_v2.css, cobro_v2.css), same  
+markup, fields, steps and posts. Script scripts/correcciones/  
+v129_29_activar_ui_v2.sh. No migration.
+
+## 19.0.1.129.30
+
+19.0.1.129.30 («Nueva venta», stage 1 of the owner-approved proposal;  
+behind distri_pedido.nueva_venta, OFF by default: with it off nothing  
+changes). One kit screen /nueva-venta (controllers/nueva_venta.py,  
+models/nueva_venta.py, views/nueva_venta_app.xml, static/src/  
+nueva_venta/) and its Inicio tile: the customer, the cart priced with  
+his list, «Pegar mensaje de AgilPedido» (today's parser) and four  
+exits that reuse today's paths: «A armar» (/pedido's order, confirmed),  
+«Presupuesto» (/pedido's order), «Mostrador» and «Ya entregado»  
+(administración and gerencia; a backend quotation, the counter sale /  
+packing as ordered, «Ya entregado» flagged distri_entregado_fuera with  
+the day and reason, remito dated that day). New columns sale.order  
+distri_entregado_fuera_fecha, distri_entregado_fuera_motivo. Script  
+scripts/correcciones/v129_30_activar_nueva_venta.sh. No migration.
+
+## 19.0.1.129.31
+
+19.0.1.129.31 («Tablero de verificación», first slice, plan Etapa 5;  
+behind distri_pedido.verificacion_v2, OFF by default: with it off  
+nothing changes). models/verificacion.py: the customer's receipt  
+credits itself only on a sure match with the report already loaded  
+(exact operation, or same amount within 2 minutes; never a round  
+amount, never a WhatsApp chat import) and a person always checks it  
+(«Revisado»); a round amount tied by time waits in the staff's  
+one-step crediting; a receipt without operation number equal to  
+another one is held as «Posible duplicado» instead of closed; the  
+«histórico» mark (script, dry run by default) hidden by the board's  
+default filter. The queues on the kit (controllers/verificacion.py,  
+views/verificacion.xml, /verificacion) with owner, term and an Inicio  
+count. New columns distri.mp.collection auto_credited, human_check,  
+human_checked_by_id, human_checked_at, historic; distri.whatsapp.  
+message distri_twin_review, distri_twin_of_id, distri_twin_ok.  
+Scripts scripts/correcciones/v129_31_activar_verificacion.sh and  
+v129_31_marcar_historicos.sh. No migration.
+
+## 19.0.1.129.33
+
+19.0.1.129.33 («Etapa 3b», part 1; every change behind an existing  
+flag, with all flags off the module behaves as 129.32). ui_v2:  
+/despacho and /cuentas on the kit's look with the role's bottom bar  
+(kit.legacy_ui, static/src/kit/despacho_v2.css, cuentas_v2.css; same  
+JS, data, buttons and permissions); «Equipo» (#74, /equipo, read-only,  
+administración, gerencia and Sistemas) and «Ordenar el Inicio» (#3,  
+/tablero/ordenar, each user's own order of the tiles), in  
+controllers/equipo.py and views/equipo.xml. reparto_v2: in the driver  
+app (app5.js) a tap the visit screen cannot take says why (route  
+closed: «Reabrir la ruta»; held, parcel, red, «Llegué» first) instead  
+of doing nothing, and the customer's WhatsApp is editable on  
+«Ubicación y horarios» (the same «whatsapp» sync event as the old  
+visit). New column res.users distri_inicio_orden. No migration.
+
+## 19.0.1.129.34
+
+19.0.1.129.34 («Etapa 3b», part 2; behind distri_pedido.ui_v2, with it  
+off the module behaves as 129.33). The order, the invoice and the  
+customer as read-only kit screens (/pedidos/<id>, /facturas/<id>,  
+/clientes/<id>; controllers/fichas.py, views/fichas.xml, static/src/  
+kit/fichas.css) for vendedor, administración, gerencia and Sistemas,  
+with exactly the backend's record visibility (check_access, plus the  
+external seller's customer check), links to the kit screens that act  
+on them and «Ver en Odoo» for administración and Sistemas. The kit  
+links that opened the Odoo form (/revisar, /deposito/mostrador,  
+/agilpedido, «Asignar cliente») open those screens instead, and  
+«Mis ventas» links each order (#99). The Odoo menus only Sistemas  
+uses leave everybody else's menu bar (models/menus_sistemas.py,  
+ir.ui.menu._load_menus_blacklist; no menu, group or access right is  
+written). One green in the kit files (dn.css --dn-primary, value  
+unchanged). No new column, no migration.
+
+## 19.0.1.129.35
+
+19.0.1.129.35 (plan unificado, Etapa 4: the rest of «Nueva venta» and  
+«Anular venta»; behind distri_pedido.nueva_venta, and ui_v2 for the  
+order screen's actions; with them off the module behaves as 129.34).  
+«Anular venta» in one step on /pedidos/<id>/anular for administración  
+(models/anular_venta.py, controllers/anular_venta.py): what will  
+happen, the reason, then Odoo's standard reversal (a credit note  
+posted and reconciled with each invoice; no posted move edited or  
+deleted, nothing unreconciled), the standard return of each remito and  
+sale's own cancel; refused with money reconciled or a route not  
+settled. «Aprobar» a quotation on /pedidos/<id> for whoever may confirm  
+it in the backend, with the backend wizard's WhatsApp question. In  
+«Nueva venta»: the WhatsApp question instead of the refusal, «Va por  
+encomienda», «Repetir» a previous order, the customer's account, the  
+draft on the phone (#59), «Nombre y apellido» and the shop's GPS (#56);  
+its tile replaces «Tomar un pedido» and, in /deposito, «Venta en  
+mostrador». «Ya lo armé» and «Rearmar» become corrections with a  
+reason, and «Ya lo armé» / «… y ya se entregó» are two forms apart,  
+each confirmed by name. New columns: sale.order distri_contacto_nombre,  
+distri_anulada_motivo, distri_anulada_por_id, distri_anulada_el. No  
+migration.
+
+## 19.0.1.129.36
+
+19.0.1.129.36 (owner's decision B, 25/11/2026; behind  
+distri_pedido.nueva_venta, off = 129.35): «Facturar igual» is gone  
+(models/factura_sin_armar.py): the wizard no longer offers it and the  
+server refuses an order not packed yet, pointing to «Nueva venta». A  
+customer invoice not linked to a sale order («factura directa») is  
+posted only by the new group «Facturación directa de servicios» and  
+only with services or lines without a product (models/  
+factura_directa.py, account.move._post); sale invoices, reversals,  
+vendor bills and the AJC/VSR tools are not affected. The group is  
+filled by scripts/correcciones/v129_36_facturacion_directa.sh (Denis,  
+Gonzalo, Ale, by login). «Vuelve al stock» no longer shows «..». No  
+new column, no migration.
+
+## 19.0.1.129.37
+
+19.0.1.129.37 (owner, 25/11/2026): receipts of the counter sale and  
+the depot hand-over (behind distri_pedido.nueva_venta, off = 129.36;  
+models/comprobantes_mostrador.py): a transfer asks «Subir comprobante»  
+(one or several files on the spot, through the staff upload's  
+pipeline, naming the order) or «Lo manda después» (the pending receipt  
+at the name of whoever delivered, expiring and charged with the  
+driver's rules, closed by the same rules; «Mis comprobantes a  
+reclamar» in /deposito/reclamar and a row in Inicio). «Subir  
+comprobante» (/comprobantes) behind distri_pedido.verificacion_v2: a  
+drop zone for the PC and several files sent one per request, each a  
+receipt of the chosen customer, never credited on upload, with a  
+result per file; links from the verification board and the customer  
+screen. New column distri.promised.transfer.distri_user_charge; new  
+receipt channel «deposito». No migration.
+
+## 19.0.1.129.38
+
+19.0.1.129.38 (plan unificado Etapa 5, second slice of the  
+verification board, behind distri_pedido.verificacion_v2 unless said;  
+models/verificacion_tramo2.py): decision 2 of 24/11 (a delivery «Ya  
+estaba pagado · a confirmar» goes after 48 h to queue 9 «Entregados a  
+confirmar» and a To-Do for Ale and Denis); queue 7 «Reclamar por  
+WhatsApp» (a note on the card, then wa.me) and the flag/filter  
+«Comprobante de otro cliente»; the filter «Sin cliente» (#48);  
+«Comprobantes subidos» by who sent them and state (#10, #66,  
+/verificacion/subidos); the round-amount rule also for the report's  
+ties of credited receipts (`_match_credited` and the audit). NOT behind  
+a flag, a bug fix of the proposed figure: «Ajustar saldo» computes the  
+difference against the account statement (`_distri_account_balance`)  
+instead of the review's lab balance, which missed the sales invoiced in  
+the lab; the review figure is shown when it differs (new column  
+distri.balance.adjustment.review_balance_before). Script  
+scripts/correcciones/v129_38_cerrar_alertas.sh closes the old «Cobro  
+sin resolver» alerts (activities only). No migration.
+
+## 19.0.1.129.39
+
+19.0.1.129.39 (review of 129.33-129.38): the kit's order and invoice  
+screens, «Aprobar» and «Anular venta» also apply the external-seller  
+rule (res.users._distri_may_reach_record: the standard «Personal  
+Orders/Invoices» rules let any seller read the ones without  
+salesperson); every depot transfer item carries the user-charge mark  
+with nueva_venta on, whatever the receipt answer; activating  
+nueva_venta is refused while «Facturación directa de servicios» has  
+nobody; the 48 h To-Do of a delivery «a confirmar» goes by login  
+(distri_pedido.a_confirmar_logins, default admin,denis); Odoo's  
+reversal of a posted credit note is not a «factura directa»; queue 7's  
+«otro cliente» in two searches for all rows; behind verificacion_v2,  
+proposed ties of credited receipts in queue 5 with «Cruzar» (the  
+standard tie, models/verificacion_cruces.py). No migration.
+
+## 19.0.1.129.40
+
+19.0.1.129.40 («Nueva venta más rápida», owner 25/11; behind  
+nueva_venta): a customer on file needs no phone or address (main.py  
+_datos_faltantes `ficha`), the WhatsApp is asked only at an exit that  
+confirms while it is required; «Datos del cliente» and «Nuevo cliente»  
+sheets (written as the user); «Elegir productos» = /pedido's catalog  
+page on the whole screen with the customer's list  
+(/nueva-venta/productos), back to the draft at the exit step; a found  
+product goes to the cart with the cursor in its quantity; the same  
+product posted twice is one line. Without a switch (client side only):  
+the phone keyboard closes after Enter or a choice on every page with  
+the gear (static/src/kit/teclado.js, touch screens only) and /pedido's  
+cart is kept on the device for 3 days (static/src/js/pedido_borrador.js).  
+Texts: the stock legend says the link lets the customer add products  
+until the packing (STOCK_NOTICE_SHORT unchanged), and the company  
+WhatsApp text names the order once (no «*Pedido:*» line when the code  
+line is there). No migration.
+
+## 19.0.1.129.41
+
+19.0.1.129.41 («Contactos», behind ui_v2): /contactos lists and  
+searches the contacts (one page per query, record rules as in the  
+backend, balances of the page in one batch: res.partner.  
+_distri_account_balances); /clientes/<id>/editar edits what the user  
+may (administración/gerencia every field the team uses, as the user; a  
+seller WhatsApp, address and town, as 19.0.1.129.40's «Datos del  
+cliente»); «Nuevo contacto» is 19.0.1.129.40's «Nuevo cliente»;  
+«Confirmar» / «Unir con…» for customers «a confirmar» (merge only  
+without any accounting on it). Kit links to the Odoo contact form open  
+the kit screen. No migration.
+
+## 19.0.1.129.43
+
+19.0.1.129.43 («Cuentas de clientes» on the DistriNeuquén design  
+system, behind ui_v2): /cuentas is ONE list of every customer, highest  
+debt first, then zero and credit balances, read by pages from  
+/cuentas/api/list (batched balances, server search, totals over every  
+customer); the system's header (gear, ⋯ menu), status pills, filter  
+sheet and the PC table with the account beside it. kit/dn-v2.css holds  
+the system's token values (input border, links, focus, disabled  
+buttons), linked only with ui_v2 on. No migration, no data change.
+
+## 19.0.1.129.45
+
+19.0.1.129.45 («Rendiciones» and «Casos» on the design system, behind  
+ui_v2, controllers/rendiciones_v2.py, views/rendiciones_v2.xml): the  
+/rendiciones hub (routes to settle and settled, per driver), the route's  
+own settlement screen /rendiciones/ruta/<id> (instead of the Odoo form),  
+/casos with its case screen, /casos/cargos and /rendiciones/comprobantes  
+instead of the backend menus. Every action calls the backend's own  
+method as the user («Reabrir» now asks first). No migration.
+
+## 19.0.1.129.46
+
+19.0.1.129.46 (owner, 26/11/2026): the «lista 3» / «lista 4» products  
+(product.template.distri_lista_personal, models/lista_personal.py,  
+editable on the product form) show as two sections «Lista 3» and  
+«Lista 4» on /pedido (staff), «Nueva venta»'s picker and its embedded  
+catalog, and are accepted on submit, only for Administración, Gerencia  
+and Sistemas; never published, never for anyone else. Their order  
+lines keep the product's own sales price (no price list rule).  
+migrations/19.0.1.129.46 marks the existing products by name  
+(«… - lista 3» / «… - Lista 4»).
+
+## 19.0.1.129.47
+
+19.0.1.129.47 (design system, behind ui_v2): Inicio (views/tablero.xml  
+tablero_v2_page: every role's tiles in labelled groups, the first one  
+highlighted) and «Nueva venta» with its product picker restyled; same  
+tiles, links, steps and behaviour. «Instalar la app» is no longer in  
+the Ajustes sheet of visitors (public user). No migration.
+
+## 19.0.1.129.51
+
+19.0.1.129.51 (owner): «Mi correo» in «Ajustes» (controllers/correo.py,  
+models/correo_verificado.py, views/correo.xml): staff confirm their  
+e-mail with a 6-digit code (hash only, 15 min, 5 tries, 3 an hour);  
+«¿Olvidaste la contraseña?» on the login page mails a single-use 1 h  
+link to a confirmed address (neutral answer, rate limited); «Equipo»  
+shows who confirmed one (masked but for Sistemas). Every mail carries  
+an explicit sender from mail.default.from. New models and columns  
+only: no migration.
+
+## 19.0.1.129.52
+
+19.0.1.129.52 (owner, 26/11/2026): «Listas y accesos» (/listas,  
+controllers/listas.py, models/listas_distri.py, views/listas.xml) for  
+the new group «Listas y accesos de distribuidores» (security/  
+listas.xml, Gonzalo and Ale): customer categories 1-6, cigarette prices  
+of Lista 2/3/4, web access by CUIT, CSV initial load. «Distribuidoras»  
+is renamed «May farmacia y varios» and every list is found by  
+product.pricelist.distri_clave; the post-migrate restructures the  
+lists (chained: cigarette list -> May -> General), creates «Lista 2 +  
+May farmacia», reactivates Lista 3/4 and fills the group. New internal  
+users get Odoo notifications in the inbox only (models/notificaciones.py).  
+Also: a pending receipt («done») whose order's issued invoices are already  
+paid in full resolves by itself at the visit sync and in the hourly cron,  
+closing its open charge to the driver (models/comprobante_pendiente.py).
+
+## 19.0.1.129.53
+
+19.0.1.129.53 (owner, 26/11/2026): «Nueva venta» on the PC, «estilo  
+planilla» (/nueva-venta/planilla, controllers/nueva_venta_pc.py,  
+views/nueva_venta_planilla.xml, static/src/nueva_venta/planilla.*),  
+behind nueva_venta + ui_v2: keyboard-first lines table, the 4 exits,  
+and the counter sale's delivery and payment plus «Cobrar» on the same  
+screen through the existing endpoints (/nueva-venta/crear,  
+/deposito/entrega, distri.cobro.collect). /nueva-venta opens it on a PC  
+(>= 1024 px, fine pointer) unless the device chose «Ver versión  
+celular». No model change, no migration.
+
+## 19.0.1.129.54
+
+19.0.1.129.54 (owner, 26/11/2026): «Novedades» (/novedades,  
+/novedades/<slug>, controllers/novedades.py, views/novedades.xml,  
+static/src/kit/novedades.css), staff only, with an Inicio tile for  
+every internal user (before «Capacitación», «Nuevo» badge for 14  
+days). First entry: the «Nueva venta» selling guide (the training  
+poster, re-laid out for the phone), with «Compartir por WhatsApp» and  
+«Copiar link». A link opened logged out goes to the login and back.  
+Read only: no model change, no migration.
+
+## 19.0.1.129.55
+
+19.0.1.129.55 (owner, 26/11/2026): the aggregate customer debt (sum  
+of every customer's balance, count of debtors, sum footers over  
+several customers) only for gerencia, administración and Sistemas/the  
+owner: one rule, models/cuentas_app.py ve_total_deuda (/cuentas now  
+counts the owner too). The backend «Total» footers of the partner  
+balances (views/partner.xml) and of «Cuenta corriente › Movimientos»  
+(views/cuenta.xml) move to views restricted to those groups. Every  
+customer's own balance stays for everybody. Display only: no data  
+change, no migration.  
+Same build, «Listas y accesos › Precios de cigarrillos» (owner): the  
+grid lists only what is priced per list («precio por lista  
+obligatorio», a Lista 2/3/4 price or a linked May product; «Ver todos»  
+shows the rest); clearer «Copiar precios» buttons and help text; a  
+read-only «May» column (first, then Lista 4, Lista 3, Lista 2) with the  
+price of the plain «May …» product linked to the cigarette, to see  
+where Lista 3/4 come from. Plain «May …» products link on «Vincular  
+productos May» (own section, one per cigarette) through the existing  
+distri_cigarrillo_ids; the link changes no price. Phones get one card  
+per cigarette instead of the wide table (static/src/kit/listas.css).  
+No migration.
+
+## 19.0.1.129.56
+
+19.0.1.129.56 (owner, 27/11/2026: «cerrar la operación de mostrador en  
+una pantalla» and «sacar los botones de Presupuesto y Facturación»).  
+«Nueva venta» on the PC (controllers/nueva_venta_pc.py, views/  
+nueva_venta_planilla.xml, static/src/nueva_venta/planilla.*), reviewed  
+against the quotation form: the steps of the sale on top (where it  
+stands), the customer's balance next to his list, the delivery's main  
+button always in sight, «Cuenta corriente» as a way to pay, the remito  
+to print or share on the summary. «Corregir la venta» («agregar o  
+sacar algo a último momento», /nueva-venta/planilla/corregir/<id>): a  
+counter sale loaded and not delivered yet is cancelled by the existing  
+«Anular venta» (credit note, goods back in stock) and its customer and  
+lines come back to load it again, changed; a confirmed order and its  
+invoice are never edited (models/bloqueo_factura.py).  
+New parameter distri_pedido.ocultar_presupuesto_factura (models/  
+entradas_viejas.py, views/entradas_viejas.xml), OFF by default: with  
+it on, everybody but Sistemas, the owner and Gerencia stops seeing  
+the «PRESUPUESTOS» app, Ventas › Cotizaciones / Pedidos / A facturar,  
+Facturación › Clientes › Facturas and «Crear factura» on the order  
+form. Menus and buttons only: no access right, group or record changes.  
+«Facturación directa de servicios» gets its own menu (Facturación ›  
+Clientes › «Facturas directas de servicios», its group only). No model  
+column, no migration, no data change.
+
+## 19.0.1.129.57
+
+19.0.1.129.57 (general test run of 27/11/2026). No change in this  
+module: the version only names the release. distri_tema 19.0.1.1.2:  
+the public /web/manifest.scoped_app_manifest asked without app_id or  
+path answers 400 instead of 500 (controllers/webmanifest.py). No model  
+column, no migration, no data change.
+
+## 19.0.1.129.58
+
+19.0.1.129.58 (prod, 27/11/2026: a legitimate BPN receipt refused as  
+«comprobante repetido»). The operation stored on a receipt card and on  
+a supplier payment, and compared between them, keeps the letters of a  
+bank's alphanumeric id (models/cobros.py operation_key): «ORD6LEN8MZRK…»  
+and «ORD6LEN8M3YV…» no longer collapse to «683130». Purely numeric ids  
+(Mercado Pago) and every match against the Mercado Pago report keep  
+the digits as before; operation_close accepts no slip on a code with  
+letters. Migration: a stored operation that is the collapsed digits of  
+its receipt's alphanumeric operation gets the full code. No new column.
+
+## 19.0.1.129.59
+
+19.0.1.129.59 (owner, 27/11/2026: «como podían en Odoo»). «Nueva venta»  
+(phone and PC layouts): administración (gerencia implies it) and  
+Sistemas change the unit price of any cart line (the customer's list  
+price stays the default) and create a product on the spot («Producto  
+nuevo»: name, price, quantity; POST /nueva-venta/producto, sudo behind  
+the role, unpublished so /pedido's customer catalog never shows it,  
+category «Varios»). The typed price is the line's price_unit on every  
+exit (written before confirming, packing or invoicing), with a chatter  
+note on the order (list price → new price, who) and on the product.  
+Sellers see nothing new and a post with prices is refused (403). New  
+columns (plain, no migration): sale.order.line.distri_precio_manual  
+(such a line is left out of «Actualizar precios» and list changes) and  
+product.template.distri_nueva_venta_creado. Kit files change: their  
+URLs carry a new version on their own (controllers/kit.py kit_version).
+
+## 19.0.1.129.61
+
+19.0.1.129.61 (venta-flexible, slice S1a; 129.60 is taken by the  
+pasar-pedido branch). Everything behind the new parameter  
+distri_pedido.venta_flexible, OFF by default: with it off nothing  
+changes. New group «Ventas: edición total» (security/grupos.xml,  
+grupo_venta_edicion_total; models/venta_flexible.py), implied by no  
+group and assigned by hand: it will be the only one that edits a sale  
+that already has its voucher (nothing uses it yet). With the flag on,  
+«Ya entregado» of «Nueva venta» dates the voucher on the day of the  
+sale, as the remito and its stock movements already were, and no day  
+typed means today; a sale of another year is numbered by Odoo in that  
+year's series (0001/YYYY/NNNNN). That series starts after the last  
+number it has in the Odoo Online history (distri.cuenta.movimiento:  
+0001/2025/04521 -> 04522; models/factura_numeracion.py), and the  
+backdated voucher with no payment term is due on the day of the sale.  
+No new column, no migration.
+
+## 19.0.1.129.62
+
+19.0.1.129.62 (venta-flexible, slice S2a; flag OFF: nothing changes).  
+The writer sale.order.distri_editar_venta (models/venta_flexible.py):  
+with the flag on, a member of «Ventas: edición total» changes the lines  
+of an unpaid sale that already has its voucher, in one savepoint. The  
+remito stays done and is the same one: each changed line moves the  
+stock by its difference on its done move (lowering and removing write  
+the move first, raising the order line first; a removed line stays at  
+0, a new product is a new move in the same remito; core's  
+skip_procurement, so no second remito). The voucher is not regenerated  
+yet (S2b) and no screen calls the writer: the flag stays OFF in  
+production. The 129.49 lock is untouched. No new column, no migration.
+
+## 19.0.1.129.63
+
+19.0.1.129.63 (venta-flexible, slice S2b; flag OFF: nothing changes).  
+The writer brings the voucher along: the same record with the same  
+number is reopened, its changed lines brought to the order, and posted  
+again (no credit note, no second document). `fecha` changes the day of  
+the sale on voucher, remito and stock movements together; a day of  
+another year is refused before anything is written (the number carries  
+its year: void the sale and load it again). Every sale that cannot be  
+edited answers with its reason (credit note, voucher of two orders,  
+being packed, Mercado Pago, parcel, settled return, visited stop); a  
+pending stop takes the new amount. The diff goes to the chatter of  
+order, voucher and customer, and no user changes or deletes it: new  
+column mail.message.distri_venta_editada (boolean, no migration). A  
+paid sale is still refused (S4a) and no screen calls the writer: the  
+flag stays OFF in production.
+
+## 19.0.1.129.64
+
+19.0.1.129.64 (venta-flexible, slice S4a; flag OFF: nothing changes).  
+The paid sale. New nullable column account.payment.distri_sale_order_id  
+(no migration): the sale a payment was collected for, written by the  
+depot delivery, the route settlement and the driver's cash; an older  
+payment is found by its memo. A payment that is settled (box settled,  
+session closed or booked, driver's cash, not cash) is never reopened:  
+the writer takes off the voucher what was applied, regenerates it and  
+puts it back, own voucher first and the remainder on the oldest open  
+ones (models/imputacion.py, called by the writer only; every other  
+collection applies oldest first as before). A sale whose payment is in  
+an open box is refused until 129.65.
+
+## 19.0.1.129.65
+
+19.0.1.129.65 (venta-flexible, slice S4b; flag OFF: nothing changes).  
+The paid sale whose cash is still in an open box: the writer rewrites  
+that same payment to what was really collected (same record, number  
+and entry; zero voids it keeping its number), its «cobro» movement of  
+the cashier's open session takes the new amount in place  
+(distri.caja._refresh_own_collection, models/venta_flexible_pago.py)  
+and the visit of the depot box follows. Only the owner of that open  
+box edits such a sale; once it is settled the payment is frozen as in  
+129.64. No new column, no migration.
+
+## 19.0.1.129.66
+
+19.0.1.129.66 (venta-flexible, slice S4c; flag OFF: nothing changes).  
+Owner, 29/11: «que se pueda editar todo». «Editar venta» takes every  
+circuit sale: a visited stop, a settled route, a transfer or Mercado  
+Pago payment, a parcel, a return or credit note, cash in another  
+person's open box. Frozen money is only re-applied; a route keeps its  
+totals. Still refused: an order being packed or handed to another  
+route, and a returned line below what came back or at another price.
+
+## 19.0.1.129.67
+
+19.0.1.129.67 (venta-flexible, slice SU; flag OFF: nothing changes).  
+One button, one screen: «Volver a borrador» on the voucher and on the  
+order, for «Ventas: edición total» only, opens distri.venta.editar.wizard  
+(models/venta_flexible_pantalla.py, views/venta_flexible.xml): products,  
+day and what was collected; «Confirmar» is one call to the writer,  
+«Descartar» leaves nothing. Two transient models, no migration.
+
+## 19.0.1.129.68
+
+19.0.1.129.68 (venta-flexible, slice SU2; flag OFF: nothing changes).  
+«Volver a borrador» where the staff work: the order screen, the  
+voucher, its row in «Cuentas», the done page of «Nueva venta» and its  
+PC summary carry a control bar as a form of the system (buttons at the  
+top left, state at the top right: «Volver a borrador», «Cancelar  
+venta», «Nuevo»). The button opens /pedidos/<id>/editar  
+(controllers/editar_venta.py), the kit face of the same wizard:  
+«Confirmar» and «Descartar» in the bar. «Corregir la venta» of the PC  
+layout goes to that screen for the editors. No model, no migration.
+
+## 19.0.1.129.59.1
+
+19.0.1.129.59.1 (quick tranche on production 129.59, 29/11/2026). The  
+"version" key stays 19.0.1.129.59: Odoo refuses a manifest version of  
+more than 5 parts (odoo.modules.module.adapt_version), and nothing here  
+needs a migration script.  
+#6 «Nueva venta»'s last page (phone and PC) offers «Enviar a la  
+empresa» again (lost in 129.35; marked sent through /pedido/<token>/  
+enviado-empresa) and «Enviar al cliente» on every live sale, counter  
+and «Ya entregado» ones too. #5 GET /listas reads the customers'  
+categories in one batch (models/listas_distri.py _categorias) and only  
+the 200 rows it shows. #13/#14 the driver's visit shows each line's  
+unit price and subtotal and «Ver / imprimir remito» (GET  
+/reparto/api/remito: the route's driver or administración, the report's  
+own check on top); the remito takes off what the driver reported as  
+returned on the stop; the order card offers «Remito PDF» to who may  
+print it. #10 opening an order in /armado no longer takes it: only  
+«Empezar a armar» (the former «Tomar pedido») does. The typed WhatsApp  
+of an order goes to a customer without one on assignment and on  
+confirmation (never over a number, a staff number or another  
+customer's). No model column, no migration, no data change.
+
+## 19.0.1.129.69
+
+19.0.1.129.69 (owner, price lists v2). Base lists, each price loaded  
+once: «Sarandí Lista 2/3/4» (the former Lista 2/3/4 records, only the  
+Tabacalera Sarandí cigarettes), «May cigarrillos» (new: single wholesale  
+price cigarettes, papers, filters, tobacco), «May general» (the former  
+«May farmacia y varios») and «General», chained Sarandí N -> May  
+cigarrillos -> May general -> General: a cigarette without a price in  
+the customer's lists takes General, «Cigarrillos a presupuestar» leaves  
+the chain. A customer has two settings, «Cigarrillos» (Ninguno / Sarandí  
+2, 3 or 4 + May cigarrillos) and «May general» (no / sí): 8 lists,  
+General, «May general» and six combination lists «Sarandí N» / «Sarandí  
+N + May general» made of rules «based on» the base lists, kept in sync by  
+distri.listas (models/listas_distri.py). New product.pricelist.distri_clave  
+values (no column). /listas shows the two settings, the cigarette grid  
+gets a «May cigarrillos» column and «Nueva venta» lets administración  
+pick the two settings per sale. Migration 19.0.1.129.69 moves the  
+single-price rules of Lista 2/3/4 to «May cigarrillos» and the Lista 2/3/4  
+customers to «Sarandí N + May general», same prices.
+
+## 19.0.1.129.71
+
+19.0.1.129.71 (owner): sale lines grouped by the price list their price  
+came from. New stored sale.order.line.distri_origen_precio (general /  
+especial / distribuidora, models/origen_precio.py), resolved through  
+the «based on» chain down to the list whose own rule matched; a typed  
+price keeps the origin of the list price it replaced; repricing  
+recomputes it. The remito (single, route batch, driver's «Ver /  
+imprimir remito») shows «Lista distribuidora / especial / general»  
+headings with subtotals only when a sale mixes lists; the order screen,  
+the venta-flexible edit page and «Nueva venta» (phone and PC) do the  
+same for gerencia, administración and sistemas only. Migration
+
+## 19.0.1.129.71
+
+19.0.1.129.71 (pre) creates the column empty: no recompute of the  
+history, older lines are resolved best-effort on read, never written.
+
+## 19.0.1.129.72
+
+19.0.1.129.72 (owner, supersedes 129.70's standalone «Especial»  
+category): «Precio especial» is a checkbox of the customer, combinable  
+with anything. «Categoría» General / Distribuidoras (Cigarrillos and May  
+general as before) plus the checkbox: 16 lists, lookup Sarandí N -> May  
+cigarrillos -> May general -> Especial -> General. General + Especial is  
+the «Especial» list itself; seven new combination lists («May general +  
+Especial», «Sarandí N + Especial», «Sarandí N + May general +  
+Especial») of rules «based on» the base lists with Especial as next  
+layer (May general becomes a mirrored base list). /listas and the  
+«Nueva venta» chooser get the checkbox; «Lista asignada» names the  
+combination. The PC planilla keeps the rows in entry order: a small  
+origin tag per row and the per-list subtotals above the total (phone  
+cart and remito keep the grouped layout). New distri_clave values (no  
+column). Migration 19.0.1.129.72 creates the lists; the «Especial»  
+customers keep their list (now General + checkbox), no price changes.
+
+## 19.0.1.129.73
+
+19.0.1.129.73 (users' complaints): «Cuentas» opens an invoice or a  
+credit note on what was sold (products, quantities, unit prices,  
+subtotals, total) through the shared views/fichas.xml ficha_lineas,  
+with the price-list headings for gerencia, administración and sistemas  
+(models/origen_precio.py lineas_de_factura, also used by  
+/facturas/<id>); journal, debit/credit and balance go under «Más  
+datos». Parcels get «Pago en destino» (it never existed as a field: only  
+as a note in some customers' names): new sale.order  
+distri_pago_destino / distri_pago_destino_monto (blank = the order's  
+total) from «Nueva venta» (phone and PC) or the order's «Encomienda»  
+group, shown to the driver to tell the carrier, and new distri.parcel  
+cod_amount / cod_state («A cobrar en destino» -> «Cobrado en destino»  
+-> «Rendido», marked by administración, tracked). No money moves: the  
+payment is registered as usual when it arrives. New columns only, no  
+migration.
+
+## 19.0.1.129.74
+
+19.0.1.129.74 (owner, «los módulos se sienten como unidades estancas»):  
+on the kit lists the whole card opens its detail, not only its number:  
+one pattern in static/src/kit/dn.css (.dn-tap card, .dn-tap__a link  
+stretched over it with hover/press/focus and an aria-label; the card's  
+buttons stay above it) on «Mis ventas», «Revisar», AgilPedido,  
+«Depósito» and the route screen of «Rendiciones», whose visits,  
+undelivered orders and return credit notes open /pedidos/<id> and  
+/facturas/<id> (and go back to the route). «Rendiciones» gets «En la  
+calle» (routes assigned or on the road); an order's «Reparto» row opens  
+the route's visits once it left. No migration.
+
+## 19.0.1.129.75
+
+19.0.1.129.75 (venta-flexible, slice S3): one allocation rule for every  
+collection (models/imputacion.py). distri.route._apply_oldest_first is  
+now account.payment._distri_aplicar: with distri_pedido.venta_flexible  
+ON the cash of a visit (depot delivery, route settlement, the driver's  
+cash) goes to the voucher of its own sale first, then to the oldest  
+open ones, then stays as credit; «cobrar» and a card apply the chosen  
+voucher through the same rule. No sale or voucher named («a cuenta», a  
+customer merge, a supplier payment): oldest first, as always. Flag OFF:  
+every caller as 129.74. Nothing already applied is moved. No migration.
+
+## 19.0.1.129.76
+
+19.0.1.129.76 (venta-flexible, slice S5a): one guard  
+(models/venta_flexible_guard.py). With the flag ON the voucher of a  
+sale and the lines of its order change only inside the writer («Volver  
+a borrador»): reset, cancel, a write of state, date or lines, backend  
+«Revertir» and backend «Cancelar» of the order are refused for  
+everybody, the superuser and the REABRIR_OK / LINEAS_OK keys included  
+(so «Rearmar» is refused with the flag ON). «Devolver» keeps its credit  
+note and stock return. Flag OFF: the 129.49 lock as before. Refuses  
+only; no column, no migration.
+
+## 19.0.1.129.77
+
+19.0.1.129.77 (venta-flexible, slice S5b; owner, 30/11: «todo pasa por  
+Volver a borrador»): with the flag ON «Anular venta» of a sale with its  
+voucher is the writer's edit to zero (models/venta_flexible_anular.py:  
+no credit note, no stock return), «Rearmar» is refused and hidden, and  
+only the editors correct a sale. Flag OFF: 129.74. No column.
+
+## 19.0.1.129.78
+
+19.0.1.129.78 (venta-flexible, slice S6, first part): with the flag ON  
+the voucher of a sale is called «Comprobante» on the kit screens of the  
+sale (order, voucher, customer) and in the refusals  
+(models/venta_flexible_texto.py, `rotular`); its number is untouched.  
+«Venta sin registrar» and «Ajustar saldo» are not offered for new cases  
+(owner, 30/11): buttons out of the views, actions refused; existing  
+documents and balances as they are. Flag OFF: 129.74. No column.
+
+## 19.0.1.129.79
+
+19.0.1.129.79: «Nota de crédito del repartidor» (models/  
+nota_credito_repartidor.py, distri.route.credit): from the visit screen  
+(app5.js; app3.js carries «credits» in the visit payload, one uuid each)  
+the driver gives a credit for rotura / devolución (a line of the order or  
+of an earlier sale, qty × price editable down) or error de precio / otro  
+(amount and note). Owner, 30/11: ONE «¿Devolvió algo?» block (Devolución,  
+Rotura, Error de precio, Otro); the picker shows this order's products,  
+«Es de otra compra» the earlier ones; a Devolución of this order stays the  
+visit's return (distri.route.return, as before); a Rotura never goes back  
+to stock (no DEV). «A confirmar» it already lowers what the visit  
+collects (expected_balance, the v2 due), so the driver is not short; at  
+/rendiciones/ruta/<id> administración or gerencia confirms it (DEV stock  
+return, out_refund posted with DIRECTA_INTERNA and applied to the sale's  
+own voucher first, imputacion.imputar) or rejects it with a reason. The  
+route is not settled while one is pending. New table and a stored  
+column on distri_route_stop (computed on update).
+
+## 19.0.1.129.80
+
+19.0.1.129.80 (owner + user group): the customer's debt where the sale  
+is decided (models/deuda_alerta.py). «Sirena roja»: the net balance  
+(_distri_account_balance), the open documents and the oldest one, red,  
+in «Nueva venta» (phone and planilla, DN.deuda), on the order screen  
+and on the cards of «Pedidos para revisar»; «Al día» / «A favor» when  
+nothing is owed; every daily role, never packers or drivers; the  
+129.55 total stays restricted. «Reclamar por WhatsApp»: wa.me with the  
+text of «Ajustes de deuda» (Cobros). «Aprobar solo pedidos sin deuda»  
+(default ON): a /pedido order of a customer at zero or in favour is  
+confirmed on arrival («Aprobado solo: sin deuda»). «Pausar» on the  
+order screen (administración, gerencia) is the existing hold  
+(distri_retenido): out of the packer's queue until «Liberar». New  
+wizard model only; no column, no migration.
+
+## 19.0.1.129.81
+
+19.0.1.129.81 (owner, 30/11): «Tiene cuenta» on the debt alert  
+(models/tiene_cuenta.py): «Marcar: tiene cuenta» / chip «Tiene cuenta  
+· quién dd/mm» with «Quitar», POST /clientes/<id>/tiene-cuenta, for  
+the roles that see the debt on a customer they reach; chatter line on  
+the customer; «Clientes con cuenta» under Cobros. RECORD ONLY: the  
+alert, «Aprobar solo pedidos sin deuda» and the approval flow do not  
+read it. Three new res.partner columns (added on update).
+
+## 19.0.1.129.82
+
+19.0.1.129.82 (owner, 30/11): driver app (/reparto). «Rutas anteriores»  
+is a small link in the header of every main screen (no route, «Control  
+de carga», «Orden de las visitas», visits, «Ruta cerrada»; app3.js),  
+«Necesita conexión» without signal; no longer in the footer nor under  
+«Más opciones». The «Mis comprobantes a reclamar» block leaves Mi  
+reparto (app5.js): Inicio shows them and opens #reclamar, which stays.  
+Static files only; no column, no migration.
+
+## 19.0.1.129.83
+
+19.0.1.129.83 (owner, 30/11): Inicio (ui_v2). «Mis comprobantes a  
+reclamar» is folded by default (views/tablero.xml, a <details>): the  
+card shows the title, the count and the hint, with «Ver los N ›»;  
+tapping it opens every receipt (no 5-row split, RECLAMAR_MAX gone).  
+No JavaScript; no column, no migration.
+
+## 19.0.1.129.84
+
+19.0.1.129.84 (owner, 30/11): S00595. A sale voided with «Anular venta»  
+and confirmed again invoices on the confirmation, as at the end of  
+packing: the voided sale's cancelled invoice no longer blocks it  
+(models/factura_armado.py, only on action_confirm). The remito zeroed  
+by «Anular venta» is no longer listed (models/remito.py): not in the  
+printed number, nor in any remito text; an order with only that one  
+prints its lines as asked, not $0. No column, no migration.
+
+## 19.0.1.129.85
+
+19.0.1.129.85 (owner, 30/11): «Editar venta» changes where the sale is  
+delivered (S00595). New writer key `entrega`: the customer itself or one  
+of its addresses (models/venta_flexible_entrega.py); another customer's  
+address is refused (changing the customer stays for 129.86). The order  
+takes the commercial partner as its customer and the chosen address;  
+remitos (done ones included) and the voucher take it in place, same  
+number, no reset, no stock move; invoicing address, terms and balance  
+untouched. «Entrega en: … → …» in the diff; driver-phone hint; a new zone  
+is only told. The backend dialog and /pedidos/<id>/editar get a «Punto  
+de venta / Entrega» select. Guard (flag ON): partner_id and  
+partner_shipping_id of an order with a live voucher change only in the  
+writer. Wizard column entrega_id (transient); no migration.
+
+## 19.0.1.129.86
+
+19.0.1.129.86 (owner, 30/11): «Editar venta» changes the customer of a  
+sale, writer core (models/venta_flexible_cliente.py, key `cliente`,  
+with `entrega` among the new customer's addresses). Same voucher and  
+number (draft, customer, post; terms and fiscal position kept); price  
+list follows the customer, prices stay; seller, link and receipt code  
+stay. Applied money: other sales' payments back to the old customer;  
+own open-box payment moved; driver «a rendir» cash re-synced; settled  
+money moved by an internal «Traspaso entre clientes» entry (journal  
+TRCL, created on first use). Refused: generic/archived/other company,  
+same customer, return or credit note, fiscal-document journal. Route  
+on the road: «avisale al repartidor». Chatter on both customers. The  
+screen comes in 129.88; no column, no migration.
+
+## 19.0.1.129.87
+
+19.0.1.129.87 (owner, 30/11): the screen of the customer change, on  
+/pedidos/<id>/editar and the backend dialog. «Cliente» picker (the  
+«Asignar cliente» search, /pedidos/<id>/editar/clientes); the «Punto  
+de venta / Entrega» select follows the customer picked. Before  
+«Confirmar»: refusals (block it), the «ruta de <driver>» warning, the  
+money that moves in words (`_distri_editar_cliente_dinero`) and the new  
+price list with «Usar precios de la lista de X» (prices on the screen  
+only). «Ver / editar contacto ›» opens /clientes/<id>/editar?volver=  
+and comes back to the sale (whitelisted return). Link, receipt code  
+and seller stay. Wizard column cliente_id (transient); no migration.  
+Owner, 30/11: on a customer change any amount applied to the voucher  
+follows the sale (a payment not linked to any sale moves by the  
+«Traspaso entre clientes» entry, applied amount only); only a payment  
+of another sale of the old customer (link or memo) goes back to him.
+
+## 19.0.1.129.88
+
+19.0.1.129.88 (owner, 30/11): «Preasignada / Confirmada» on the  
+customer's price list in «Listas y accesos» (models/lista_confirmada.py).  
+The hidden lists the move to the new lists gave (129.69/129.72) are  
+«Preasignada» (migration; production expects 33). A list applied in  
+/listas («Aplicar», «Carga inicial»), «Habilitar revendedor» or the new  
+«Confirmar lista» by the group is «Confirmada» (who, when, chatter);  
+any other change of the list makes it «Preasignada» again, plain  
+General clears it. /listas: filter «Sin confirmar (N)» and a chip per  
+row. «Editar venta» does not touch it. Three new res.partner columns.
