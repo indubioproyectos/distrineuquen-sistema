@@ -1003,6 +1003,8 @@ class DistriAccountApp(models.AbstractModel):
             url = len(order) == 1 and order._distri_editar_url("/cuentas")
             if url:
                 detail["venta"] = {"editar_url": url, "estado": "Confirmada"}
+            if move.move_type in ("out_invoice", "out_refund"):
+                detail["vendido"] = self._app_sold(move)
             if row.get("card_id"):
                 detail["card"] = self._app_card(partner, row["card_id"])
             elif row["credit"] and move.journal_id.type == "cash":
@@ -1026,6 +1028,27 @@ class DistriAccountApp(models.AbstractModel):
                 "reason": ret.reason or "",
             }
         return detail
+
+    @api.model
+    def _app_sold(self, move):
+        """19.0.1.129.73 (users: «what was sold, first»): the products,
+        quantities, unit prices, subtotals and total of an invoice or credit
+        note, drawn by the order/invoice screens' template (views/fichas.xml
+        ficha_lineas), with the price-list headings only for who sees the
+        hidden lists (models/origen_precio.py lineas_de_factura)."""
+        from .lista_oculta import ve_lista_oculta
+        from .origen_precio import lineas_de_factura
+        from .reparto import _money
+        lines, grupos = lineas_de_factura(move, ve_lista_oculta(self.env.user))
+        html = self.env["ir.qweb"].sudo()._render(
+            "distri_pedido.ficha_lineas", {"lines": lines, "grupos": grupos})
+        return {
+            "titulo": "Qué se devolvió" if move.move_type == "out_refund" else "Qué se vendió",
+            "lineas_html": str(html),
+            "count": sum(1 for line in lines if not line["section"]),
+            "total": move.amount_total,
+            "total_text": _money(move.amount_total),
+        }
 
     @api.model
     def _app_line_label(self, row):

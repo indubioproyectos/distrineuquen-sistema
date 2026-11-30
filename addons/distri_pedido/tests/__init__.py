@@ -184,3 +184,4 @@ from . import test_listas_v2
 from . import test_listas_especial
 from . import test_origen_precio
 from . import test_listas_especial_tilde
+from . import test_v129_73

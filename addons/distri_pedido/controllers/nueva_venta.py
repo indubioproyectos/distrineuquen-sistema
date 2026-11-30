@@ -746,6 +746,10 @@ class NuevaVenta(http.Controller):
             post.update({"encomienda": "1", "enc_nombre": form.get("enc_nombre") or "",
                          "enc_dni": form.get("enc_dni") or "",
                          "enc_localidad": form.get("enc_localidad") or ""})
+            # 19.0.1.129.73: «Pago en destino» (main.py _datos_encomienda)
+            if form.get("enc_pago_destino") == "1":
+                post.update({"enc_pago_destino": "1",
+                             "enc_pago_destino_monto": form.get("enc_pago_destino_monto") or ""})
         validos, error = pedido._renglones_validos(post["renglones"], MAX_CANTIDAD)
         if error:
             return None, error

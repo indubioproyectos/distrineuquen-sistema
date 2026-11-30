@@ -21,6 +21,17 @@ picks the parcel up at the terminal of their town with the guide number.
 - As soon as the guide reaches the server, the salesperson gets an activity
   on the order and administración a message, both with the guide photo and
   a ready WhatsApp text for the customer (distri.parcel).
+- 19.0.1.129.73 (users' complaint): «Pago en destino». The customer pays the
+  goods when picking the parcel up: the carrier collects the amount at the
+  destination terminal and hands it over later. The order says so
+  (distri_pago_destino, the amount blank = the order's total; set in «Nueva
+  venta» or on the order's «Encomienda» group), the driver sees «Pago en
+  destino: cobrar $ X» to tell the carrier, and the dispatched parcel keeps
+  the amount and its state: «A cobrar en destino» -> «Cobrado en destino»
+  -> «Rendido» (administración marks each step, tracked in the chatter).
+  It moves no money: the payment is registered as usual («Cobrar») when the
+  money arrives. Not lost history: «pago en destino» was only ever a note
+  in some customers' names, never a field (git log -S).
 """
 import base64
 import re
@@ -40,6 +51,12 @@ PAYER_LABELS = {
     "distri": "Envío pago por Distrineuquén",
     "customer": "Envío a pagar por el cliente en destino",
 }
+# 19.0.1.129.73: the goods paid at the destination terminal
+COD_STATES = [
+    ("pending", "A cobrar en destino"),
+    ("collected", "Cobrado en destino"),
+    ("settled", "Rendido"),
+]
 # Orders under this total go «Cliente en destino» (parameter).
 SMALL_ORDER_PARAM = "distri_pedido.encomienda_pedido_chico"
 SMALL_ORDER_DEFAULT = 70000.0
@@ -145,6 +162,14 @@ class SaleOrderEncomienda(models.Model):
     distri_envio_paga_label = fields.Char(string="Envío", compute="_compute_distri_envio_paga_label")
     distri_parcel_ids = fields.One2many("distri.parcel", "order_id", string="Encomiendas despachadas",
                                         readonly=True)
+    # 19.0.1.129.73
+    distri_pago_destino = fields.Boolean(
+        string="Pago en destino", copy=False,
+        help="El cliente paga la mercadería al retirar la encomienda: el transportista cobra el "
+             "importe en la terminal de destino y después lo rinde.")
+    distri_pago_destino_monto = fields.Monetary(
+        string="A cobrar en destino", copy=False, currency_field="currency_id",
+        help="Vacío: el total del pedido.")
     distri_parcel_dispatched = fields.Boolean(
         string="Encomienda despachada", compute="_compute_distri_parcel_dispatched", store=True)
 
@@ -158,8 +183,17 @@ class SaleOrderEncomienda(models.Model):
             return False
         return bool(self._distri_route_zone().encomienda)
 
+    def _distri_pago_destino_importe(self):
+        """What the carrier collects at destination: the amount typed, else
+        the order's total; 0 without «Pago en destino»."""
+        self.ensure_one()
+        if not self.distri_pago_destino:
+            return 0.0
+        return self.distri_pago_destino_monto or self.amount_total
+
     @api.depends("distri_encomienda", "distri_carrier_id", "distri_envio_paga",
-                 "distri_encomienda_retira", "distri_encomienda_localidad")
+                 "distri_encomienda_retira", "distri_encomienda_localidad",
+                 "distri_pago_destino", "distri_pago_destino_monto", "amount_total")
     def _compute_distri_encomienda_resumen(self):
         for order in self:
             if not order.distri_encomienda:
@@ -167,6 +201,7 @@ class SaleOrderEncomienda(models.Model):
                 continue
             parts = ["Encomienda a la terminal de %s" % order._distri_parcel_town(),
                      order.distri_carrier_id.name, PAYER_LABELS.get(order.distri_envio_paga),
+                     cod_text(order._distri_pago_destino_importe()),
                      "Retira: %s" % order.distri_encomienda_retira
                      if order.distri_encomienda_retira else ""]
             order.distri_encomienda_resumen = " · ".join(p for p in parts if p)
@@ -337,6 +372,14 @@ class DistriParcel(models.Model):
     remito = fields.Char(string="Remito", readonly=True)
     carrier_id = fields.Many2one("distri.carrier", string="Transportista")
     payer = fields.Selection(PAYERS, string="Paga el envío", readonly=True)
+    # 19.0.1.129.73: «Pago en destino» (the order's amount when dispatched)
+    cod_amount = fields.Monetary(string="A cobrar en destino", readonly=True)
+    cod_state = fields.Selection(COD_STATES, string="Pago en destino", readonly=True,
+                                 tracking=True, index=True)
+    cod_collected_at = fields.Datetime(string="Cobrado el", readonly=True)
+    cod_collected_by_id = fields.Many2one("res.users", string="Marcó cobrado", readonly=True)
+    cod_settled_at = fields.Datetime(string="Rendido el", readonly=True)
+    cod_settled_by_id = fields.Many2one("res.users", string="Marcó rendido", readonly=True)
     guide_number = fields.Char(string="N° de guía", tracking=True)
     guide_number_read = fields.Char(string="N° leído en la foto", readonly=True)
     guide_review = fields.Boolean(
@@ -374,7 +417,7 @@ class DistriParcel(models.Model):
                 parcel.ocr_state == "done" and bool(read) and read != typed)
 
     @api.depends("guide_number", "carrier_id", "town", "payer", "remito", "partner_id",
-                 "recipient")
+                 "recipient", "cod_amount")
     def _compute_message_text(self):
         for parcel in self:
             name = parcel.partner_id._distri_app_name() if parcel.partner_id else ""
@@ -388,6 +431,8 @@ class DistriParcel(models.Model):
                     parcel.guide_number or "(ver la foto)", parcel.town or "tu ciudad", payer))
             if parcel.recipient:
                 parcel.message_text += " Retira: %s." % parcel.recipient
+            if parcel.cod_amount:
+                parcel.message_text += " %s." % cod_text(parcel.cod_amount)
             digits = parcel._whatsapp_digits()
             parcel.whatsapp_url = ("https://wa.me/%s?text=%s" % (digits, quote(parcel.message_text))
                                    if digits else False)
@@ -413,6 +458,32 @@ class DistriParcel(models.Model):
         self.sudo()._mark_notified()
         return True
 
+    def _check_cod_editor(self):
+        if not self.env.su and not self.env.user.has_group("distri_pedido.grupo_administracion"):
+            raise UserError("Solo administración y gerencia marcan el pago en destino.")
+
+    def action_cod_collected(self):
+        """«Cobrado en destino»: the carrier collected it from the customer."""
+        self._check_cod_editor()
+        for parcel in self.sudo():
+            if parcel.cod_state != "pending":
+                raise UserError("La encomienda %s no tiene un pago en destino a cobrar." % (
+                    parcel.guide_number or parcel.order_id.name))
+            parcel.write({"cod_state": "collected", "cod_collected_at": fields.Datetime.now(),
+                          "cod_collected_by_id": self.env.uid})
+        return True
+
+    def action_cod_settled(self):
+        """«Rendido»: the money collected at destination reached Distrineuquén."""
+        self._check_cod_editor()
+        for parcel in self.sudo():
+            if parcel.cod_state != "collected":
+                raise UserError("Primero marcá cobrado el pago en destino de %s." % (
+                    parcel.guide_number or parcel.order_id.name))
+            parcel.write({"cod_state": "settled", "cod_settled_at": fields.Datetime.now(),
+                          "cod_settled_by_id": self.env.uid})
+        return True
+
     def _mark_notified(self):
         for parcel in self:
             if not parcel.notified:
@@ -436,6 +507,7 @@ class DistriParcel(models.Model):
             "remito": order._distri_remitos_texto() or order.name,
             "carrier_id": order.distri_carrier_id.id,
             "payer": order.distri_envio_paga or "distri",
+            "cod_amount": order._distri_pago_destino_importe(),
             "guide_number": values.get("guide_number") or False,
             "cost": values.get("cost") or 0.0,
             "packages": values.get("packages") or order.distri_bultos,
@@ -443,6 +515,11 @@ class DistriParcel(models.Model):
             "dispatched_at": captured,
             "received_at": fields.Datetime.now(),
         }
+        if not vals["cod_amount"]:
+            if not parcel or parcel.cod_state == "pending":
+                vals["cod_state"] = False
+        elif not parcel or not parcel.cod_state:
+            vals["cod_state"] = "pending"
         new_photo = photo and (not parcel or parcel.photo != photo)
         if new_photo:
             vals.update(photo=photo, ocr_state="pending", guide_number_read=False, ocr_text=False)
@@ -545,6 +622,12 @@ class DistriParcel(models.Model):
 
 
 ACTIVITY_SUMMARY = "Avisar al cliente: encomienda despachada"
+
+
+def cod_text(amount):
+    """«Pago en destino: $ 45.000», or "" without an amount."""
+    from .reparto import _money
+    return "Pago en destino: %s" % _money(amount) if amount else ""
 
 
 def _html(text):

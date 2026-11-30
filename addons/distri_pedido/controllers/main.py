@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo
 from psycopg2 import IntegrityError
 
 from odoo import fields, http
-from odoo.exceptions import ConcurrencyError
+from odoo.exceptions import ConcurrencyError, UserError
 from odoo.http import request
 
 from .proyecto import project_strip, staff_only
@@ -994,12 +994,26 @@ class TomaDePedidos(http.Controller):
             return {}, "El DNI tiene que tener 7 u 8 números."
         if not localidad:
             return {}, "Poné la localidad de la terminal donde retirás."
-        return {
+        vals = {
             "distri_encomienda_pedida": True,
             "distri_encomienda_nombre": nombre,
             "distri_encomienda_dni": dni,
             "distri_encomienda_localidad": localidad,
-        }, ""
+        }
+        # 19.0.1.129.73: «Pago en destino» (the carrier collects the goods),
+        # only from the staff's «Nueva venta», never from the public page
+        user = request.env.user
+        if post.get("enc_pago_destino") and not user._is_public() and not user.share:
+            from ..models.caja import parse_amount
+            try:
+                monto = parse_amount(request.env, post.get("enc_pago_destino_monto"),
+                                     allow_zero=True)
+            except UserError:
+                return {}, "El importe a cobrar en destino no es válido."
+            if monto < 0:
+                return {}, "El importe a cobrar en destino no es válido."
+            vals.update(distri_pago_destino=True, distri_pago_destino_monto=monto)
+        return vals, ""
 
     def _encomienda_cliente(self, pedido):
         """What the customer sees of their parcel on the order page."""

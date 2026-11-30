@@ -78,6 +78,37 @@ def agrupar_por_origen(items, origen=None, monto=None):
     return grupos
 
 
+def lineas_de_factura(move, ve_listas):
+    """19.0.1.129.73: (lines, groups) of an invoice or credit note for the
+    shared template views/fichas.xml ficha_lineas (/facturas/<id> and the
+    voucher of «Cuentas»). The groups (money already as text) only for who
+    sees the hidden lists (`ve_listas`), from the origin of each line's sale
+    line; a line without one means no grouping."""
+    from .agilpedido_wa import cantidad_texto
+    from .reparto import _money
+    lines = []
+    for line in move.sudo().invoice_line_ids:
+        if line.display_type in ("line_section", "line_note"):
+            lines.append({"section": line.name or ""})
+            continue
+        if line.display_type != "product":
+            continue
+        sale_line = line.sale_line_ids[:1]
+        lines.append({
+            "section": "",
+            "name": line.product_id.display_name or line.name or "",
+            "q": cantidad_texto(line.quantity),
+            "unidad": line.product_uom_id.name or "",
+            "precio": _money(line.price_unit),
+            "sub": _money(line.price_subtotal),
+            "monto": line.price_subtotal,
+            "origen": sale_line._distri_origen() if ve_listas and sale_line else False,
+        })
+    grupos = ve_listas and all(not l["section"] for l in lines) and agrupar_por_origen(
+        lines, monto=lambda l: l["monto"])
+    return lines, [dict(g, subtotal=_money(g["subtotal"])) for g in grupos or ()]
+
+
 def origenes_en_lote(env, lista, plantillas, factor_de):
     """{template id: origin} of catalog rows priced with `lista`, in batch
     (as controllers/main.py _precios_en_lote: one call per unit factor).

@@ -1594,6 +1594,8 @@
     return '<div class="parcel-tag"><b>Encomienda · Terminal de ómnibus</b>' +
       "<span>" + h(["Destino: " + p.town, p.carrier].filter(Boolean).join(" · ")) + "</span>" +
       '<span class="payer ' + (p.payer === "distri" ? "distri" : "customer") + '">' + h(p.payer_label) + "</span>" +
+      // 19.0.1.129.73: «Pago en destino» (the carrier collects the goods)
+      (p.cod ? '<span class="payer customer">' + h(p.cod_label) + "</span>" : "") +
       (p.recipient ? '<span class="who-picks">Retira: <b>' + h(p.recipient) + "</b>" +
         (p.dni ? " · DNI <b>" + h(p.dni) + "</b>" : "") + "</span>" : "") + "</div>";
   }
@@ -2181,6 +2183,7 @@
       '<div class="dest">Destino: terminal de <b>' + h(p.town) + "</b></div>" +
       '<div class="carrier">Transportista: <b>' + h(p.carrier || "a elegir en la terminal") + "</b></div>" +
       '<div class="payer-big ' + (pays ? "distri" : "customer") + '">' + h(p.payer_label) + "</div>" +
+      (p.cod ? '<div class="payer-big customer">' + h(p.cod_label) + "</div>" : "") +
       (p.recipient ? '<div class="recipient"><span>Retira en destino</span><b>' + h(p.recipient) + "</b>" +
         (p.dni ? "<b>DNI " + h(p.dni) + "</b>" : "") + "</div>" : "") +
       "</div>" + '<div class="body">';
@@ -2194,7 +2197,8 @@
       return out;
     }
     out += '<div class="note">El cliente no está: no se pide el código de recibido. Dictale al transportista ' +
-      "el destino, quién retira y quién paga el envío.</div>" +
+      "el destino, quién retira y quién paga el envío" +
+      (p.cod ? ", y que cobre el pago en destino" : "") + ".</div>" +
       '<div class="label">Despachar encomienda</div><div class="card" style="gap:12px">' +
       '<div class="q">Foto de la guía o ticket del transportista <small>Obligatoria</small></div>' +
       '<div class="card warn photo-warn">La foto tiene que mostrar el número de guía' +

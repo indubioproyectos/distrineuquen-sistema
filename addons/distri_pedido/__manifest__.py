@@ -1,7 +1,7 @@
 {
     "name": "Distri Neuquen - Toma de pedidos",
     "summary": "Carga de pedidos en una sola pantalla, sin login",
-    "version": "19.0.1.129.72",
+    "version": "19.0.1.129.73",
     "license": "LGPL-3",
     # website_sale aporta `is_published` en product.template, que es el
     # interruptor visible/oculto del catalogo. Sin declararlo, al instalar
@@ -1176,6 +1176,21 @@
     # cart and remito keep the grouped layout). New distri_clave values (no
     # column). Migration 19.0.1.129.72 creates the lists; the «Especial»
     # customers keep their list (now General + checkbox), no price changes.
+    # 19.0.1.129.73 (users' complaints): «Cuentas» opens an invoice or a
+    # credit note on what was sold (products, quantities, unit prices,
+    # subtotals, total) through the shared views/fichas.xml ficha_lineas,
+    # with the price-list headings for gerencia, administración and sistemas
+    # (models/origen_precio.py lineas_de_factura, also used by
+    # /facturas/<id>); journal, debit/credit and balance go under «Más
+    # datos». Parcels get «Pago en destino» (it never existed as a field: only
+    # as a note in some customers' names): new sale.order
+    # distri_pago_destino / distri_pago_destino_monto (blank = the order's
+    # total) from «Nueva venta» (phone and PC) or the order's «Encomienda»
+    # group, shown to the driver to tell the carrier, and new distri.parcel
+    # cod_amount / cod_state («A cobrar en destino» -> «Cobrado en destino»
+    # -> «Rendido», marked by administración, tracked). No money moves: the
+    # payment is registered as usual when it arrives. New columns only, no
+    # migration.
     "depends": ["sale_management", "sale_stock", "website", "website_sale", "purchase",
                 "auth_signup", "auth_oauth", "mail_bot", "digest"],
     "data": ["security/grupos.xml", "security/listas.xml", "security/ir.model.access.csv", "security/reglas.xml", "views/sitio.xml", "views/producto.xml", "views/templates.xml", "views/portal.xml", "views/partner.xml", "views/cuenta.xml", "views/estado_cuenta.xml", "views/importar.xml", "views/categoria.xml", "views/roles.xml", "views/presentacion.xml", "views/presentacion_cobranza.xml", "views/presentacion_reparto.xml", "views/proyecto_paginas.xml", "views/presentacion_migracion.xml", "views/presentacion_presupuesto.xml", "views/proyecto.xml", "views/mercado_pago.xml", "views/whatsapp.xml", "views/factura.xml", "data/whatsapp_cron.xml", "views/privacidad.xml", "views/kit.xml", "views/armado.xml", "views/reparto.xml", "views/deudas_empleados.xml", "views/etiquetas.xml", "views/reparto_gps.xml", "views/reparto_app.xml", "views/deposito.xml", "views/despacho.xml", "views/socio_generico.xml", "views/cobros.xml", "views/pedido_whatsapp.xml", "views/whatsapp_cliente.xml", "views/revisar.xml", "views/comprobante_app.xml", "views/pedido_link.xml", "views/gastos_encomiendas.xml", "views/agilpedido_wa.xml", "views/agil_equivalencia.xml", "views/puesta_al_dia.xml", "views/revision_cliente.xml", "views/ajuste_cuenta.xml", "views/tarjeta_confirmacion.xml", "views/migracion.xml", "views/visor_chat.xml", "views/deudores.xml", "views/cuentas.xml", "views/cash_sheet.xml", "views/tablero.xml", "views/login.xml", "data/cobros_cron.xml", "data/zonas.xml", "data/parametros.xml", "data/proyecto.xml", "data/zona_horaria.xml", "data/encomiendas.xml", "data/ventas_sin_registrar.xml", "data/ajuste_cuenta.xml", "data/iconos.xml", "views/whatsapp_numero.xml", "views/catalogo_agil.xml", "data/catalogo_agil.xml", "views/respaldo.xml", "views/cobro.xml", "views/alta_revendedor.xml", "data/caja.xml", "views/caja.xml", "views/caja_backend.xml", "views/factura_sin_armar.xml",

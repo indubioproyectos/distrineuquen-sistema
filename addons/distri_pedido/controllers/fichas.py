@@ -481,6 +481,8 @@ class Fichas(http.Controller):
     @http.route("/facturas/<int:move_id>", type="http", auth="user", methods=["GET"],
                 sitemap=False)
     def factura(self, move_id, desde="", **kw):
+        from ..models.lista_oculta import ve_lista_oculta
+        from ..models.origen_precio import lineas_de_factura
         self._check()
         move = self._get("account.move", move_id)
         m = move.sudo()
@@ -492,21 +494,9 @@ class Fichas(http.Controller):
             estado, estado_kind = PAYMENT_STATE.get(m.payment_state, ("", "neutral"))
         else:
             estado, estado_kind = MOVE_STATE.get(m.state, ("", "neutral"))
-        lines = []
-        for line in m.invoice_line_ids:
-            if line.display_type in ("line_section", "line_note"):
-                lines.append({"section": line.name or ""})
-                continue
-            if line.display_type != "product":
-                continue
-            lines.append({
-                "section": "",
-                "name": line.product_id.display_name or line.name or "",
-                "q": cantidad_texto(line.quantity),
-                "unidad": line.product_uom_id.name or "",
-                "precio": _money(line.price_unit),
-                "sub": _money(line.price_subtotal),
-            })
+        # 19.0.1.129.73: the lines (and, for gerencia / administración /
+        # sistemas, the price-list groups) shared with «Cuentas»
+        lines, grupos = lineas_de_factura(m, ve_lista_oculta(request.env.user))
         widget = m.invoice_payments_widget or {}
         pagos = [{
             "date": _date(p.get("date")),
@@ -540,7 +530,7 @@ class Fichas(http.Controller):
             "saldo": _money(m.amount_residual),
             "posted": m.state == "posted",
             "lines": lines,
-            "grupos": [],
+            "grupos": grupos,
             "pagos": pagos,
             "pedidos": pedidos,
             "acts": acts,

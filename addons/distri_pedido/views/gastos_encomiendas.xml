@@ -196,6 +196,10 @@
         <field name="guide_number"/>
         <field name="payer"/>
         <field name="cost" optional="show"/>
+        <field name="cod_amount" optional="show" invisible="not cod_state"/>
+        <field name="cod_state" optional="show" widget="badge"
+               decoration-warning="cod_state == 'pending'" decoration-info="cod_state == 'collected'"
+               decoration-success="cod_state == 'settled'"/>
         <field name="driver_id" optional="show"/>
         <field name="salesperson_id" optional="show"/>
         <field name="notified" widget="boolean"/>
@@ -217,6 +221,12 @@
                   class="btn-primary" invisible="notified"/>
           <button name="action_mark_notified" type="object" string="Marcar avisado"
                   invisible="notified"/>
+          <!-- 19.0.1.129.73: «Pago en destino» -->
+          <button name="action_cod_collected" type="object" string="Marcar cobrado en destino"
+                  groups="distri_pedido.grupo_administracion" invisible="cod_state != 'pending'"/>
+          <button name="action_cod_settled" type="object" string="Marcar rendido"
+                  groups="distri_pedido.grupo_administracion" invisible="cod_state != 'collected'"/>
+          <field name="cod_state" widget="statusbar" invisible="not cod_state"/>
         </header>
         <sheet>
           <div class="alert alert-warning" role="alert" invisible="not guide_review">
@@ -236,6 +246,11 @@
               <field name="payer"/>
               <field name="cost"/>
               <field name="packages"/>
+              <field name="cod_amount" invisible="not cod_state"/>
+              <field name="cod_collected_at" invisible="not cod_collected_at"/>
+              <field name="cod_collected_by_id" invisible="not cod_collected_by_id"/>
+              <field name="cod_settled_at" invisible="not cod_settled_at"/>
+              <field name="cod_settled_by_id" invisible="not cod_settled_by_id"/>
             </group>
             <group>
               <field name="route_id"/>
@@ -276,6 +291,10 @@
         <separator/>
         <filter name="distri_pays" string="Envío pago por Distrineuquén" domain="[('payer', '=', 'distri')]"/>
         <filter name="customer_pays" string="Envío a pagar en destino" domain="[('payer', '=', 'customer')]"/>
+        <separator/>
+        <filter name="cod_open" string="Pago en destino sin rendir"
+                domain="[('cod_state', 'in', ('pending', 'collected'))]"/>
+        <filter name="cod_pending" string="Pago en destino a cobrar" domain="[('cod_state', '=', 'pending')]"/>
         <group>
           <filter name="by_carrier" string="Transportista" context="{'group_by': 'carrier_id'}"/>
           <filter name="by_day" string="Día" context="{'group_by': 'dispatched_at:day'}"/>
@@ -387,6 +406,11 @@
                    readonly="distri_parcel_dispatched"/>
             <field name="distri_encomienda_manual" invisible="1"/>
             <field name="distri_envio_paga_manual" invisible="1"/>
+            <!-- 19.0.1.129.73 -->
+            <field name="distri_pago_destino" invisible="not distri_encomienda"
+                   readonly="distri_parcel_dispatched"/>
+            <field name="distri_pago_destino_monto" invisible="not distri_pago_destino"
+                   readonly="distri_parcel_dispatched" placeholder="El total del pedido"/>
             <div colspan="2" class="text-muted small" invisible="not distri_encomienda">
               Por defecto paga Distrineuquén; con lista de distribuidoras o un pedido chico, el cliente en
               destino. Lo que se elija acá queda para este pedido.
@@ -407,6 +431,7 @@
             <field name="carrier_id"/>
             <field name="guide_number"/>
             <field name="payer"/>
+            <field name="cod_state"/>
             <field name="notified" widget="boolean"/>
           </list>
         </field>

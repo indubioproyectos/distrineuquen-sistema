@@ -243,6 +243,14 @@
                    list="nv-localidades" autocomplete="off"/>
             <datalist id="nv-localidades"><option t-foreach="localidades" t-as="l" t-att-value="l"/></datalist>
           </div>
+          <!-- 19.0.1.129.73: the carrier collects the goods at destination -->
+          <label class="nv-check"><input type="checkbox" name="enc_pago_destino" value="1" id="nv-pago-destino"/>
+            Pago en destino <small class="nv-meta">(el transportista le cobra al cliente al retirar)</small></label>
+          <div class="dn-field" id="nv-pago-destino-box" hidden="hidden">
+            <label for="nv-pago-destino-monto">A cobrar en destino</label>
+            <input id="nv-pago-destino-monto" name="enc_pago_destino_monto" class="dn-input dn-num" inputmode="decimal"
+                   autocomplete="off" placeholder="El total de la venta"/>
+          </div>
         </div>
       </div>
       <div class="nv-extra" data-nv-para="entregado" hidden="hidden">

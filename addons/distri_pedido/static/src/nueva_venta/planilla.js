@@ -542,14 +542,15 @@
   // ------------------------------------------------------------ draft
 
   var CAMPOS = ['entrega', 'telefono', 'domicilio', 'comentario', 'nota_deposito', 'contacto', 'fecha', 'motivo',
-    'wa_area', 'wa_numero', 'enc_nombre', 'enc_dni', 'enc_localidad'];
+    'wa_area', 'wa_numero', 'enc_nombre', 'enc_dni', 'enc_localidad', 'enc_pago_destino_monto'];
   function guardarBorrador() {
     if (restaurando || !cliente) { return; }
     var campos = {};
     CAMPOS.forEach(function (n) { var el = form.elements[n]; if (el) { campos[n] = el.value; } });
     guardar(KEY, JSON.stringify({t: Date.now(), cliente: {id: cliente.id, nombre: cliente.nombre},
       renglones: lineas.renglones(), salida: salidaActual(), campos: campos, envio: envio,
-      encomienda: $('pl-encomienda').checked, venta_id: venta ? venta.id : pendiente,
+      encomienda: $('pl-encomienda').checked, pago_destino: $('pl-pago-destino').checked,
+      venta_id: venta ? venta.id : pendiente,
       extras: PRECIOS ? lineas.extras : {}, lista: paramsLista()}));
   }
   function leerBorrador() {
@@ -1152,6 +1153,8 @@
     $('pl-wa').hidden = !(cliente && cliente.sin_whatsapp && s && s !== 'presupuesto');
     var on = $('pl-encomienda').checked;
     $('pl-enc').hidden = !on;
+    // 19.0.1.129.73: «Pago en destino» and its amount
+    $('pl-pago-destino-box').hidden = !(on && $('pl-pago-destino').checked);
     pintarListo();
   }
   function pintarListo() {
@@ -1190,6 +1193,7 @@
     (vacio || $('pl-cargar')).focus();
   }
   $('pl-encomienda').addEventListener('change', pintarSalida);
+  $('pl-pago-destino').addEventListener('change', pintarSalida);
   form.addEventListener('input', guardarBorrador);
   form.addEventListener('change', guardarBorrador);
   // Enter in a field of the exit goes to the next one (not a submit)
@@ -1663,10 +1667,12 @@
       return;
     }
     limpiarVenta();
-    ['comentario', 'nota_deposito', 'contacto', 'enc_nombre', 'enc_dni', 'enc_localidad'].forEach(function (n) {
+    ['comentario', 'nota_deposito', 'contacto', 'enc_nombre', 'enc_dni', 'enc_localidad',
+      'enc_pago_destino_monto'].forEach(function (n) {
       if (form.elements[n]) { form.elements[n].value = ''; }
     });
     $('pl-encomienda').checked = false;
+    $('pl-pago-destino').checked = false;
     $('pl-motivo').value = $('pl-motivo').defaultValue;
     $('pl-salida').value = '';
     lineas.vaciar();
@@ -1886,6 +1892,7 @@
       if (el && b.campos[n] != null) { el.value = b.campos[n]; }
     });
     $('pl-encomienda').checked = !!b.encomienda;
+    $('pl-pago-destino').checked = !!b.pago_destino;
     $('pl-salida').value = b.salida || '';
     envio = b.envio || '';
     restaurando = false;

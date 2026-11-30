@@ -1212,6 +1212,7 @@ class DistriRouteStop(models.Model):
         if not order.distri_encomienda:
             return None
         from .encomienda import PAYER_LABELS
+        cod = order._distri_pago_destino_importe()
         return {
             "carrier": order.distri_carrier_id.name or "",
             "payer": order.distri_envio_paga or "distri",
@@ -1220,6 +1221,9 @@ class DistriRouteStop(models.Model):
             "remito": order._distri_remitos_texto() or order.name,
             "recipient": order.distri_encomienda_nombre or "",
             "dni": order.distri_encomienda_dni or "",
+            # 19.0.1.129.73: «Pago en destino», for the driver to tell the carrier
+            "cod": cod,
+            "cod_label": "Pago en destino: cobrar %s" % _money(cod) if cod else "",
         }
 
     def _app_visit(self):

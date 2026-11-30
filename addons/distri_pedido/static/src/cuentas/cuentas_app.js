@@ -1532,24 +1532,37 @@
         parts.push('<div class="formbar"><a class="btn" href="' + h(L.venta.editar_url) + '">Volver a borrador</a>' +
           '<span class="pill ok">' + h(L.venta.estado) + "</span></div>");
       }
-      parts.push(kv([
+      // 19.0.1.129.73 (users: «lo que sirve es qué se vendió»): an invoice or a
+      // credit note opens on its products, quantities, prices, subtotals and
+      // total (models/cuentas_app.py _app_sold, views/fichas.xml
+      // ficha_lineas); the accounting details go under «Más datos»
+      if (L.vendido) parts.push(soldView(L.vendido));
+      var mas = '<details class="mas"><summary>Más datos</summary>';
+      var owed = L.owed ? '<span class="num">' + money(L.owed) + "</span>" : "";
+      var cuenta = kv([
         ["Fecha", day(L.date)],
         ["Tipo", h(L.doc_type)],
-        ["Comprobante", h(L.number)],
-        ["Remito", h(L.remito)],
+        ["Comprobante", L.vendido ? "" : h(L.number)],
+        ["Remito", L.vendido ? "" : h(L.remito)],
         ["Concepto", h(L.concept)],
         ["Origen", h(L.source_label)],
         ["Debe", L.debit ? '<span class="num">' + money(L.debit) + "</span>" : ""],
         ["Haber", L.credit ? '<span class="num">' + money(L.credit) + "</span>" : ""],
         ["Saldo", '<span class="num">' + money(L.balance) + "</span>"],
         ["Diario", h(L.journal || "")],
-        ["Estado", L.provisional ? '<span class="pill warn">a controlar</span>' : ""],
-      ]));
-      if (L.owed || L.review_note) {
-        parts.push('<div class="block"><div class="label">' + (L.owed ? "Adeudada" : "Revisión de la cuenta") + "</div>" + kv([
-          ["Debe todavía", L.owed ? '<span class="num">' + money(L.owed) + "</span>" : ""],
+        ["Estado", !L.vendido && L.provisional ? '<span class="pill warn">a controlar</span>' : ""],
+      ]);
+      var adeudada = L.owed || L.review_note ?
+        '<div class="block"><div class="label">' + (L.owed ? "Adeudada" : "Revisión de la cuenta") + "</div>" + kv([
+          ["Debe todavía", owed],
           ["Nota de la revisión", h(L.review_note)],
-        ]) + "</div>");
+        ]) + "</div>" : "";
+      if (L.vendido) {
+        parts.push(kv([["Comprobante", h(L.number)], ["Remito", h(L.remito)], ["Debe todavía", owed],
+          ["Estado", L.provisional ? '<span class="pill warn">a controlar</span>' : ""]]));
+        parts.push(mas + cuenta + adeudada + "</details>");
+      } else {
+        parts.push(cuenta + adeudada);
       }
       if (L.card) {
         var c = L.card;
@@ -1591,6 +1604,13 @@
     return '<div class="overlay" data-close="1"><div class="sheet" role="dialog" aria-modal="true">' +
       '<div class="grab"><b>' + title + '</b><button type="button" class="close" data-close="1" aria-label="Cerrar">×</button></div>' +
       '<div class="inner">' + body + "</div></div></div>";
+  }
+
+  // 19.0.1.129.73: what was sold (or returned), first and prominent
+  function soldView(v) {
+    return '<div class="block vendido"><div class="label">' + h(v.titulo) + " · " +
+      plural(v.count, "producto", "productos") + "</div>" + v.lineas_html +
+      '<div class="vendido-total"><span>Total</span><b class="num">' + money(v.total) + "</b></div></div>";
   }
 
   // the cash sheet of a cash payment (models/cuentas_app.py _app_cash_sheet):

@@ -45,7 +45,7 @@
   var MAX_PRECISION = 150;  // m, models/datos_entrega.py MAX_ACCURACY_M
   // the answers kept with the draft (never the CSRF token nor `envio`)
   var CAMPOS = ['entrega', 'telefono', 'domicilio', 'comentario', 'nota_deposito', 'fecha', 'motivo',
-    'contacto', 'wa_area', 'wa_numero', 'enc_nombre', 'enc_dni', 'enc_localidad'];
+    'contacto', 'wa_area', 'wa_numero', 'enc_nombre', 'enc_dni', 'enc_localidad', 'enc_pago_destino_monto'];
   var restaurando = false;
   var datos = null;   // the picked customer as /nueva-venta/catalogo sent it
   var VOLVER = 'dn:nv:volver';
@@ -117,7 +117,7 @@
     CAMPOS.forEach(function (n) { var el = form.elements[n]; if (el) { campos[n] = el.value; } });
     var data = {t: Date.now(), cliente: cliente, carrito: carrito, salida: salida(), campos: campos,
       precios: PRECIOS ? precios : {}, extras: PRECIOS ? extras : {},
-      encomienda: $('nv-encomienda').checked, sin_wa: !!($('nv-sin-wa') && $('nv-sin-wa').checked),
+      encomienda: $('nv-encomienda').checked, pago_destino: $('nv-pago-destino').checked, sin_wa: !!($('nv-sin-wa') && $('nv-sin-wa').checked),
       lista: paramsLista()};
     try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) { /* full or private */ }
   }
@@ -162,6 +162,7 @@
       if (r) { r.checked = true; }
     }
     $('nv-encomienda').checked = !!b.encomienda;
+    $('nv-pago-destino').checked = !!b.pago_destino;
     if ($('nv-sin-wa')) { $('nv-sin-wa').checked = !!b.sin_wa; }
     restaurando = false;
     encomienda();
@@ -564,9 +565,12 @@
     var on = $('nv-encomienda').checked;
     var cuenta = on && (salida() === 'armar' || salida() === 'presupuesto');
     $('nv-enc').hidden = !on;
+    // 19.0.1.129.73: «Pago en destino» and its amount
+    $('nv-pago-destino-box').hidden = !(on && $('nv-pago-destino').checked);
     ['nv-enc-nombre', 'nv-enc-dni', 'nv-enc-localidad'].forEach(function (id) { $(id).required = cuenta; });
   }
   $('nv-encomienda').addEventListener('change', encomienda);
+  $('nv-pago-destino').addEventListener('change', encomienda);
 
   var hoy = new Date();
   var iso = hoy.getFullYear() + '-' + String(hoy.getMonth() + 1).padStart(2, '0') + '-' +

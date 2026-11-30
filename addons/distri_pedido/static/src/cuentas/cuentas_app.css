@@ -284,3 +284,24 @@ body.wide .sheet{border-radius:16px;max-height:86vh}
 /* 19.0.1.129.68: the control bar of a sale's voucher (viewLine) */
 .formbar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px}
 .formbar .btn{min-height:44px;display:inline-flex;align-items:center;width:auto}
+/* 19.0.1.129.73: an invoice / credit note opens on what was sold
+   (views/fichas.xml ficha_lineas, the same markup as /facturas/<id>) and
+   keeps the accounting details under «Más datos» */
+.vendido .fi-lines{list-style:none;margin:0;padding:4px 10px;display:flex;flex-direction:column;background:#fff;
+  border:1px solid var(--line);border-radius:10px}
+.vendido .fi-line{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:2px 10px;align-items:baseline;
+  padding:9px 0;border-bottom:1px solid var(--line);font-size:14px}
+.vendido .fi-line:last-child{border-bottom:0}
+.vendido .fi-line--sec{display:block;font-weight:800;color:var(--muted);padding-top:12px}
+.vendido .fi-line--subtotal{display:flex;justify-content:space-between;font-style:italic;color:var(--muted)}
+.vendido .fi-line__q{font-weight:800;font-variant-numeric:tabular-nums}
+.vendido .fi-line__name{display:flex;flex-direction:column;gap:1px;min-width:0;overflow-wrap:anywhere}
+.vendido .fi-line__name .dp-meta{font-size:12px;color:var(--muted)}
+.vendido .fi-line__sub{white-space:nowrap;font-variant-numeric:tabular-nums}
+.vendido-total{display:flex;justify-content:space-between;align-items:baseline;padding:2px 10px}
+.vendido-total span{font-weight:800;color:var(--muted)}
+.vendido-total b{font-size:22px;font-weight:800}
+details.mas{border:1px solid var(--line);border-radius:10px;padding:0 10px}
+details.mas > summary{min-height:44px;display:flex;align-items:center;font-weight:700;color:var(--muted);cursor:pointer}
+details.mas[open]{padding-bottom:10px}
+details.mas[open] > summary{margin-bottom:4px}
