@@ -7,7 +7,8 @@ credits at once (models/deposito_acreditar.py), like «Subir y acreditar».
 - «Mis comprobantes a reclamar» › «Subir»: credited, the claim resolved;
 - a warning (a big balance in favor) leaves it uploaded and pending, with
   the warning in the page's message;
-- the same file again: «ya estaba cargado», never a second credit.
+- the same file again: «ya estaba cargado», never a second credit;
+- the uploader's own expired item is credited too and its charge closes.
 Synthetic data only.
 """
 import io
@@ -22,7 +23,7 @@ from odoo.tests import new_test_user, tagged
 
 from odoo.addons.account.tests.common import AccountTestInvoicingHttpCommon
 from odoo.addons.distri_pedido.models.deposito_acreditar import (
-    DEPOT_CONFIRM_HINT, DEPOT_NO_CREDIT_RIGHT, DEPOT_OWN_CHARGE)
+    DEPOT_CHARGE_CLOSED, DEPOT_CONFIRM_HINT, DEPOT_NO_CREDIT_RIGHT)
 from odoo.addons.distri_pedido.models.nueva_venta import PARAM_NUEVA_VENTA
 from odoo.addons.distri_pedido.models.ocr_comprobante import CONFIDENCE_HIGH
 from odoo.addons.distri_pedido.models.remito import numerar_remitos
@@ -193,22 +194,27 @@ class TestDepositoSubirAcreditar(RepartoMixin, AccountTestInvoicingHttpCommon):
         self.assertIn(invoice.payment_state, ("paid", "in_payment"))
         self.assertEqual(self.Promise._distri_user_summary(self.admin), (0, 0.0))
 
-    def test_own_charge_is_not_credited_by_its_owner(self):
-        """The expired «Lo manda después» at the uploader's name: crediting
-        his own receipt would close his own charge."""
+    def test_own_charge_is_credited_and_closes(self):
+        """Owner (30/11): the expired «Lo manda después» at the uploader's
+        name is credited by him too; his charge closes and its chatter says
+        who credited it."""
         order, invoice = self._packed_and_invoiced()
         self.authenticate(self.admin.login, self.admin.login)
         self.assertTrue(self._deliver(order, comprobante="despues").json()["ok"])
         promise = self.Promise.search([("order_id", "=", order.id)])
         promise.captured_at = fields.Datetime.now() - timedelta(days=3)
         self.Promise._distri_cron_expire()
-        self.assertEqual(promise.charge_case_id.state, "open")
+        case = promise.charge_case_id
+        self.assertEqual(case.state, "open")
         Message = self.env["distri.whatsapp.message"].with_user(self.admin)
         with self._read_as(380):
             [result] = Message._distri_depot_upload(order, [("mio.png", _png())], amount=380)
-        self.assertEqual(result["message"], DEPOT_OWN_CHARGE)
-        self.assertEqual(promise.charge_case_id.state, "open")
-        self.assertEqual(invoice.amount_residual, 380)
+        self.assertEqual(result["credit"], "acreditado", result["message"])
+        self.assertEqual(promise.state, "fulfilled")
+        self.assertEqual(case.state, "closed")
+        self.assertIn(invoice.payment_state, ("paid", "in_payment"))
+        self.assertTrue(case.message_ids.filtered(
+            lambda m: DEPOT_CHARGE_CLOSED % (self.admin.name, order.name) in (m.body or "")))
 
     def test_warning_stays_pending_with_the_warning(self):
         order, invoice = self._packed_and_invoiced()
