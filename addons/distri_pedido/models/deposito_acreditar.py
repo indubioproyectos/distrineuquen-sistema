@@ -22,11 +22,14 @@ Not credited here:
   before, «Subido, lo acredita administración.»;
 - a repeated file («Ya estaba cargado»): nothing new, never a second credit
   (the card's own checks also refuse a receipt already credited or matched);
-- the generic customer (no account);
-- the uploader's own receipt of an order whose pending receipt has an OPEN
-  charge at his name (expired «Lo manda después»): crediting it would close
-  his own charge (`_distri_fulfil_for`), so administración checks it, as
-  the 129.37 rule «his own upload does not close his charge» says.
+- the generic customer (no account).
+
+Owner (Ale, 30/11): the uploader's own receipt is credited even when the
+order's pending receipt has an OPEN charge at his name (expired «Lo manda
+después»): blocking it only piles up receipts nobody credits. The credit
+may close his own charge (`_distri_fulfil_for`); this replaces the 129.37
+rule «his own upload does not close his charge» for this path only. A
+charge closed by such a credit says in its chatter who credited it.
 
 The driver app (photos of /reparto, models/comprobante_app.py) is not
 touched: it follows the driver rule (`distri_pedido.acreditar_repartidor`).
@@ -36,8 +39,8 @@ from odoo import api, models
 from .acreditar import can_credit
 
 DEPOT_NO_CREDIT_RIGHT = "Subido, lo acredita administración."
-DEPOT_OWN_CHARGE = ("Subido, lo acredita administración: el comprobante pendiente tiene un "
-                    "cargo a tu nombre.")
+DEPOT_CHARGE_CLOSED = ("Cerrado al acreditar el comprobante subido en el depósito: lo acreditó "
+                       "%s (%s).")
 DEPOT_CONFIRM_HINT = ("Para acreditarlo igual: Comprobantes › Mis comprobantes, abrilo y tocá "
                       "«Acreditar».")
 
@@ -74,17 +77,17 @@ class WhatsappMessageDepotCredit(models.Model):
         partner = order.partner_id.commercial_partner_id
         user = self.env.user
         may_credit = can_credit(user)
-        own_charge = bool(self.env["distri.promised.transfer"].sudo().search_count([
-            ("order_id", "=", order.id), ("driver_id", "=", user.id),
-            ("charge_case_id.state", "=", "open")]))
+        open_cases = self.env["distri.promised.transfer"].sudo().search([
+            ("order_id", "=", order.id), ("charge_case_id.state", "=", "open"),
+        ]).charge_case_id
         for result in results:
             result.setdefault("credit", "")
             if result.get("status") != "nuevo" or not partner or partner.distri_generic_partner:
                 continue
             if not may_credit:
                 result.update(credit="pendiente", message=DEPOT_NO_CREDIT_RIGHT)
-            elif own_charge:
-                result.update(credit="pendiente", message=DEPOT_OWN_CHARGE)
             else:
                 result.update(self.browse(result["id"])._distri_upload_credit_now(partner))
+        for case in open_cases.filtered(lambda c: c.state == "closed"):
+            case.message_post(body=DEPOT_CHARGE_CLOSED % (user.name, order.name))
         return results

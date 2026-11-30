@@ -1745,10 +1745,7 @@ own receipt of an order whose pending receipt has an OPEN charge at his name
 (crediting it would close his own charge). Claim resolution is unchanged.
 Driver app photos (/reparto) are untouched (driver rule).
 
-
-
-
-Owner decision (Ale, 30/11): blocking the uploader's own receipt when the
+Update, same version — owner decision (Ale, 30/11): blocking the uploader's own receipt when the
 order's pending receipt has an open charge at his name only piles up
 receipts nobody credits. The block and its message are removed: the
 receipt is credited at once and the credit may close his own charge
