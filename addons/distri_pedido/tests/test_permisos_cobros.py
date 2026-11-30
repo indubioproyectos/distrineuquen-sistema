@@ -23,6 +23,8 @@ class TestPermisosCobros(RepartoMixin, AccountTestInvoicingCommon):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        # a production clone has venta_flexible ON; these are the 129.60 paths (flag OFF)
+        cls.env["ir.config_parameter"].sudo().set_param("distri_pedido.venta_flexible", "0")
         company = cls.env.company
         common = {"company_id": company.id, "company_ids": [Command.set(company.ids)]}
         cls.cobros_group = cls.env.ref("distri_pedido.grupo_cobros")

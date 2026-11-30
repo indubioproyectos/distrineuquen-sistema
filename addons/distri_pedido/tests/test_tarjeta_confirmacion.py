@@ -23,6 +23,8 @@ class TestTarjetaConfirmacion(AccountTestInvoicingCommon):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        # a production clone has venta_flexible ON; these are the 129.60 paths (flag OFF)
+        cls.env["ir.config_parameter"].sudo().set_param("distri_pedido.venta_flexible", "0")
         cls.env.user.sudo().write({"group_ids": [
             # 19.0.1.129.11: confirming a report income needs grupo_ingresos_reporte
             Command.link(cls.env.ref("distri_pedido.grupo_ingresos_reporte").id),

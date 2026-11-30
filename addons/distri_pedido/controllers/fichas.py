@@ -47,6 +47,7 @@ from odoo.http import request
 
 from ..models.agilpedido_wa import cantidad_texto
 from ..models.reparto import _money
+from ..models.venta_flexible_texto import rotular
 from .kit import HOME, SCREEN_PARENTS, kit_context, page_nav, route_matches, ui_v2_on
 from .rendiciones import can_open as sees_routes
 from .tablero import wants_tablero
@@ -268,6 +269,8 @@ class Fichas(http.Controller):
             "odoo_url": ODOO_FORMS[kind] % record.id if sees_odoo(user) else "",
             "csrf_token": request.csrf_token(),
             "barra": None,
+            # 19.0.1.129.78: «Comprobante» with venta_flexible ON
+            "rotular": lambda texto: rotular(request.env, texto),
             "ok": "",
             "error": "",
         }
@@ -371,7 +374,7 @@ class Fichas(http.Controller):
             "date": _date(m.invoice_date),
             "state": (PAYMENT_STATE.get(m.payment_state, ("", ""))
                       if m.state == "posted" else MOVE_STATE.get(m.state, ("", ""))),
-            "type": "Nota de crédito" if m.move_type == "out_refund" else "Factura",
+            "type": m._distri_tipo(),  # 19.0.1.129.78
             "total": _money(m.amount_total),
             "saldo": _money(m.amount_residual) if m.state == "posted" else "",
             "url": ficha_url("factura", m.id, here),
@@ -530,7 +533,7 @@ class Fichas(http.Controller):
                          "url": cuenta})
         return self._render("distri_pedido.ficha_factura", "factura", m, desde, {
             "m": m,
-            "tipo": "Nota de crédito" if m.move_type == "out_refund" else "Factura",
+            "tipo": m._distri_tipo(),  # 19.0.1.129.78
             "estado": estado,
             "estado_kind": estado_kind,
             "cliente": commercial.name or m.partner_id.name or "",
@@ -599,7 +602,7 @@ class Fichas(http.Controller):
             "name": m.name,
             "date": _date(m.invoice_date),
             "vence": _date(m.invoice_date_due),
-            "type": "Nota de crédito" if m.move_type == "out_refund" else "Factura",
+            "type": m._distri_tipo(),  # 19.0.1.129.78
             "saldo": _money(m.amount_residual),
             "url": ficha_url("factura", m.id, here),
         } for m in invoices.sudo()]

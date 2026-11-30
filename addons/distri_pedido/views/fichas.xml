@@ -143,7 +143,7 @@
     <t t-if="agregar_url and not (barra and barra.get('editar'))">
       <a class="dn-btn dn-btn--outline fi-agregar" t-att-href="agregar_url" data-fi-agregar="">
         <t t-call="distri_pedido.dn_icon"><t t-set="i" t-value="'plus'"/></t>Agregar a este cliente</a>
-      <p class="dp-meta fi-agregar__txt">Lo que se lleva de más va en una venta nueva, con su propia factura: este pedido y su factura no se modifican.</p>
+      <p class="dp-meta fi-agregar__txt">Lo que se lleva de más va en una venta nueva, <t t-esc="rotular('con su propia factura: este pedido y su factura no se modifican.')"/></p>
     </t>
     <!-- 129.68: with the control bar, «Cancelar venta» is up there -->
     <a t-if="anular_url and not barra" class="dn-btn dn-btn--ghost fi-anular" t-att-href="anular_url" data-dn="down" data-fi-anular="">
@@ -156,7 +156,7 @@
     </section>
 
     <t t-if="facturas">
-      <h2 class="dn-label">Facturas</h2>
+      <h2 class="dn-label" t-esc="rotular('Facturas')"/>
       <a t-foreach="facturas" t-as="f" class="dp-row fi-row" t-att-href="f['url']" data-fi-factura="">
         <span class="dp-row__txt"><b><t t-esc="f['type']"/> <t t-esc="f['name']"/></b>
           <span class="dp-meta"><t t-esc="f['date']"/><t t-if="f['saldo']"> · saldo <t t-esc="f['saldo']"/></t></span></span>
@@ -316,7 +316,7 @@
     <t t-set="liberar" t-value="False"/>
     <t t-call="distri_pedido.ficha_acciones"/>
 
-    <h2 class="dn-label">Facturas a cobrar</h2>
+    <h2 class="dn-label" t-esc="rotular('Facturas a cobrar')"/>
     <t t-if="facturas">
       <a t-foreach="facturas" t-as="f" class="dp-row fi-row" t-att-href="f['url']" data-fi-factura="">
         <span class="dp-row__txt"><b><t t-esc="f['type']"/> <t t-esc="f['name']"/></b>
@@ -324,7 +324,7 @@
         <b class="dp-amt dn-num" t-esc="f['saldo']"/>
       </a>
     </t>
-    <p t-else="" class="dp-meta">No tiene facturas a cobrar que puedas ver.</p>
+    <p t-else="" class="dp-meta" t-esc="rotular('No tiene facturas a cobrar que puedas ver.')"/>
 
     <h2 class="dn-label">Últimos pedidos</h2>
     <t t-if="pedidos">

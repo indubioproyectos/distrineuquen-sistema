@@ -120,4 +120,5 @@ from . import imputacion
 from . import venta_flexible_pantalla
 from . import venta_flexible_guard
 from . import venta_flexible_anular
+from . import venta_flexible_texto
 from . import origen_precio
