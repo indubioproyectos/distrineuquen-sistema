@@ -171,7 +171,7 @@ ESPECIAL = "especial"
 ESPECIAL_OCULTA = True
 # the first setting of a customer: «Categoría». Only «Mayorista» shows the
 # two wholesale settings («Cigarrillos» and «May general»).
-TIPOS = [("general", "General"), ("especial", "Especial"), ("mayorista", "Mayorista")]
+TIPOS = [("general", "General"), ("especial", "Especial"), ("mayorista", "Distribuidoras")]
 OTRA = "otra"
 # plain names, never numbered (owner, 29/11/2026)
 CATEGORIAS = [(cat, NOMBRE_CLAVE[clave]) for cat, clave in CLAVE_POR_CATEGORIA.items()]

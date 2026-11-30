@@ -103,7 +103,7 @@
           <option value="1" t-att-selected="'selected' if mg_elegido else None">Sí</option>
         </select>
       </div>
-      <p class="dp-hint">«Especial»: el precio de cada producto con bulto es el del bulto dividido por sus unidades, sin llegar a la cantidad del bulto; lo demás a precio General. Con cualquier categoría que no sea «General» (ni Mayorista con «Ninguno» y «No»), la lista es oculta: los precios los ve el cliente solo entrando con su usuario, y los vendedores no.</p>
+      <p class="dp-hint">«Especial»: el precio de cada producto con bulto es el del bulto dividido por sus unidades, sin llegar a la cantidad del bulto; lo demás a precio General. Con cualquier categoría que no sea «General» (ni Distribuidoras con «Ninguno» y «No»), la lista es oculta: los precios los ve el cliente solo entrando con su usuario, y los vendedores no.</p>
       <label class="dp-fl" for="ls-lista">Otra lista (en lugar de las de arriba)</label>
       <select class="dn-input" id="ls-lista" name="lista">
         <option value="">—</option>

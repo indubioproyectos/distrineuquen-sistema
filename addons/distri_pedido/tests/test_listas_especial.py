@@ -98,7 +98,7 @@ class TestListasEspecial(EspecialMixin, TransactionCase):
         self.assertFalse(self.env["product.pricelist"].search(
             [("name", "ilike", "Especial +")]))
         self.assertEqual(len(CLAVE_POR_CATEGORIA), 9)
-        self.assertEqual([n for _v, n in TIPOS], ["General", "Especial", "Mayorista"])
+        self.assertEqual([n for _v, n in TIPOS], ["General", "Especial", "Distribuidoras"])
         self.assertEqual([n for _v, n in CIGARRILLOS],
                          ["Ninguno", "Sarandí 2 + May cigarrillos",
                           "Sarandí 3 + May cigarrillos", "Sarandí 4 + May cigarrillos"])
@@ -247,8 +247,9 @@ class TestListasEspecialPantalla(EspecialMixin, HttpCase):
         url = "/listas/cliente/%s" % self.cliente.id
         html = self.url_open(url).text
         self.assertIn('name="tipo"', html)
-        for opcion in ("General", "Especial", "Mayorista"):
-            self.assertIn('<option value="%s"' % opcion.lower(), html)
+        for valor, nombre in (("general", "General"), ("especial", "Especial"), ("mayorista", "Distribuidoras")):
+            self.assertIn('<option value="%s"' % valor, html)
+            self.assertIn(nombre, html)
         self.assertIn('class="ls-mayorista"', html)
         html = self.url_open(url + "?tipo=especial&cig=s3&mg=1").text
         self.assertIn("Especial", html)
@@ -298,7 +299,7 @@ class TestListasEspecialNuevaVenta(PlanillaCase):
         self._login(self.admin)
         data = self.url_open(url).json()
         lv = data["lista_venta"]
-        self.assertEqual([o["nombre"] for o in lv["tipos"]], ["General", "Especial", "Mayorista"])
+        self.assertEqual([o["nombre"] for o in lv["tipos"]], ["General", "Especial", "Distribuidoras"])
         self.assertEqual((lv["tipo"], lv["asignada"]), ("general", "General"))
         self.assertNotIn("Especial", [o["nombre"] for o in lv["opciones"]])
         data = self.url_open(url + "&lista_tipo=especial&lista_cig=s3&lista_mg=1").json()
