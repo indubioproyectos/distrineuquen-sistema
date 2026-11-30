@@ -9,9 +9,17 @@ with a mandatory reason:
 - «Rotura» / «Devolución»: a product of the visit's order, or of an earlier
   sale of the same customer (the payload offers them in `credit_lines`), and
   the quantity. The amount defaults to quantity × the line's unit price and
-  may only go down. Confirmed, the goods go back to stock too (a DEV return
-  against that sale's remito, devolucion.py `_distri_return_stock`).
+  may only go down. Confirmed, a «Devolución» goes back to stock too (a DEV
+  return against that sale's remito, devolucion.py `_distri_return_stock`);
+  a «Rotura» never does (owner, 30/11/2026: broken goods are not stock).
 - «Error de precio» / «Otro»: a free amount and a note saying what happened.
+
+Owner (30/11/2026): on the phone it lives inside the one «¿Devolvió algo?»
+block. A «Devolución» of a product of the visit's OWN order is not a credit
+note: it stays the visit's return (`returns`, distri.route.return, the
+depot's DEV and the settlement, as always); a «Devolución» of an earlier sale,
+a «Rotura» and the rest are credit notes. A visit with credit notes only goes
+with `returns_answer` «none» (no goods back with the truck).
 
 It travels inside the visit payload (`credits`, one uuid each), like the
 returns: a visit saved offline and sent twice, or saved again, writes the
@@ -25,7 +33,7 @@ driver who collected that much less is not short. A superior (administración,
 gerencia, Sistemas; never the route's driver) decides at the settlement,
 /rendiciones/ruta/<id> (controllers/rendiciones_v2.py):
 
-- «Confirmar»: the stock return (rotura/devolución), then an out_refund
+- «Confirmar»: the stock return (devolución only), then an out_refund
   posted and applied to the visit sale's own voucher first, then oldest
   first (imputacion.imputar, the one rule).
 - «Rechazar»: nothing is created; the reason goes to the chatter of the
@@ -62,6 +70,7 @@ KINDS = [
     ("otro", "Otro"),
 ]
 PRODUCT_KINDS = ("rotura", "devolucion")
+STOCK_KINDS = ("devolucion",)
 STATES = [
     ("draft", "A confirmar"),
     ("confirmed", "Confirmada"),
@@ -161,7 +170,8 @@ class DistriRouteCredit(models.Model):
         for credit in self.sudo():
             route = credit.route_id
             line = credit.order_line_id
-            if credit.kind in PRODUCT_KINDS and line:
+            # owner (30/11/2026): a «Rotura» never goes back to stock
+            if credit.kind in STOCK_KINDS and line:
                 line.order_id._distri_return_stock(credit, "%s · nota de crédito" % route.name)
             refund = credit._distri_post_refund()
             credit.write({"state": "confirmed", "credit_note_id": refund.id,

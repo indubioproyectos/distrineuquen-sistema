@@ -105,7 +105,9 @@ class TestV12979NotaCredito(NcRepartidorCommon):
         self.assertFalse(self._refunds())
         self.assertEqual(self._on_hand(self.p1), 90)
 
-    def test_confirm_posts_applies_and_returns_stock(self):
+    def test_confirm_posts_applies_and_rotura_keeps_stock(self):
+        """Owner (30/11/2026): «Rotura» discounts the amount but the broken
+        goods never go back to stock (no DEV return)."""
         order = self._packed()
         voucher = order.invoice_ids
         route = self._route([order], on_road=True)
@@ -127,12 +129,11 @@ class TestV12979NotaCredito(NcRepartidorCommon):
         self.assertEqual(voucher.amount_residual, 0)
         self.assertEqual(refund.amount_residual, 0)
         self.assertEqual(voucher.state, "posted", "the guard let the credit note through")
-        # the DEV return of the 2 units, validated
-        picking = credit.return_picking_id
-        self.assertEqual(picking.state, "done")
-        self.assertEqual(picking.move_ids.product_id, self.p1)
-        self.assertEqual(sum(picking.move_ids.mapped("quantity")), 2)
-        self.assertEqual(self._on_hand(self.p1), 92)
+        # a broken can is not stock: no DEV return
+        self.assertFalse(credit.return_picking_id)
+        self.assertFalse(self.env["stock.picking"].sudo().search([
+            ("origin", "ilike", route.name), ("picking_type_code", "=", "incoming")]))
+        self.assertEqual(self._on_hand(self.p1), 90)
         # a second confirmation does nothing
         with self.assertRaises(UserError):
             credit.with_user(self.jefa)._distri_confirm()
@@ -273,6 +274,33 @@ class TestV12979NotaCredito(NcRepartidorCommon):
         self.assertEqual((order.invoice_ids.amount_residual, earlier.invoice_ids.amount_residual),
                          (0, 12500))
 
+    def test_one_block_return_and_credits_in_the_same_visit(self):
+        """Owner (30/11/2026): one «¿Devolvió algo?» block. A «Devolución» of
+        this order's line still travels as the visit's return (the old
+        machinery: distri.route.return, the depot's DEV, the settlement);
+        «Rotura» and the rest travel as credit notes in the same payload."""
+        order = self._packed()  # 10 × 1.000 + 5 × 500
+        route = self._route([order], on_road=True)
+        stop = route.stop_ids.sudo()
+        l1, l2 = self._line(order, self.p1), self._line(order, self.p2)
+        ret = {"uuid": _uuid(), "line_id": l2.id, "qty": 2, "reason": "Vencido"}
+        res = self._visit_with(route, [self._nc("rotura", l1, qty=1, note="lata rota")],
+                               returns_answer="yes", returns=[ret], cash=10500)
+        self.assertEqual(res["status"], "ok", res)
+        self.assertEqual((stop.returns_amount, stop.driver_credit_amount), (1000, 1000))
+        self.assertEqual(stop.return_ids.order_line_id, l2)
+        self.assertEqual(stop.expected_balance, 10500)
+        self.assertFalse(self._short(stop))
+        # only credit notes: «Sí» on the phone, «none» returns on the wire
+        other = self._packed()
+        route2 = self._route([other], on_road=True)
+        res = self._visit_with(route2, [self._nc("precio", amount=500, note="cobró de más")],
+                               returns_answer="none", cash=12000)
+        self.assertEqual(res["status"], "ok", res)
+        stop2 = route2.stop_ids.sudo()
+        self.assertEqual((stop2.returns_answer, stop2.driver_credit_amount), ("none", 500))
+        self.assertFalse(self._short(stop2))
+
     def test_not_delivered_drops_drafts(self):
         order = self._packed()
         route = self._route([order], on_road=True)
@@ -298,15 +326,22 @@ class TestV12979NotaCredito(NcRepartidorCommon):
         out = json.loads(res.stdout)
         self.assertTrue(out["flagOffSame"], "flag off: no credit note anywhere")
         self.assertTrue(all(out["screen"].values()), out["screen"])
-        self.assertEqual(out["due"], {"before": 1000, "rotura": 900, "otro": 650})
+        self.assertEqual(out["due"], {"before": 1000, "rotura": 900, "devolucion": 700,
+                                      "earlier": 500, "otro": 250})
         self.assertEqual(out["payload"], [
             {"kind": "rotura", "line_id": 1, "qty": 1, "amount": 100, "note": ""},
+            {"kind": "devolucion", "line_id": 77, "qty": 1, "amount": 200, "note": "No lo pidió"},
             {"kind": "otro", "line_id": None, "qty": 0, "amount": 250, "note": "bonificación"}])
+        # «Devolución» of this order: the old return path (depot DEV, settlement)
+        self.assertEqual(out["returns"], {"answer": "yes", "items": [[1, 2, "Vencido"]]})
         self.assertTrue(out["uuids"])
-        self.assertEqual(out["cash"], 650)
+        self.assertEqual(out["cash"], 250)
         self.assertEqual(out["refusals"], ["Elegí el motivo.", "Poné qué pasó (nota).",
-                                           "No puede ser más que 1 × $ 100."])
-
+                                           "No puede ser más que 1 × $ 100.",
+                                           "Poné el motivo de la devolución."])
+        self.assertEqual(out["reopen"], {"yes": True, "items": 4, "noClears": 0, "kindOpens": True})
+        self.assertEqual(out["onlyCredits"], {"answer": "none", "returns": 0,
+                                              "credits": ["precio"], "cash": 900})
 
 @tagged(*TAGS)
 class TestV12979Rendicion(NcRepartidorCommon, HttpCase):

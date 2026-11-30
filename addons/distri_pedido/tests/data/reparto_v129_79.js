@@ -2,7 +2,9 @@
 // Node vm and prints the 19.0.1.129.79 «Nota de crédito del repartidor»
 // checks as JSON: with the flag off nothing changes on the visit and its
 // payload has no «credits»; with «Reparto v2» on, the visit screen makes
-// credit notes (rotura of a line of the order, «otro» with a note), refuses
+// credit notes inside the one «¿Devolvió algo?» block (owner, 30/11/2026: a
+// «Devolución» of the order is the visit's return, the rest are credit notes),
+// refuses
 // the incomplete ones, lowers «Le toca pagar» and sends them in the visit.
 // The kit is the one of reparto_v129_28.js (lines 19-157, kept identical).
 // Used by tests/test_v129_79_nc_repartidor.py.
@@ -176,27 +178,35 @@ const stop = (id, extra) => Object.assign({ id: id, seq: 1, order_id: id, order:
   out.flagOffSame = without === withApp5 && withApp5.indexOf("Nota de crédito") < 0 && p0.cash === 1000 &&
     !("credits" in p0);
 
-  // ---- flag on
+  // ---- flag on: ONE block, «¿Devolvió algo?» (owner, 30/11/2026)
   V2.on = true;
   T = freshApp({ app5: true });
   T.boot(); await flush();
   const V = ctx.window.RepartoV2;
+  const S801 = () => T.stopById(801);
   let v = screen(T, "#visita/801");
-  out.screen = { section: v.indexOf(">Nota de crédito<") >= 0, open: v.indexOf("+ Hacer una nota de crédito") >= 0 };
-  out.due = { before: V.dueOf(T.stopById(801), T.draft()) };
+  out.screen = { oneBlock: v.indexOf(">Nota de crédito<") < 0 && v.indexOf("Hacer una nota de crédito") < 0 &&
+                 v.indexOf("¿Devolvió algo?") >= 0 };
+  out.due = { before: V.dueOf(S801(), T.draft()) };
   const refusals = [];
   const add = () => { element("toast").textContent = ""; tap5("nc-add"); return element("toast").textContent; };
   const in5 = (f, value) => fire("input", el({ "data-f5": f }, value));
-  tap5("nc-open");
+  tap5("deliv", "ret");
   v = screen(T, "#visita/801");
-  out.screen.kinds = ["Rotura", "Devolución", "Error de precio", "Otro"].every((k) => v.indexOf(">" + k + "<") >= 0);
+  out.screen.kinds = ["Devolución", "Rotura", "Error de precio", "Otro"].every((k) => v.indexOf(">" + k + "<") >= 0);
+  out.screen.oldFormGone = v.indexOf("Agregar devolución") < 0 && v.indexOf('data-f="ret-line"') < 0;
   refusals.push(add());
   tap5("nc-kind", "otro");
   refusals.push(add());
   tap5("nc-kind", "rotura");
   v = screen(T, "#visita/801");
-  out.screen.products = v.indexOf("De este pedido") >= 0 && v.indexOf("De compras anteriores") >= 0 &&
-    v.indexOf("Yerba · S700") >= 0;
+  // only this order's products; «Es de otra compra» opens the earlier ones
+  out.screen.orderOnly = v.indexOf(">Producto (10)<") >= 0 && v.indexOf("Yerba") < 0 &&
+    v.indexOf("Es de otra compra") >= 0;
+  tap5("nc-other");
+  v = screen(T, "#visita/801");
+  out.screen.otherOpens = v.indexOf("Yerba · S700") >= 0 && v.indexOf(">Producto (10)<") < 0;
+  tap5("nc-other");
   in5("nc-line", "1");
   in5("nc-qty", "1");
   out.screen.amountFollows = T.draft().nc.amount === 100;
@@ -205,26 +215,66 @@ const stop = (id, extra) => Object.assign({ id: id, seq: 1, order_id: id, order:
   out.refusals = refusals;
   in5("nc-amount", "100");
   out.screen.added = add() === "" && T.draft().credits.length === 1 && !T.draft().nc;
-  out.due.rotura = V.dueOf(T.stopById(801), T.draft());
+  out.due.rotura = V.dueOf(S801(), T.draft());
+  // «Devolución» of this order: the visit's return, as before
+  tap5("nc-open");
+  tap5("nc-kind", "devolucion");
+  in5("nc-line", "1");
+  in5("nc-qty", "2");
+  refusals.push(add());
+  in5("nc-note", "Vencido");
+  out.screen.returnAdded = add() === "" && T.draft().returns.length === 1 && T.draft().credits.length === 1;
+  out.due.devolucion = V.dueOf(S801(), T.draft());
+  // «Devolución» of an earlier sale: a credit note (DEV when confirmed)
+  tap5("nc-open");
+  tap5("nc-kind", "devolucion");
+  tap5("nc-other");
+  in5("nc-line", "77");
+  in5("nc-qty", "1");
+  in5("nc-note", "No lo pidió");
+  out.screen.earlierAdded = add() === "" && T.draft().credits.length === 2;
+  out.due.earlier = V.dueOf(S801(), T.draft());
   tap5("nc-open");
   tap5("nc-kind", "otro");
   in5("nc-amount", "250");
   in5("nc-note", "bonificación");
   out.screen.addedOther = add() === "";
-  out.due.otro = V.dueOf(T.stopById(801), T.draft());
+  out.due.otro = V.dueOf(S801(), T.draft());
   v = screen(T, "#visita/801");
-  out.screen.dueCard = v.indexOf("nota de crédito − $ 350") >= 0 && v.indexOf("$ 650") >= 0;
-  out.screen.removable = (v.match(/data-a5="nc-del"/g) || []).length === 2;
+  out.screen.dueCard = v.indexOf("devolución − $ 200") >= 0 && v.indexOf("nota de crédito − $ 550") >= 0 &&
+    v.indexOf("$ 250") >= 0;
+  out.screen.listed = v.indexOf("Motivo: Vencido") >= 0 && v.indexOf("Venta S700") >= 0;
+  out.screen.removable = (v.match(/data-a5="nc-del"/g) || []).length === 3;
   tap5("pay", "cash");
   out.cash = T.draft().cash;
   tap5("save");
-  out.screen.confirmText = ((T.confirm() || {}).text || "").indexOf("nota de crédito − $ 350 (a confirmar)") >= 0;
+  out.screen.confirmText = ((T.confirm() || {}).text || "").indexOf("nota de crédito − $ 550 (a confirmar)") >= 0;
   tap3("confirm-yes");
   await flush();
   const p1 = lastVisit() || {};
   out.payload = (p1.credits || []).map((c) => ({ kind: c.kind, line_id: c.line_id, qty: c.qty, amount: c.amount,
                                                 note: c.note }));
+  out.returns = { answer: p1.returns_answer,
+                  items: (p1.returns || []).map((r) => [r.line_id, r.qty, r.reason]) };
   const uuids = (p1.credits || []).map((c) => c.uuid);
-  out.uuids = uuids.length === 2 && uuids[0] !== uuids[1] && uuids.every((u) => /^[0-9a-f-]{36}$/.test(u));
+  out.uuids = uuids.length === 3 && new Set(uuids).size === 3 && uuids.every((u) => /^[0-9a-f-]{36}$/.test(u));
+  // reopened: «Sí» stays; «No» drops it all; only credit notes send «none»
+  v = screen(T, "#visita/801");
+  out.reopen = { yes: /class="opt on" data-a5="deliv" data-v="ret">Sí<\/button>/.test(v),
+                 items: T.draft().returns.length + T.draft().credits.length };
+  tap5("deliv", "all");
+  out.reopen.noClears = T.draft().returns.length + T.draft().credits.length;
+  tap5("deliv", "ret");
+  tap5("nc-kind", "precio");
+  in5("nc-amount", "100");
+  in5("nc-note", "cobró de más");
+  out.reopen.kindOpens = add() === "";
+  tap5("pay", "cash");
+  tap5("save");
+  tap3("confirm-yes");
+  await flush();
+  const p2 = lastVisit() || {};
+  out.onlyCredits = { answer: p2.returns_answer, returns: (p2.returns || []).length,
+                      credits: (p2.credits || []).map((c) => c.kind), cash: p2.cash };
   process.stdout.write(JSON.stringify(out));
 })().catch((e) => { process.stderr.write(String(e && e.stack || e)); process.exit(1); });

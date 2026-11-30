@@ -88,7 +88,7 @@ MINUS = "−"
 CREDIT_DECIDERS = ("distri_pedido.grupo_administracion", "distri_pedido.grupo_gerencia",
                    "base.group_system")
 CONFIRM_CREDIT = ("Se emite la nota de crédito de %s para %s y se aplica a su comprobante; si es "
-                  "rotura o devolución, la mercadería vuelve al stock. ¿Confirmar?")
+                  "devolución, la mercadería vuelve al stock (una rotura no). ¿Confirmar?")
 
 
 # ------------------------------------------------------------------ helpers

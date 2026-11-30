@@ -320,12 +320,13 @@ function dragKit(T) {
   // «Sí» opens the returns editor; «No» closes it again
   tap5("deliv", "ret");
   v = screen(T, "#visita/804");
-  out.yesOpensReturns = v.indexOf("Agregar devolución") >= 0 &&
+  // 30/11/2026 (owner): one block, «Sí» asks what happened (Devolución first)
+  out.yesOpensReturns = v.indexOf('data-a5="nc-kind" data-v="devolucion">Devolución<') >= 0 &&
     /class="opt on" data-a5="deliv" data-v="ret">Sí<\/button>/.test(v);
   tap5("save");
   out.yesEmptyToast = element("toast").textContent;
   tap5("deliv", "all");
-  out.noClosesReturns = screen(T, "#visita/804").indexOf("Agregar devolución") < 0;
+  out.noClosesReturns = screen(T, "#visita/804").indexOf('data-a5="nc-kind"') < 0;
   tap5("pay", "transfer");
   v = screen(T, "#visita/804");
   // 26/11/2026 (drivers): the products to check are on the v2 visit too

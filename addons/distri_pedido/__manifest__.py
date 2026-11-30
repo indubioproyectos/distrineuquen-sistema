@@ -1236,7 +1236,11 @@
     # (app5.js; app3.js carries «credits» in the visit payload, one uuid each)
     # the driver gives a credit for rotura / devolución (a line of the order or
     # of an earlier sale, qty × price editable down) or error de precio / otro
-    # (amount and note). «A confirmar» it already lowers what the visit
+    # (amount and note). Owner, 30/11: ONE «¿Devolvió algo?» block (Devolución,
+    # Rotura, Error de precio, Otro); the picker shows this order's products,
+    # «Es de otra compra» the earlier ones; a Devolución of this order stays the
+    # visit's return (distri.route.return, as before); a Rotura never goes back
+    # to stock (no DEV). «A confirmar» it already lowers what the visit
     # collects (expected_balance, the v2 due), so the driver is not short; at
     # /rendiciones/ruta/<id> administración or gerencia confirms it (DEV stock
     # return, out_refund posted with DIRECTA_INTERNA and applied to the sale's
