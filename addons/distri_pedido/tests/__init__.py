@@ -188,3 +188,4 @@ from . import test_v129_73
 from . import test_v129_74_tarjetas
 from . import test_vf_s3
 from . import test_vf_s5a
+from . import test_vf_s5b

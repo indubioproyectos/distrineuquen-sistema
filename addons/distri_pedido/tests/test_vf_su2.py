@@ -176,11 +176,11 @@ class TestVfSu2Entradas(VfSu2Case):
         self.assertEqual(res.json(), {"ok": True, "editar": url})
         self.env.invalidate_all()
         self.assertEqual((order.state, order.invoice_ids.state), ("sale", "posted"))
-        # everybody else: «Anular venta» and the lines again, as in 129.56
+        # 129.77: nobody else cancels and reloads a sale (test_vf_s5b.py)
         self._login(self.cajera)
         venta = self.url_open("/nueva-venta/planilla/venta/%s" % other.id).json()
         self.assertNotIn("editar", venta["corregir"])
-        self.assertTrue(venta["corregir"]["pasos"])
+        self.assertEqual(venta["corregir"]["pasos"], [])
 
 
 @tagged("post_install", "-at_install", "distri_vf_su2")

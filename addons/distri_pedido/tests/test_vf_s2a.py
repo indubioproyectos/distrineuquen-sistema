@@ -83,7 +83,6 @@ class TestVfS2aPermiso(VfS2aCommon):
         self._refused(order, "negativ", [{"line_id": l1.id, "cantidad": 3, "precio": -1}])
         self._refused(order, "Anular venta", [{"line_id": l1.id, "cantidad": 0},
                                               {"line_id": l2.id, "cantidad": 0}])
-        self._refused(order, "Anular venta", [], anular=True)
         self._refused(order, "no tiene un cobro propio", [{"line_id": l1.id, "cantidad": 3}],
                       cobrado=100.0)
         foreign = self._line(self._packed(), self.p1)

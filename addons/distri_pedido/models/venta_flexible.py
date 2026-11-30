@@ -204,6 +204,9 @@ class SaleOrderVentaFlexible(models.Model):
         if huella and huella != order._distri_editar_huella(order._distri_editar_foto()):
             raise UserError("La venta cambió mientras la editabas: abrila de nuevo y revisá "
                             "los datos.")
+        if cambios.get("anular"):
+            # 129.77: «Anular venta», the edit to zero (models/venta_flexible_anular.py)
+            return order._distri_editar_anular(motivo)
         plan = order._distri_editar_plan(cambios)
         cobrar = plan["cobrado"] is not None
         if not plan["lineas"] and not plan["fecha"] and not cobrar:

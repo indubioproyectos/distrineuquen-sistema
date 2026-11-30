@@ -62,9 +62,13 @@ from ..models.cobrar import CREDIT_OK, MAX_TRANSFERS, QUESTIONS, can_collect, qu
 from ..models.cobro_efectivo import RouteCashWarning
 from ..models.comprobante_subir import MAX_FILE_BYTES
 from ..models.reparto import _money
+from ..models.venta_flexible import puede_editar_ventas, venta_flexible_on
 from .editar_venta import editar_url
 from .kit import ui_v2_on
 from .nueva_venta import NuevaVenta
+
+SOLO_EDITORES = ("Solo quienes están en «Ventas: edición total» corrigen una venta ya cargada: "
+                 "pedíselo a administración.")
 
 TEMPLATE = "distri_pedido.nueva_venta_planilla"
 PLANILLA = "/nueva-venta/planilla"
@@ -290,6 +294,13 @@ class NuevaVentaPlanilla(http.Controller):
             out.append(renglon)
         return out
 
+    @staticmethod
+    def _solo_editores():
+        """19.0.1.129.77: with venta_flexible ON a sale is corrected by its
+        editors only, on the edit screen; nobody cancels and reloads it."""
+        env = request.env
+        return venta_flexible_on(env) and not puede_editar_ventas(env.user)
+
     def _corregir(self, order):
         """What «Corregir la venta» would do with a counter sale not
         delivered yet, for whoever may cancel a sale: the steps of «Anular
@@ -300,6 +311,8 @@ class NuevaVentaPlanilla(http.Controller):
             return {"editar": editar, "pasos": [], "motivo": ""}
         if not puede_anular(request.env.user):
             return None
+        if self._solo_editores():
+            return {"pasos": [], "motivo": SOLO_EDITORES}
         plan = order.sudo()._distri_anular_plan()
         return {"pasos": plan["steps"], "motivo": plan["refusals"][0] if plan["refusals"] else ""}
 
@@ -322,6 +335,8 @@ class NuevaVentaPlanilla(http.Controller):
         if not puede_anular(user):
             return self._json({"ok": False, "error": "Solo administración y gerencia corrigen "
                                                      "una venta ya cargada."}, status=403)
+        if self._solo_editores():
+            return self._json({"ok": False, "error": SOLO_EDITORES}, status=403)
         o = order.sudo()
         if o.state == "cancel":
             # a second tap, or a retry after a lost answer: the lines again

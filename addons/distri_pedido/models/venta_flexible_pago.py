@@ -128,12 +128,12 @@ class SaleOrderVentaFlexiblePago(models.Model):
             raise UserError("Lo cobrado no puede ser negativo.")
         return cobrado
 
-    def _distri_editar_cobrar(self, cobrado):
+    def _distri_editar_cobrar(self, cobrado, payment=None):
         """The sale's payment, still in an open box, reads `cobrado` (design
         decision 5): the same record, its box movement and its visit. Zero
         voids it keeping its number. Returns the line for the audit."""
         from .reparto import _money
-        payment = self._distri_editar_pagos()
+        payment = payment or self._distri_editar_pagos()
         name, antes, box = payment.name, payment.amount, self._distri_editar_caja(payment)
         if cobrado:
             # no caja sync between draft and post: it would drop the movement
