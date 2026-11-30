@@ -13,7 +13,8 @@ receipt with two answers:
    cargado»), a `distri.whatsapp.message` pending review, the reading
    (OCR / PDF text) in the background and the same matching, «Para
    acreditar» and auto-credit rules (models/verificacion.py; a staff upload
-   never credits by itself). The receipt names the order
+   never credits by itself; since 19.0.1.129.92 the uploader credits it at
+   once, models/deposito_acreditar.py). The receipt names the order
    (`distri_order_ref`), so the visit's pending receipt is resolved by the
    existing rule of comprobante_pendiente.py (`_distri_resolve_from_receipt`:
    «its order's receipt»). The visit is recorded with the answer «photo».

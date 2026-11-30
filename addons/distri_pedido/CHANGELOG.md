@@ -1726,3 +1726,32 @@ are removed and logged. Any other rule (a regular product, a category) is
 never touched. A «May» row without exactly one base row is listed in the
 run's detail, with the closest base name when there is one. General prices,
 orders and invoices are never touched.
+
+## 19.0.1.129.92
+
+A receipt uploaded at «Entrega en depósito» › «Subir comprobante» or from
+«Mis comprobantes a reclamar» › «Subir» (/deposito/reclamar/<id>/subir, also
+the Inicio row of the depot role) is credited right away, like «Subir y
+acreditar» of /comprobantes, when the uploader may credit (can_credit).
+models/deposito_acreditar.py wraps _distri_depot_upload: each NEW receipt of
+a real customer goes through _distri_upload_credit_now (typed amount or the
+one read with high confidence; never raises). The page's message says what
+happened: «Acreditado: $ X a Cliente», «Subido, falta confirmar …» plus the
+warnings and where to «Acreditar igual», or the defense that kept it pending.
+
+Not credited: users without «Acreditar comprobantes» («Subido, lo acredita
+administración.»), repeated files, the generic customer, and the uploader's
+own receipt of an order whose pending receipt has an OPEN charge at his name
+(crediting it would close his own charge). Claim resolution is unchanged.
+Driver app photos (/reparto) are untouched (driver rule).
+
+
+
+
+Owner decision (Ale, 30/11): blocking the uploader's own receipt when the
+order's pending receipt has an open charge at his name only piles up
+receipts nobody credits. The block and its message are removed: the
+receipt is credited at once and the credit may close his own charge
+(replaces the 129.37 «own upload does not close own charge» rule for the
+depot/claim upload path only). A charge closed by such a credit gets a
+chatter line saying who credited it and from which order.
