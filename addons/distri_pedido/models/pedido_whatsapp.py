@@ -327,7 +327,11 @@ class SaleOrderWhatsapp(models.Model):
         WhatsApp on file, with a chatter line. Called when the customer is
         assigned and when the order is confirmed. Never over an existing
         number, never a staff user's number, never one another customer
-        has; a number that cannot be read is left alone."""
+        has; a number that cannot be read is left alone. Skipped when
+        «Asignar cliente» got a number pasted from the chat
+        (models/pegar_numero.py: that one decides)."""
+        if self.env.context.get("distri_sin_copiar_whatsapp"):
+            return
         Partner = self.env["res.partner"].sudo()
         for order in self.sudo():
             partner = order.partner_id.commercial_partner_id
