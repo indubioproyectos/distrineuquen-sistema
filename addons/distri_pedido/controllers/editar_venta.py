@@ -15,6 +15,17 @@ edición total» (403 for the rest).
 19.0.1.129.85: «Punto de venta / Entrega», a select of the customer's own
 addresses (`sale.order._distri_entrega_opciones`).
 
+19.0.1.129.87: «Cliente», the customer of the sale (models/
+venta_flexible_cliente.py). Picking another one (GET
+/pedidos/<id>/editar/clientes?q=, JSON) posts the form to review it
+(`visto` is the customer the screen showed): the delivery points of the new
+customer, and before «Confirmar» why not, the route warning, the money that
+moves and its price list, with «Usar precios de la lista de X»
+(accion=precios) filling the prices on the screen only. «Ver / editar
+contacto ›» opens the customer in Contactos and comes back here
+(`?cliente=`), where a new punto de venta is made. Link and receipt code
+stay (owner).
+
 Nothing of the sale is decided here. The page is the kit face of the
 backend dialog (`distri.venta.editar.wizard`, models/
 venta_flexible_pantalla.py): GET opens that wizard and draws it, POST loads
@@ -30,6 +41,8 @@ venta» (the existing «Anular venta», with its own permission) and «Nuevo»
 («Nueva venta»). With the flag OFF there is no bar: the pages are those of
 19.0.1.129.60.
 """
+from urllib.parse import quote
+
 from werkzeug.exceptions import Forbidden, NotFound
 
 from odoo import fields, http
@@ -48,6 +61,7 @@ ESTADOS = (("draft", "Borrador"), ("sale", "Confirmada"))
 NO_NUMEROS = "Revisá las cantidades, los precios y lo cobrado: tienen que ser números."
 EDITADA = "Listo: la venta quedó editada."
 MAX_PRODUCTOS = 20
+MAX_CLIENTES = 12
 
 
 def _error_text(exc):
@@ -133,11 +147,12 @@ class EditarVenta(http.Controller):
                 wizard = order._distri_editar_abrir()
             except UserError as exc:
                 motivos = [_error_text(exc)]
+        previa = wizard._distri_previa() if wizard else {}
         here = "/pedidos/%s" % o.id
         volver = desde or here
         acts = [{"key": "descartar", "label": "Descartar" if wizard else "Volver",
                  "url": volver, "kind": "ghost"}]
-        if wizard:
+        if wizard and not previa.get("motivos"):
             acts.insert(0, {"key": "confirmar", "label": "Confirmar", "kind": "", "submit": True})
         from ..models.lista_oculta import ve_lista_oculta
         ve_listas = ve_lista_oculta(request.env.user)
@@ -160,7 +175,12 @@ class EditarVenta(http.Controller):
             "secciones": self._secciones(filas),
             "cobrado": _numero(wizard.cobrado) if wizard else "",
             "entregas": [{"id": p.id, "nombre": entrega_nombre(p), "on": p == wizard.entrega_id}
-                         for p in order._distri_entrega_opciones()] if wizard else [],
+                         for p in order._distri_entrega_opciones(wizard.cliente_id)]
+            if wizard else [],
+            "previa": dict({"motivos": [], "avisos": [], "dinero": []}, **previa),
+            "lista": previa["lista"].name if previa.get("lista") else "",
+            "clientes_url": here + "/editar/clientes",
+            "contacto_url": self._contacto_url(o, wizard.cliente_id) if wizard else "",
             "total": _money(wizard.total) if wizard else "",
             "productos_url": here + "/editar/productos",
             "action": here + "/editar",
@@ -171,6 +191,18 @@ class EditarVenta(http.Controller):
         }
         return Fichas()._render("distri_pedido.ficha_editar", "pedido", o, "", values,
                                 status=status)
+
+    @staticmethod
+    def _contacto_url(order, cliente):
+        """129.87 (owner): «Ver / editar contacto ›», the customer in
+        Contactos, coming back to this screen with this customer; "" when
+        the user may not edit it there."""
+        from ..models import contactos as ct
+        if not cliente or not ct.modo_edicion(request.env,
+                                              request.env["res.partner"].browse(cliente.id)):
+            return ""
+        return "/clientes/%s/editar?volver=%s" % (cliente.id, quote(
+            "/pedidos/%s/editar?cliente=%s" % (order.id, cliente.id), safe="/"))
 
     @staticmethod
     def _secciones(filas):
@@ -201,13 +233,21 @@ class EditarVenta(http.Controller):
 
     @http.route("/pedidos/<int:order_id>/editar", type="http", auth="user",
                 methods=["GET", "POST"], sitemap=False)
-    def editar(self, order_id, desde="", **kw):
+    def editar(self, order_id, desde="", cliente="", **kw):
         from .fichas import Fichas
         self._check()
         order = self._order(order_id)
         desde = _desde(desde)
         if request.httprequest.method != "POST":
-            return self._page(order, desde=desde)
+            wizard = None
+            if cliente.isdigit():
+                # 129.87: back from Contactos with the customer picked
+                try:
+                    wizard = order._distri_editar_abrir()
+                    wizard._distri_elegir_cliente(int(cliente))
+                except UserError:
+                    wizard = None
+            return self._page(order, wizard, desde=desde)
         form = request.httprequest.form
         try:
             wizard = order._distri_editar_abrir()
@@ -218,13 +258,22 @@ class EditarVenta(http.Controller):
             fecha = fields.Date.to_date(form.get("fecha") or "") or wizard.fecha
             cobrado = _leer(form.get("cobrado"))
             entrega = int(form.get("entrega") or 0) or None
+            cliente = int(form.get("cliente") or 0) or None
+            visto = int(form.get("visto") or 0) or None
         except (ValueError, TypeError):
             return self._page(order, wizard, desde, error=NO_NUMEROS, status=400)
         try:
             # what was typed stays on the wizard, so a refusal shows it again
             wizard._distri_cargar(filas, fecha, cobrado, form.get("sigue") == "1",
                                   " ".join((form.get("motivo") or "").split())[:250],
-                                  form.get("huella") or "", entrega=entrega)
+                                  form.get("huella") or "", cliente=cliente,
+                                  # another customer picked: its own delivery point
+                                  entrega=None if cliente != visto else entrega)
+            if cliente != visto or form.get("accion") == "precios":
+                # 129.87: shown to review before «Confirmar»
+                if form.get("accion") == "precios":
+                    wizard._distri_usar_precios()
+                return self._page(order, wizard, desde)
             with request.env.cr.savepoint():
                 res = wizard.action_confirmar()
         except (UserError, AccessError, ValidationError) as exc:
@@ -234,6 +283,24 @@ class EditarVenta(http.Controller):
             # what the writer has to tell (e.g. settled money left as it was)
             return Fichas()._pedido_page(order.id, ok="%s %s" % (EDITADA, avisos))
         return request.redirect(desde or "/pedidos/%s?hecho=editada" % order.id, 303)
+
+    @http.route("/pedidos/<int:order_id>/editar/clientes", type="http", auth="user",
+                methods=["GET"], sitemap=False)
+    def clientes(self, order_id, q="", **kw):
+        """129.87: the customers the sale may go to, as «Asignar cliente»
+        finds them (name, CUIT, phone): no generic, archived or other
+        company's customer, nor the sale's own."""
+        self._check()
+        order = self._order(order_id).sudo()
+        q = " ".join((q or "").split())[:60]
+        found = request.env["res.partner"].sudo()._distri_buscar_clientes(
+            q, limit=MAX_CLIENTES * 2).commercial_partner_id.filtered(
+            lambda p: p.active and not p.distri_generic_partner
+            and (not p.company_id or p.company_id == order.company_id)
+            and p != order.partner_id.commercial_partner_id)[:MAX_CLIENTES]
+        return request.make_json_response({"ok": True, "clientes": [{
+            "id": p.id, "nombre": p.name, "ciudad": p.city or "", "domicilio": p.street or "",
+        } for p in found]}, headers=[("Cache-Control", "no-store")])
 
     @http.route("/pedidos/<int:order_id>/editar/productos", type="http", auth="user",
                 methods=["GET"], sitemap=False)

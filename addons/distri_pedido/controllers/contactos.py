@@ -36,6 +36,7 @@ Who does what, exactly as in the backend:
   _distri_merge_refusal): Odoo's partner merge never moves an entry here.
 Posts carry the CSRF token (Odoo's check for type="http" POST routes).
 """
+import re
 import time
 
 from markupsafe import Markup
@@ -75,8 +76,17 @@ HECHO_LISTA = {
     "creado_confirmar": "Listo: el cliente quedó cargado a tu nombre. "
                         "Queda «a confirmar» para administración.",
 }
+# 19.0.1.129.87 (owner): where «Editar cliente» may come back to (?volver=):
+# «Editar venta» of a sale, with the customer picked there
+VOLVER_RE = re.compile(r"^/pedidos/\d+/editar(\?cliente=\d+)?$")
 LOCALIDADES_MAX = 40
 UNIR_MAX = 10
+
+
+def _volver(value):
+    """A return URL of VOLVER_RE, or ""."""
+    value = (value or "").strip()
+    return value if VOLVER_RE.match(value) else ""
 
 
 def _clip(value, size):
@@ -405,9 +415,10 @@ class Contactos(http.Controller):
             "localidades": self._localidades(),
         }
 
-    def _edit_page(self, partner, modo, form=None, error="", status=200):
-        here = ficha_url("cliente", partner.id)
+    def _edit_page(self, partner, modo, form=None, error="", status=200, volver=""):
+        here = volver or ficha_url("cliente", partner.id)
         values = {
+            "volver_a": volver,
             "p": partner.sudo(),
             "modo": modo,
             "form": form if form is not None else self._form_values(partner, modo),
@@ -425,14 +436,15 @@ class Contactos(http.Controller):
 
     @http.route("/clientes/<int:partner_id>/editar", type="http", auth="user",
                 methods=["GET", "POST"], sitemap=False)
-    def editar(self, partner_id, **kw):
+    def editar(self, partner_id, volver="", **kw):
         self._check()
+        volver = _volver(volver)
         partner = self._partner(partner_id)
         modo = ct.modo_edicion(request.env, partner)
         if not modo:
             raise Forbidden()
         if request.httprequest.method != "POST":
-            return self._edit_page(partner, modo)
+            return self._edit_page(partner, modo, volver=volver)
         form = self._form()
         try:
             if modo == "todo":
@@ -441,15 +453,18 @@ class Contactos(http.Controller):
                 cambios = self._guardar_vendedor(partner, form)
         except (UserError, ValidationError, AccessError) as exc:
             shown = self._echo(form, modo)
-            return self._edit_page(partner, modo, form=shown, error=exc.args[0], status=400)
+            return self._edit_page(partner, modo, form=shown, error=exc.args[0], status=400,
+                                   volver=volver)
         if cambios:
             partner.sudo().message_post(body="Datos cambiados por %s en «Contactos»: %s." % (
                 request.env.user.name, ", ".join(cambios)))
+        if volver:
+            return request.redirect(volver, 303)
         return request.redirect("%s?hecho=guardado" % ficha_url("cliente", partner.id), 303)
 
     def _echo(self, form, modo):
         """The posted values, to show the form again after a refusal."""
-        shown = {k: form.get(k) or "" for k in form.keys() if k != "csrf_token"}
+        shown = {k: form.get(k) or "" for k in form.keys() if k not in ("csrf_token", "volver")}
         shown["dias"] = form.getlist("dias")
         shown["cuenta_corriente"] = form.get("cuenta_corriente") == "1"
         return shown

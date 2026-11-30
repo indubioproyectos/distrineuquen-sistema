@@ -48,18 +48,21 @@ def entrega_nombre(partner):
 class SaleOrderEntrega(models.Model):
     _inherit = "sale.order"
 
-    def _distri_entrega_opciones(self):
+    def _distri_entrega_opciones(self, cliente=None):
         """The delivery points the screen offers: the customer itself and
         its active addresses and contacts, the current one first if it is
-        not among them (it stays as the default)."""
+        not among them (it stays as the default). 129.87: `cliente`, the
+        new customer picked on the screen: its own points."""
         self.ensure_one()
         order = self.sudo()
-        cliente = order.partner_id.commercial_partner_id
+        actual = order.partner_id.commercial_partner_id
+        cliente = (cliente or actual).sudo()
         opciones = cliente | self.env["res.partner"].sudo().search([
             ("id", "child_of", cliente.id), ("id", "!=", cliente.id), ("active", "=", True),
             ("is_company", "=", False), ("type", "in", TIPOS),
             ("company_id", "in", (False, order.company_id.id))], order="name, id")
-        if order.partner_shipping_id and order.partner_shipping_id not in opciones:
+        if cliente == actual and order.partner_shipping_id \
+                and order.partner_shipping_id not in opciones:
             opciones = order.partner_shipping_id | opciones
         return opciones
 

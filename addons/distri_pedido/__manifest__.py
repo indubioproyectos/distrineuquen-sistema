@@ -1,7 +1,7 @@
 {
     "name": "Distri Neuquen - Toma de pedidos",
     "summary": "Carga de pedidos en una sola pantalla, sin login",
-    "version": "19.0.1.129.86",
+    "version": "19.0.1.129.87",
     "license": "LGPL-3",
     # website_sale aporta `is_published` en product.template, que es el
     # interruptor visible/oculto del catalogo. Sin declararlo, al instalar
@@ -1310,6 +1310,20 @@
     # same customer, return or credit note, fiscal-document journal. Route
     # on the road: «avisale al repartidor». Chatter on both customers. The
     # screen comes in 129.88; no column, no migration.
+    # 19.0.1.129.87 (owner, 30/11): the screen of the customer change, on
+    # /pedidos/<id>/editar and the backend dialog. «Cliente» picker (the
+    # «Asignar cliente» search, /pedidos/<id>/editar/clientes); the «Punto
+    # de venta / Entrega» select follows the customer picked. Before
+    # «Confirmar»: refusals (block it), the «ruta de <driver>» warning, the
+    # money that moves in words (`_distri_editar_cliente_dinero`) and the new
+    # price list with «Usar precios de la lista de X» (prices on the screen
+    # only). «Ver / editar contacto ›» opens /clientes/<id>/editar?volver=
+    # and comes back to the sale (whitelisted return). Link, receipt code
+    # and seller stay. Wizard column cliente_id (transient); no migration.
+    # Owner, 30/11: on a customer change any amount applied to the voucher
+    # follows the sale (a payment not linked to any sale moves by the
+    # «Traspaso entre clientes» entry, applied amount only); only a payment
+    # of another sale of the old customer (link or memo) goes back to him.
     "depends": ["sale_management", "sale_stock", "website", "website_sale", "purchase",
                 "auth_signup", "auth_oauth", "mail_bot", "digest"],
     "data": ["security/grupos.xml", "security/listas.xml", "security/ir.model.access.csv", "security/reglas.xml", "views/sitio.xml", "views/producto.xml", "views/templates.xml", "views/portal.xml", "views/partner.xml", "views/cuenta.xml", "views/estado_cuenta.xml", "views/importar.xml", "views/categoria.xml", "views/roles.xml", "views/presentacion.xml", "views/presentacion_cobranza.xml", "views/presentacion_reparto.xml", "views/proyecto_paginas.xml", "views/presentacion_migracion.xml", "views/presentacion_presupuesto.xml", "views/proyecto.xml", "views/mercado_pago.xml", "views/whatsapp.xml", "views/factura.xml", "data/whatsapp_cron.xml", "views/privacidad.xml", "views/kit.xml", "views/armado.xml", "views/reparto.xml", "views/deudas_empleados.xml", "views/etiquetas.xml", "views/reparto_gps.xml", "views/reparto_app.xml", "views/deposito.xml", "views/despacho.xml", "views/socio_generico.xml", "views/cobros.xml", "views/pedido_whatsapp.xml", "views/whatsapp_cliente.xml", "views/revisar.xml", "views/comprobante_app.xml", "views/pedido_link.xml", "views/gastos_encomiendas.xml", "views/agilpedido_wa.xml", "views/agil_equivalencia.xml", "views/puesta_al_dia.xml", "views/revision_cliente.xml", "views/ajuste_cuenta.xml", "views/tarjeta_confirmacion.xml", "views/migracion.xml", "views/visor_chat.xml", "views/deudores.xml", "views/cuentas.xml", "views/cash_sheet.xml", "views/tablero.xml", "views/login.xml", "data/cobros_cron.xml", "data/zonas.xml", "data/parametros.xml", "data/proyecto.xml", "data/zona_horaria.xml", "data/encomiendas.xml", "data/ventas_sin_registrar.xml", "data/ajuste_cuenta.xml", "data/iconos.xml", "views/whatsapp_numero.xml", "views/catalogo_agil.xml", "data/catalogo_agil.xml", "views/respaldo.xml", "views/cobro.xml", "views/alta_revendedor.xml", "data/caja.xml", "views/caja.xml", "views/caja_backend.xml", "views/factura_sin_armar.xml",

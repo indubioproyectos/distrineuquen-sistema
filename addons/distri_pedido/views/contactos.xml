@@ -180,6 +180,8 @@
   <main class="dn-main fi-main">
     <form method="post" t-att-action="action" class="fi-main ct-edit" data-ct-editar="" t-att-data-modo="modo">
       <input type="hidden" name="csrf_token" t-att-value="csrf_token"/>
+      <!-- 19.0.1.129.87: back to «Editar venta» once saved -->
+      <input t-if="volver_a" type="hidden" name="volver" t-att-value="volver_a"/>
       <t t-if="modo == 'vendedor'">
         <section class="dn-card fi-card">
           <t t-call="distri_pedido.contactos_campos_basicos"/>

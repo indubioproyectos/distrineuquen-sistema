@@ -16,14 +16,16 @@ wrong customer is put right without voiding it and loading it again.
   CAE), reset to draft, its customer written with its terms and fiscal
   position kept, posted again. Its receivable follows.
 - What was applied to it:
-  · a payment of another sale, «a cuenta» or any other credit goes back to
-    the old customer by the rule (models/imputacion.py);
+  · a payment of another sale of the old customer (its sale link or that
+    sale's name in the memo) goes back to him by the rule (models/
+    imputacion.py); 129.87 (owner, 30/11): any other amount applied to this
+    voucher follows the sale, by a traspaso (below);
   · the sale's own payment still in an open box: the same payment (number
     and entry) is the new customer's, this voucher first;
   · the driver's «a rendir» cash of a route not settled: the visit's sync
     voids it and makes it again for the new customer;
-  · settled money (closed box, settled route, transfer, Mercado Pago): the
-    payment is not touched; an internal «Traspaso entre clientes» entry
+  · settled money (closed box, settled route, transfer, Mercado Pago) and a
+    payment not linked to any sale: the payment is not touched; an internal «Traspaso entre clientes» entry
     moves what was applied, debit the old customer matched with that
     payment, credit the new one applied to this voucher first. Box and
     route totals do not move.
@@ -45,6 +47,14 @@ from .venta_flexible_pago import RECEIVABLE, VIVO
 TRASPASO_CODIGO = "TRCL"
 TRASPASO_NOMBRE = "Traspaso entre clientes"
 EN_RUTA = "El pedido ya está en la ruta de %s: avisale al repartidor que actualice la ruta."
+# 129.87: the preview of the money, by where it goes (`_distri_editar_cliente_destino`)
+DINERO = {
+    "vuelve": "%s de %s es de otra venta: vuelve a la cuenta de %s.",
+    "rendir": "%s de %s, a rendir por el repartidor, se hace de nuevo para %s.",
+    "propio": "El cobro %s de %s pasa a %s, con el mismo número.",
+    "traspaso": "%s de %s aplicado a esta venta pasa a %s con un traspaso entre clientes (el "
+                "cobro, la caja y la ruta no cambian).",
+}
 # computed from the customer and following it; the rest of QUEDAN stays
 SIGUEN = ("partner_invoice_id", "pricelist_id")
 
@@ -106,6 +116,13 @@ class SaleOrderCliente(models.Model):
             raise UserError(motivos[0])
         return nuevo
 
+    def _distri_editar_cliente_lista(self, nuevo):
+        """The price list of `nuevo` for this sale's company, read as the
+        system: a list hidden from the user (models/lista_oculta.py) must
+        not fall back to the general one."""
+        Lista = self.env["product.pricelist"].sudo().with_company(self.sudo().company_id)
+        return Lista._get_partner_pricelist_multi(nuevo.ids).get(nuevo.id, Lista)
+
     def _distri_editar_cliente_ruta(self):
         """A stop not visited on a route on the road (owner, 30/11)."""
         stops = self.sudo().distri_stop_ids.filtered(
@@ -115,7 +132,8 @@ class SaleOrderCliente(models.Model):
 
     def distri_editar_cliente_previa(self, partner_id):
         """For the screen, before confirming: {"motivos": why not, "avisos":
-        what the user has to know}."""
+        what the user has to know, "dinero": what money moves (129.87),
+        "lista": the new customer's price list when it is another one}."""
         self.ensure_one()
         nuevo = self.env["res.partner"].sudo().browse(int(partner_id or 0)).exists()
         motivos = self._distri_editar_motivos() or (
@@ -124,7 +142,65 @@ class SaleOrderCliente(models.Model):
         avisos = self._distri_editar_cliente_ruta()
         if self._distri_on_driver_phone():
             avisos.append(ROUTE_REFRESH_HINT)
-        return {"motivos": motivos, "avisos": avisos}
+        # 129.87: the money that moves and the new customer's list
+        lista = self._distri_editar_cliente_lista(nuevo.commercial_partner_id)
+        return {"motivos": motivos, "avisos": avisos,
+                "dinero": [] if motivos else self._distri_editar_cliente_dinero(nuevo),
+                "lista": lista if lista and lista != self.sudo().pricelist_id
+                else self.env["product.pricelist"]}
+
+    @staticmethod
+    def _distri_editar_cliente_aplicado(voucher):
+        """{payment line: amount} applied to the voucher, oldest first."""
+        aplicado = {}
+        for partial in voucher.line_ids.filtered(
+                lambda l: l.account_id.account_type == RECEIVABLE).matched_credit_ids.sorted("id"):
+            aplicado[partial.credit_move_id] = aplicado.get(partial.credit_move_id, 0.0) \
+                + partial.amount
+        return aplicado
+
+    def _distri_editar_cliente_destino(self, credito, pagos, viejo):
+        """Where money applied to the voucher goes with the customer:
+        "vuelve" (a payment of another sale of the old customer: back to
+        him), "rendir" (the driver's «a rendir» cash: made again), "propio"
+        (the sale's own payment in an open box: moved) or "traspaso" (any
+        other amount applied to this voucher follows the sale: settled
+        money, a payment not linked to any sale such as a transfer or
+        Mercado Pago, or moved before by a traspaso; owner, 30/11)."""
+        payment = credito.move_id.origin_payment_id
+        if credito.journal_id.code == TRASPASO_CODIGO:
+            return "traspaso"
+        if payment not in pagos:
+            return "vuelve" if self._distri_editar_de_otra_venta(payment, viejo) else "traspaso"
+        if payment.distri_driver_cash_state == "a_rendir" \
+                and payment.distri_driver_stop_id.route_id._distri_driver_cash_enabled():
+            return "rendir"
+        return "traspaso" if payment._distri_pago_rendido() else "propio"
+
+    def _distri_editar_de_otra_venta(self, payment, viejo):
+        """A payment clearly linked to another sale of `viejo`: its sale
+        link, or that sale's name at the end of its memo (« · S00123»)."""
+        otra = payment.distri_sale_order_id
+        if not otra and payment:
+            nombre = (payment.memo or "").rpartition(" · ")[2].strip()
+            otra = self.env["sale.order"].sudo().search([
+                ("name", "=", nombre), ("company_id", "=", self.company_id.id)],
+                limit=1) if nombre else otra
+        return bool(otra) and otra != self and otra.partner_id.commercial_partner_id == viejo
+
+    def _distri_editar_cliente_dinero(self, nuevo):
+        """129.87: what money moves, in words, before confirming."""
+        order = self.sudo()
+        voucher = order._distri_editar_comprobante()
+        viejo, pagos = voucher.commercial_partner_id, order._distri_editar_pagos()
+        textos = []
+        for credito, monto in order._distri_editar_cliente_aplicado(voucher).items():
+            if credito.parent_state != "posted":
+                continue
+            destino = order._distri_editar_cliente_destino(credito, pagos, viejo)
+            textos.append(DINERO[destino] % (credito.move_id.name, _money(monto),
+                                             viejo.name if destino == "vuelve" else nuevo.name))
+        return textos
 
     def _distri_editar_cambiar_cliente(self, nuevo, plan):
         """The sale goes to `nuevo`, inside the writer's savepoint. Returns
@@ -134,11 +210,7 @@ class SaleOrderCliente(models.Model):
         viejo, zona = voucher.commercial_partner_id, order.distri_zona_id
         pagos = order._distri_editar_pagos()
         pagos.filtered(lambda p: not p.distri_sale_order_id).distri_sale_order_id = order
-        aplicado = {}
-        for partial in voucher.line_ids.filtered(
-                lambda l: l.account_id.account_type == RECEIVABLE).matched_credit_ids.sorted("id"):
-            aplicado[partial.credit_move_id] = aplicado.get(partial.credit_move_id, 0.0) \
-                + partial.amount
+        aplicado = order._distri_editar_cliente_aplicado(voucher)
         order._distri_editar_desimputar()
         Partner = self.env["res.partner"]
         envio = plan["entrega"] or Partner.browse(nuevo.address_get(["delivery"])["delivery"])
@@ -149,7 +221,7 @@ class SaleOrderCliente(models.Model):
                                distri_asignar_cliente=True).write({
                 "partner_id": nuevo.id, "partner_shipping_id": envio.id,
                 "partner_invoice_id": nuevo.address_get(["invoice"])["invoice"]})
-        lista = nuevo.with_company(order.company_id).property_product_pricelist
+        lista = order._distri_editar_cliente_lista(nuevo)
         if lista and lista != order.pricelist_id:
             # core refuses it on a confirmed order; the prices stay (owner, 30/11)
             order._write({"pricelist_id": lista.id})
@@ -167,23 +239,18 @@ class SaleOrderCliente(models.Model):
             payment = credito.move_id.origin_payment_id
             if not credito or credito.parent_state != "posted":
                 continue
-            if credito.journal_id.code == TRASPASO_CODIGO:
-                # settled money of this sale moved by an earlier change
-                avisos.append(order._distri_editar_traspaso(credito, monto, viejo, nuevo, voucher))
-            elif payment not in pagos:
-                # another sale's payment, «a cuenta», any other credit
+            destino = order._distri_editar_cliente_destino(credito, pagos, viejo)
+            if destino == "vuelve":
                 imputar(self.env, credito, viejo,
                         payment.distri_sale_order_id._distri_editar_comprobante(),
                         order.company_id)
                 avisos.append("%s de %s queda en la cuenta de %s." % (
                     credito.move_id.name, _money(monto), viejo.name))
-            elif payment.distri_driver_cash_state == "a_rendir" \
-                    and payment.distri_driver_stop_id.route_id._distri_driver_cash_enabled():
-                continue  # the visit's sync below makes it again
-            elif not payment._distri_pago_rendido():
+            elif destino == "propio":
                 avisos.append(order._distri_editar_cliente_pago(payment, nuevo, voucher))
-            else:
+            elif destino == "traspaso":
                 avisos.append(order._distri_editar_traspaso(credito, monto, viejo, nuevo, voucher))
+            # "rendir": the visit's sync below makes it again
         order.distri_stop_ids._distri_sync_driver_cash()
         order._distri_editar_visitas(plan["antes"]["total"])
         return lines, order._distri_editar_cliente_ruta() + avisos \

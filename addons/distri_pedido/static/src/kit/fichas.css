@@ -42,6 +42,9 @@ a.fi-name{color:var(--dn-primary);text-decoration:none}
 .fi-edit__grupo{display:flex;justify-content:space-between;font-weight:800;color:var(--dn-muted);padding-top:12px}
 .fi-edit__found button{display:flex;justify-content:space-between;gap:8px;width:100%;min-height:44px;padding:8px 4px;
   border:0;border-bottom:1px solid var(--dn-line);background:none;font:inherit;text-align:left;color:var(--dn-ink)}
+/* 19.0.1.129.87: the customer change reviewed before «Confirmar» */
+.fi-edit__cliente{margin:0;overflow-wrap:anywhere}
+.fi-previa{border-radius:10px;margin:8px 0}
 @media (max-width:520px){.fi-edit__row{grid-template-columns:1fr 1fr auto}.fi-edit__name{grid-column:1/-1}}
 /* 19.0.1.129.80: «Pausar» opens its reason in place */
 .fi-pausar{margin:8px 0}

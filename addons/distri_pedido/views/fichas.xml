@@ -446,13 +446,50 @@
     </main>
   </t>
   <form t-else="" method="post" t-att-action="action" id="fi-editar" class="fi-edit"
-        t-att-data-productos="productos_url" autocomplete="off">
+        t-att-data-productos="productos_url" t-att-data-clientes="clientes_url" autocomplete="off">
     <t t-call="distri_pedido.ficha_barra"/>
     <main class="dn-main fi-main">
       <input type="hidden" name="csrf_token" t-att-value="csrf_token"/>
       <input type="hidden" name="huella" t-att-value="w.huella"/>
       <input type="hidden" name="desde" t-att-value="desde"/>
       <input type="hidden" name="sigue" id="fi-sigue" t-att-value="'1' if w.cobrado_sigue else '0'"/>
+      <!-- 19.0.1.129.87: the customer and where the sale is delivered; another
+           customer is reviewed here before «Confirmar» -->
+      <h2 class="dn-label">Cliente y entrega</h2>
+      <section class="dn-card fi-card" data-fi-cliente="">
+        <input type="hidden" name="cliente" id="fi-cliente" t-att-value="w.cliente_id.id"/>
+        <input type="hidden" name="visto" t-att-value="w.cliente_id.id"/>
+        <div class="dn-field">
+          <label for="fi-cliente-q">Cliente</label>
+          <p class="fi-edit__cliente"><b t-esc="w.cliente_id.name"/>
+            <span t-if="w.cliente_id != w.partner_id" class="dp-meta">(antes: <t t-esc="cliente"/>)</span></p>
+          <input id="fi-cliente-q" class="dn-input" type="search" hidden="hidden" autocomplete="off"
+                 placeholder="Pasar a otro cliente: nombre, CUIT o teléfono"/>
+          <ul class="fi-edit__found" id="fi-clientes"></ul>
+          <a t-if="contacto_url" class="dn-link" t-att-href="contacto_url" data-fi-contacto="">Ver / editar contacto ›</a>
+        </div>
+        <div class="dn-field" t-if="entregas">
+          <label for="fi-entrega">Punto de venta / Entrega</label>
+          <select id="fi-entrega" class="dn-input" name="entrega" required="required">
+            <option t-foreach="entregas" t-as="e" t-att-value="e['id']" t-att-selected="'selected' if e['on'] else None" t-esc="e['nombre']"/>
+          </select>
+          <p class="dp-meta">Las direcciones nuevas se cargan en «Ver / editar contacto».</p>
+        </div>
+        <div t-foreach="previa['motivos']" t-as="r" class="dn-banner dn-banner--err fi-previa" role="alert" data-fi-motivo=""><span t-esc="r"/></div>
+        <p t-if="previa['motivos']" class="dp-meta">Así no se puede confirmar: elegí otro cliente o el de la venta.</p>
+        <div t-foreach="previa['avisos']" t-as="a" class="dn-banner dn-banner--warn fi-previa" role="alert" data-fi-aviso=""><span t-esc="a"/></div>
+        <t t-if="previa['dinero']">
+          <b>Qué pasa con lo cobrado</b>
+          <ul class="fi-steps-list" data-fi-dinero="">
+            <li t-foreach="previa['dinero']" t-as="d" t-esc="d"/>
+          </ul>
+        </t>
+        <div t-if="lista" class="dn-banner dn-banner--warn fi-previa" data-fi-lista="">
+          <span>El cliente nuevo tiene otra lista (<t t-esc="lista"/>).</span>
+          <button type="submit" name="accion" value="precios" class="dn-btn dn-btn--ghost dn-btn--sm">Usar precios de la lista de <t t-esc="lista"/></button>
+        </div>
+        <p t-if="lista" class="dp-meta">Si no tocás el botón, la venta queda con sus precios. Con el botón cambian acá, para revisarlos, y se guardan al tocar «Confirmar».</p>
+      </section>
       <h2 class="dn-label">Productos</h2>
       <section class="dn-card fi-card">
         <ul class="fi-edit__rows" id="fi-filas">
@@ -486,14 +523,6 @@
       </section>
       <h2 class="dn-label">Fecha y cobro</h2>
       <section class="dn-card fi-card">
-        <!-- 19.0.1.129.85: where the sale is delivered, among the customer's addresses -->
-        <div class="dn-field" t-if="entregas">
-          <label for="fi-entrega">Punto de venta / Entrega</label>
-          <select id="fi-entrega" class="dn-input" name="entrega" required="required">
-            <option t-foreach="entregas" t-as="e" t-att-value="e['id']" t-att-selected="'selected' if e['on'] else None" t-esc="e['nombre']"/>
-          </select>
-          <p class="dp-meta">Las direcciones nuevas se cargan en Contactos.</p>
-        </div>
         <div class="dn-field">
           <label for="fi-fecha">Fecha de la venta</label>
           <input id="fi-fecha" class="dn-input" name="fecha" type="date" required="required" t-att-value="w.fecha"/>

@@ -190,6 +190,8 @@ class TestClientePlata(ClienteCommon):
     def test_another_sales_payment_goes_back_to_the_old_customer(self):
         older, order = self._packed(), self._packed()
         pago = self._pago(20000)
+        # 129.87 (owner): only a payment of another sale goes back
+        pago.distri_sale_order_id = older
         pago._distri_aplicar(self.cliente)
         self.assertEqual(self._owed(older, order), [0, 5000])
         res = self._cambiar(order)

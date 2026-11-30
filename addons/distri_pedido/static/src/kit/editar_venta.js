@@ -14,6 +14,9 @@
  * - 19.0.1.129.71: the subtotal of each price list heading (a sale of more
  *   than one list, for gerencia / administración / sistemas) follows too;
  *   an added row goes at the end, outside the lists.
+ * - 19.0.1.129.87: «Cliente» searches the customers the sale may go to
+ *   (GET <clientes>?q=); the one tapped posts the form, which comes back
+ *   with its delivery points and what the change does, to review it.
  * Rows are built with textContent: nothing of the data is parsed as HTML.
  */
 (function () {
@@ -158,6 +161,56 @@
         }
       })
       .catch(function () { /* offline: the search just shows nothing */ });
+  }
+
+  // 19.0.1.129.87: another customer
+  var clienteQ = document.getElementById('fi-cliente-q');
+  var clientes = document.getElementById('fi-clientes');
+  var esperaCliente = null, pedidoCliente = 0;
+  function elegirCliente(c) {
+    document.getElementById('fi-cliente').value = c.id;
+    clientes.textContent = '';
+    form.submit();
+  }
+  function buscarClientes() {
+    var q = clienteQ.value.replace(/\s+/g, ' ').trim();
+    var mio = ++pedidoCliente;
+    if (q.length < 3) { clientes.textContent = ''; return; }
+    fetch(form.getAttribute('data-clientes') + '?q=' + encodeURIComponent(q), {credentials: 'same-origin'})
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        if (mio !== pedidoCliente) { return; }
+        clientes.textContent = '';
+        (data.clientes || []).forEach(function (c) {
+          var li = document.createElement('li');
+          var btn = document.createElement('button');
+          btn.type = 'button';
+          var n = document.createElement('span');
+          n.textContent = c.nombre;
+          var d = document.createElement('span');
+          d.className = 'dp-meta';
+          d.textContent = [c.domicilio, c.ciudad].filter(Boolean).join(' · ');
+          btn.appendChild(n); btn.appendChild(d);
+          btn.addEventListener('click', function () { elegirCliente(c); });
+          li.appendChild(btn);
+          clientes.appendChild(li);
+        });
+        if (!clientes.children.length) {
+          var li = document.createElement('li');
+          li.className = 'dp-meta';
+          li.textContent = 'No hay otro cliente con ese nombre.';
+          clientes.appendChild(li);
+        }
+      })
+      .catch(function () { /* offline: the search just shows nothing */ });
+  }
+  if (clienteQ) {
+    clienteQ.hidden = false;
+    clienteQ.addEventListener('input', function () {
+      clearTimeout(esperaCliente);
+      esperaCliente = setTimeout(buscarClientes, DELAY);
+    });
+    clienteQ.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); } });
   }
 
   Array.prototype.forEach.call(lasFilas(), preparar);
