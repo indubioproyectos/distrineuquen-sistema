@@ -572,6 +572,26 @@ def agil_banner(env):
     return env["distri.agil.sincronizacion"].sudo()._distri_banner_incidente()
 
 
+# 19.0.1.129.96: «Pagos sin aplicar», customers whose eligible loose credit
+# can pay a real invoice (models/aplicar_a_cuenta.py), for administración.
+PAGOS_SIN_APLICAR_URL = "/tablero/pagos-sin-aplicar"
+
+
+def puede_ver_pagos_sin_aplicar(user):
+    return not user.share and user.has_group("distri_pedido.grupo_administracion")
+
+
+def pagos_banner(env):
+    """The «Pagos sin aplicar» banner (or None)."""
+    if not puede_ver_pagos_sin_aplicar(env.user):
+        return None
+    n = env["distri.a.cuenta"]._pendientes_count()
+    if not n:
+        return None
+    return {"text": "Pagos sin aplicar: %s con saldo a favor y facturas abiertas" % _plural(
+        n, "cliente", "clientes"), "url": PAGOS_SIN_APLICAR_URL}
+
+
 def reclamar_row(env):
     """19.0.1.129.37: «Mis comprobantes a reclamar · N · $ X» of a user who
     delivered at the depot with «Lo manda después» (nueva_venta only; None
@@ -841,6 +861,7 @@ class Tablero(http.Controller):
             "tiles": tiles,
             "banner": banner,
             "agil_banner": agil_banner(env),
+            "pagos_banner": pagos_banner(env),
             "mi_ruta": my_route_today(env),
             # 19.0.1.129.37 (nueva_venta): «Lo manda después» left at his name;
             # 19.0.1.129.48: with ui_v2 the block below replaces that line
@@ -880,6 +901,41 @@ class Tablero(http.Controller):
         request.env.user._distri_credit_notice_seen()
         target = volver if volver in ("/tablero", "/comprobantes") else "/tablero"
         return request.redirect(target, 303)
+
+    @http.route(PAGOS_SIN_APLICAR_URL, type="http", auth="user", sitemap=False)
+    def pagos_sin_aplicar(self, **kw):
+        """19.0.1.129.96: the customers of the «Pagos sin aplicar» banner, read
+        only: credit, invoice and amount of each step the cleanup would take."""
+        if not puede_ver_pagos_sin_aplicar(request.env.user):
+            return request.redirect("/tablero")
+        from markupsafe import Markup
+        rows = []
+        for plan in request.env["distri.a.cuenta"]._pendientes():
+            partner = plan["partner"]
+            steps = Markup("<br/>").join(
+                Markup("%s → %s: %s") % (credit.move_id.name, debit.move_id.name,
+                                          _money_text(amount))
+                for credit, debit, amount in plan["pairs"])
+            rows.append(Markup("<tr><td><a href='/odoo/res.partner/%d'>%s</a></td>"
+                               "<td class='n'>%s</td><td>%s</td></tr>") % (
+                partner.id, partner.name, _money_text(plan["applied"]), steps))
+        body = Markup("").join(rows) if rows else Markup(
+            "<tr><td colspan='3'>No hay pagos sin aplicar.</td></tr>")
+        html = Markup(
+            "<!DOCTYPE html><html lang='es'><head><meta charset='utf-8'/>"
+            "<meta name='viewport' content='width=device-width, initial-scale=1'/>"
+            "<title>Pagos sin aplicar</title><style>"
+            "body{font-family:system-ui,sans-serif;margin:16px;background:#fff;color:#10243f}"
+            "table{border-collapse:collapse;width:100%%}td,th{border-bottom:1px solid #ddd;"
+            "padding:6px;text-align:left;vertical-align:top}.n{text-align:right;"
+            "white-space:nowrap}</style></head><body><p><a href='/tablero'>← Inicio</a></p>"
+            "<h1>Pagos sin aplicar</h1><p>Clientes con saldo a favor que puede pagar sus "
+            "facturas abiertas (nunca ajustes de cuenta ni cobros del sistema anterior). "
+            "Aplicarlo no cambia el saldo de la cuenta.</p><table><thead><tr><th>Cliente</th>"
+            "<th class='n'>Se aplicaría</th><th>Cobro → factura</th></tr></thead><tbody>%s"
+            "</tbody></table></body></html>") % body
+        return request.make_response(str(html), headers=[
+            ("Content-Type", "text/html; charset=utf-8"), ("Cache-Control", "no-store")])
 
     @http.route("/tablero/manifest.webmanifest", type="http", auth="public", sitemap=False)
     def manifest(self, **kw):
