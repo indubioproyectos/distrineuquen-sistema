@@ -49,6 +49,7 @@ from odoo.exceptions import AccessError, UserError
 from .lista_oculta import MAYORISTA_FUERA, ve_mayoristas
 from .reparto import _money
 from .reparto_cliente import today_ar
+from .venta_flexible import venta_flexible_on
 
 THOUSANDS_RE = re.compile(r"\d{1,3}(\.\d{3})+")
 # «1500.5»: a decimal dot after four digits or more is not a thousands dot
@@ -454,6 +455,8 @@ class DistriCashCollection(models.Model):
 
     @api.model
     def _cash_reconcile(self, payment, invoice):
+        if venta_flexible_on(self.env):  # 19.0.1.129.75: the one rule
+            return payment._distri_aplicar(invoice.commercial_partner_id, propios=invoice)
         counterpart = payment.move_id.line_ids.filtered(
             lambda l: l.account_id.account_type == "asset_receivable" and not l.reconciled)
         lines = invoice.line_ids.filtered(

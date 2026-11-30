@@ -160,8 +160,10 @@ class TestVfS4bVenta(VfS4bCommon):
 
     def test_a_rewritten_payment_goes_to_its_own_voucher_first(self):
         """PAR S10."""
+        self._flag("0")  # collected before the flag
         old = self._packed()
         order, _payment, _caja = self._counter(cash=15000)
+        self._flag()
         self.assertEqual(self._owed(old, order), [0, 10000], "129.60: oldest first")
         self._own(order, [], cobrado=16000)
         self.assertEqual(self._owed(old, order), [9000, 0])

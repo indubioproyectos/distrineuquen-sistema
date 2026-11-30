@@ -99,7 +99,7 @@ class TestVfS4Aplicar(VfS4Common):
         old = self._packed()
         order, payment = self._paid()
         self.assertEqual(payment.distri_sale_order_id, order)
-        self.assertEqual(self._owed(old, order), [0, 12500], "the depot applies oldest first")
+        self.assertEqual(self._owed(old, order), [12500, 0], "129.75: its own voucher first")
         self.assertEqual(order._distri_editar_pagos(), payment)
         self.assertFalse(old._distri_editar_pagos())
         payment.distri_sale_order_id = False  # a payment from before 129.64
@@ -112,10 +112,11 @@ class TestVfS4Aplicar(VfS4Common):
         route.stop_ids.sudo().cash_amount = 5000
         cash = route.sudo()._distri_create_driver_cash(route.stop_ids)
         self.assertEqual(cash.distri_sale_order_id, sent)
-        self.assertEqual(self._owed(order, sent), [7500, 12500])
+        self.assertEqual(self._owed(old, sent), [12500, 7500], "129.75: the linked voucher first")
         cash.move_id.line_ids.remove_move_reconcile()
+        self._flag("0")
         cash._distri_aplicar(self.cliente)
-        self.assertEqual(self._owed(order, sent), [12500, 7500])
+        self.assertEqual(self._owed(old, sent), [7500, 12500], "flag OFF: oldest first")
 
     def test_settled_money_is_frozen(self):
         """Task 6.2 (design decision 6)."""
@@ -184,9 +185,10 @@ class TestVfS4Venta(VfS4Common):
 
     def test_paid_sale_date_only_and_no_change(self):
         """BKD S9; SSW S5, R5.6; PAR R4.2."""
-        self._flag()
+        self._flag("0")  # collected before the flag: 12.500 went to the old voucher
         old = self._packed()
-        order, payment = self._paid(cash=15000)  # 129.60: 12.500 went to the old voucher
+        order, payment = self._paid(cash=15000)
+        self._flag()
         self.assertEqual(self._owed(old, order), [0, 10000])
         before, l1 = self._state(order), self._line(order, self.p1)
         self.assertEqual(self._edit(order, [{"line_id": l1.id, "cantidad": 10}], cobrado=15000),

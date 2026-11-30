@@ -34,6 +34,7 @@ from .cobros import AMOUNT_TOLERANCE, _check_cobros, digits, format_cuit, operat
 from .estado_cuenta import _money
 from .migracion import names_match
 from .reparto_cliente import AR_TZ, friendly_case
+from .venta_flexible import venta_flexible_on
 
 # the newest movements of the statement shown on the card; «Estado de
 # cuenta» has the whole history
@@ -172,6 +173,8 @@ class DistriMpCollectionCard(models.Model):
         move = self._chosen_lab_invoice(partner)
         if not move or move.state != "posted":
             return
+        if venta_flexible_on(self.env):  # 19.0.1.129.75: the one rule
+            return payment._distri_aplicar(partner, propios=move)
         counterpart = payment.move_id.line_ids.filtered(
             lambda l: l.account_id.account_type == "asset_receivable" and not l.reconciled)
         lines = move.line_ids.filtered(

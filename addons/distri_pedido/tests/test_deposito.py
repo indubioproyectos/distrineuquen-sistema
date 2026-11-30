@@ -90,6 +90,8 @@ class TestDeposito(RepartoMixin, AccountTestInvoicingCommon):
     # ------------------------------------------------------------ delivery
 
     def test_depot_delivery_cash_oldest_first(self):
+        # 19.0.1.129.75: the order of the flag OFF (flag ON: test_vf_s3.py)
+        self.env["ir.config_parameter"].sudo().set_param("distri_pedido.venta_flexible", "0")
         old = self._old_invoice(500)
         order = self._packed()
         invoice = order.distri_factura_auto_id

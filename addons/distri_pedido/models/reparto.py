@@ -651,7 +651,7 @@ class DistriRoute(models.Model):
 
     def _register_stop_cash(self, stop):
         """The cash of one visit as a customer payment in the route's journal,
-        applied oldest invoice first. Shared by the route settlement and the
+        applied oldest invoice first (129.75, flag ON: its own sale's first). Shared by the route settlement and the
         depot delivery (deposito.py)."""
         self.ensure_one()
         if not self.journal_id:
@@ -679,22 +679,9 @@ class DistriRoute(models.Model):
         return payment
 
     def _apply_oldest_first(self, payment, partner):
-        counterpart = payment.move_id.line_ids.filtered(
-            lambda l: l.account_id.account_type == "asset_receivable" and not l.reconciled)
-        if not counterpart:
-            return
-        open_lines = self.env["account.move.line"].search([
-            ("partner_id", "=", partner.id),
-            ("account_id", "=", counterpart.account_id.id),
-            ("parent_state", "=", "posted"),
-            ("reconciled", "=", False),
-            ("amount_residual", ">", 0),
-            ("move_id.move_type", "=", "out_invoice"),
-        ], order="date_maturity, date, id")
-        for line in open_lines:
-            if counterpart.reconciled:
-                break
-            (counterpart + line).reconcile()
+        """19.0.1.129.75: the one rule (models/imputacion.py). With the flag
+        ON a payment collected for a sale goes to that sale's voucher first."""
+        payment._distri_aplicar(partner)
 
     def _credit_received_returns(self):
         """Settle the returns: posted credit note, stock return if it came back.
