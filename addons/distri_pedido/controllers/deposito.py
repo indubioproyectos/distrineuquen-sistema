@@ -61,6 +61,7 @@ from ..models.comprobantes_mostrador import (
     ANSWER_LATER, ANSWER_UPLOAD, CTX_UPLOAD, LATER_ANSWER, bad_files_text, check_receipt_files,
     upload_summary)
 from ..models.deposito import ADMIN_GROUP, COUNTER_REASON
+from ..models.deposito_acreditar import depot_credit_text
 from ..models.reparto import DEPOT_RECEIPT_ANSWERS, DEPOT_TO_CASHIER, _money
 from ..models.reparto_cliente import today_ar
 from .caja import _dia, _firmado, _dif_class, _hora
@@ -449,6 +450,9 @@ class Deposito(http.Controller):
         message = "%s entregado a %s." % (order.name, order.partner_id.name)
         if results:
             message += " Comprobante: %s." % upload_summary(results)
+            credit = depot_credit_text(results)
+            if credit:
+                message += " " + credit
         elif answers.get("comprobante") == LATER_ANSWER and self._v137():
             message += " El comprobante queda a tu cargo hasta que llegue."
         if nv:
@@ -563,8 +567,9 @@ class Deposito(http.Controller):
                     promise.order_id, files, amount=promise.amount)
         except (UserError, AccessError, ValidationError) as exc:
             return self._refuse(exc, lambda text: self._reclamar(error=text, status=400))
-        return self._done("/deposito/reclamar", "%s: %s." % (
-            promise.order_id.name, upload_summary(results) or "nada nuevo"))
+        message = "%s: %s." % (promise.order_id.name, upload_summary(results) or "nada nuevo")
+        credit = depot_credit_text(results)
+        return self._done("/deposito/reclamar", (message + " " + credit) if credit else message)
 
     # ---------------------------------------------------------------- closing
 
