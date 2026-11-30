@@ -367,7 +367,8 @@ class Armado(http.Controller):
     def pedido(self, pedido_id, q="", error="", recien="", **kw):
         self._exigir_armador()
         pedido = self._pedido(pedido_id)
-        tomado = self._tomar_al_abrir(pedido)
+        # 19.0.1.129.59.1 (#10): opening the order only shows it; it is taken
+        # by «Empezar a armar» (tomar), never by looking at it
         # 19.0.1.129.42 (ui_v2): just finished: «Imprimir etiquetas» and
         # «Siguiente pedido» on the order itself
         recien = (recien == "1" and ui_v2_on(request.env) and pedido.distri_armado == "armado"
@@ -382,7 +383,6 @@ class Armado(http.Controller):
                     else "distri_pedido.armado_pedido")
         return self._render(template, self._base(
             pedido=pedido,
-            tomado=tomado,
             secciones=secciones,
             unidades=sum(renglones.mapped("distri_pedida")),
             unidad_rara=self._unidad_rara,
@@ -401,17 +401,6 @@ class Armado(http.Controller):
             recien=recien,
             siguiente=self._siguiente(pedido) if recien else None,
         ))
-
-    def _tomar_al_abrir(self, pedido):
-        """19.0.1.98.0 (audit 3b): opening an order nobody has takes it, one
-        tap less. Silent when it cannot (someone is saving it, it cannot be
-        packed): the page keeps its «Tomar pedido» button."""
-        if pedido.distri_armado != "pendiente" or pedido.state == "cancel":
-            return False
-        try:
-            return not pedido.distri_tomar()
-        except UserError:
-            return False
 
     def _actual(self, renglones):
         """The line to pack now: the first one not ticked nor short."""
@@ -448,7 +437,7 @@ class Armado(http.Controller):
         if pedido.state == "cancel":
             return "Este pedido se canceló."
         if pedido.distri_armado == "pendiente":
-            return "Primero tocá Tomar pedido."
+            return "Primero tocá «Empezar a armar»."
         if pedido.distri_armado == "armado":
             return "Este pedido ya está armado."
         return "Este pedido lo está armando %s." % pedido.distri_armador_id.name

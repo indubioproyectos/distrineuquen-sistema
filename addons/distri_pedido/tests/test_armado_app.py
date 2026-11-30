@@ -84,8 +84,11 @@ class TestArmadoApp(HttpCase):
         self.assertIn("/dn/dn.css?v=%s" % kit_version(), page.text)
         self.assertIn("/dn/armado.js?v=", page.text)
         self.assertIn('data-parent="/armado"', page.text)
-        # 19.0.1.98.0: opening an untaken order takes it
-        self.assertEqual(self.order.distri_armado, "en_armado")
+        # 19.0.1.129.59.1 (#10): opening an untaken order only shows it
+        self.assertEqual(self.order.distri_armado, "pendiente")
+        self.assertIn("Empezar a armar", page.text)
+        self._post("tomar")
+        page = self.url_open(self.url)
         self.assertIn("Terminar y facturar", page.text)
         self.assertEqual(page.headers["Cache-Control"], "no-store")
         lista = self.url_open("/armado")

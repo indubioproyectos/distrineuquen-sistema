@@ -1113,6 +1113,25 @@
     # (controllers/editar_venta.py), the kit face of the same wizard:
     # «Confirmar» and «Descartar» in the bar. «Corregir la venta» of the PC
     # layout goes to that screen for the editors. No model, no migration.
+    # 19.0.1.129.59.1 (quick tranche on production 129.59, 29/11/2026). The
+    # "version" key stays 19.0.1.129.59: Odoo refuses a manifest version of
+    # more than 5 parts (odoo.modules.module.adapt_version), and nothing here
+    # needs a migration script.
+    # #6 «Nueva venta»'s last page (phone and PC) offers «Enviar a la
+    # empresa» again (lost in 129.35; marked sent through /pedido/<token>/
+    # enviado-empresa) and «Enviar al cliente» on every live sale, counter
+    # and «Ya entregado» ones too. #5 GET /listas reads the customers'
+    # categories in one batch (models/listas_distri.py _categorias) and only
+    # the 200 rows it shows. #13/#14 the driver's visit shows each line's
+    # unit price and subtotal and «Ver / imprimir remito» (GET
+    # /reparto/api/remito: the route's driver or administración, the report's
+    # own check on top); the remito takes off what the driver reported as
+    # returned on the stop; the order card offers «Remito PDF» to who may
+    # print it. #10 opening an order in /armado no longer takes it: only
+    # «Empezar a armar» (the former «Tomar pedido») does. The typed WhatsApp
+    # of an order goes to a customer without one on assignment and on
+    # confirmation (never over a number, a staff number or another
+    # customer's). No model column, no migration, no data change.
     "depends": ["sale_management", "sale_stock", "website", "website_sale", "purchase",
                 "auth_signup", "auth_oauth", "mail_bot", "digest"],
     "data": ["security/grupos.xml", "security/listas.xml", "security/ir.model.access.csv", "security/reglas.xml", "views/sitio.xml", "views/producto.xml", "views/templates.xml", "views/portal.xml", "views/partner.xml", "views/cuenta.xml", "views/estado_cuenta.xml", "views/importar.xml", "views/categoria.xml", "views/roles.xml", "views/presentacion.xml", "views/presentacion_cobranza.xml", "views/presentacion_reparto.xml", "views/proyecto_paginas.xml", "views/presentacion_migracion.xml", "views/presentacion_presupuesto.xml", "views/proyecto.xml", "views/mercado_pago.xml", "views/whatsapp.xml", "views/factura.xml", "data/whatsapp_cron.xml", "views/privacidad.xml", "views/kit.xml", "views/armado.xml", "views/reparto.xml", "views/deudas_empleados.xml", "views/etiquetas.xml", "views/reparto_gps.xml", "views/reparto_app.xml", "views/deposito.xml", "views/despacho.xml", "views/socio_generico.xml", "views/cobros.xml", "views/pedido_whatsapp.xml", "views/whatsapp_cliente.xml", "views/revisar.xml", "views/comprobante_app.xml", "views/pedido_link.xml", "views/gastos_encomiendas.xml", "views/agilpedido_wa.xml", "views/agil_equivalencia.xml", "views/puesta_al_dia.xml", "views/revision_cliente.xml", "views/ajuste_cuenta.xml", "views/tarjeta_confirmacion.xml", "views/migracion.xml", "views/visor_chat.xml", "views/deudores.xml", "views/cuentas.xml", "views/cash_sheet.xml", "views/tablero.xml", "views/login.xml", "data/cobros_cron.xml", "data/zonas.xml", "data/parametros.xml", "data/proyecto.xml", "data/zona_horaria.xml", "data/encomiendas.xml", "data/ventas_sin_registrar.xml", "data/ajuste_cuenta.xml", "data/iconos.xml", "views/whatsapp_numero.xml", "views/catalogo_agil.xml", "data/catalogo_agil.xml", "views/respaldo.xml", "views/cobro.xml", "views/alta_revendedor.xml", "data/caja.xml", "views/caja.xml", "views/caja_backend.xml", "views/factura_sin_armar.xml",

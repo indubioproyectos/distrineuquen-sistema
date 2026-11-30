@@ -161,10 +161,11 @@ class TestSocioGenerico(GenericMixin, TransactionCase):
         self.env["ir.config_parameter"].sudo().set_param(
             "distri_pedido.pedido_requiere_whatsapp", "0")
         accion = asistente.action_asignar_y_aprobar()
-        # the wizard starts from the phone typed for the new customer
-        wa = self.env[accion["res_model"]].with_context(accion["context"]).create({})
-        self.assertEqual((wa.area, wa.number), ("299", "4112233"))
-        wa.action_save_confirm()
+        # 19.0.1.129.59.1: the phone typed on the order became the new
+        # customer's WhatsApp on assignment, so the confirmation no longer
+        # asks for it (before: the WhatsApp wizard, prefilled with it)
+        self.assertEqual(accion, {"type": "ir.actions.act_window_close"})
+        self.assertEqual(order.state, "sale")
         self.assertEqual(order.partner_id.distri_whatsapp, "+5492994112233")
         cliente = order.partner_id
         self.assertEqual(cliente.name, "Almacén Nuevo Web")

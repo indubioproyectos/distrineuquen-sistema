@@ -881,15 +881,13 @@ class NuevaVenta(http.Controller):
             raise NotFound()
         o = order.sudo()
         titulo, texto = self._titulo_texto(o)
-        enviar = ""
-        if o.distri_wa_state == "staff" and o._distri_wa_customer_number():
-            enviar = self._pedido()._url_enviar_al_cliente(
-                o, o.partner_id.name, o._distri_wa_customer_number())
+        envios = self._envios(o)
         pasos = {}
         if mostrador == "1" and ui_v2_on(request.env) and o.state == "sale":
             titulo, texto, pasos = self._pasos_mostrador(o)
         return self._render("distri_pedido.nueva_venta_hecho", {
-            "order": o, "titulo": titulo, "texto": texto, "enviar": enviar,
+            "order": o, "titulo": titulo, "texto": texto, "enviar": envios["enviar"],
+            "enviar_empresa": envios["enviar_empresa"], "enviado_url": envios["enviado_url"],
             "total": _money(o.amount_total),
             "factura": o._distri_factura_viva_texto() if o.state == "sale" else "",
             "mis_ventas": "/mis-ventas?" + urlencode({"q": o.name}),
@@ -903,6 +901,23 @@ class NuevaVenta(http.Controller):
     def _barra(self, order):
         from .editar_venta import barra
         return barra(order, "/nueva-venta/hecho/%s" % order.id)
+
+    def _envios(self, o):
+        """19.0.1.129.59.1 (#6): the WhatsApp sends of the last page, as
+        /pedido offered them before 19.0.1.129.35. «Enviar al cliente» on
+        every live sale (counter and «Ya entregado» sales never become
+        "staff"; without a number the seller picks the chat); «Enviar a la
+        empresa» until it is tapped (it posts to enviado_url)."""
+        if o.state == "cancel":
+            return {"enviar": "", "enviar_empresa": "", "enviado_url": ""}
+        pedido = self._pedido()
+        enviar = pedido._url_enviar_al_cliente(o, o.partner_id.name,
+                                               o._distri_wa_customer_number())
+        if not o._distri_company_send_missing():
+            return {"enviar": enviar, "enviar_empresa": "", "enviado_url": ""}
+        o._portal_ensure_token()
+        return {"enviar": enviar, "enviar_empresa": o._distri_company_url(),
+                "enviado_url": pedido._url_enviado_empresa(o)}
 
     @staticmethod
     def _titulo_texto(o):

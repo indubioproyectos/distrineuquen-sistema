@@ -233,30 +233,50 @@ class SaleOrderRemitoPrint(models.Model):
         order = self.sudo()
         stop = stop if stop is not None else order._distri_active_stop()
         pickings = order._distri_remitos()
+        # 19.0.1.129.59.1 (#14): what the driver reported as returned on the
+        # stop was not delivered: the remito shows the delivered quantities
+        returned = {}
+        for ret in (stop.sudo().return_ids if stop else ()):
+            returned[ret.order_line_id.id] = returned.get(ret.order_line_id.id, 0.0) + ret.quantity
+
+        def delivered(sale_line, qty):
+            back = min(returned.get(sale_line.id, 0.0), qty)
+            if back:
+                returned[sale_line.id] -= back
+            return qty - back
+
         lines = []
         for move in pickings.move_ids.filtered(lambda m: m.state == "done" and m.quantity):
             sale_line = move.sale_line_id
             unit = (sale_line.price_total / sale_line.product_uom_qty) \
                 if sale_line and sale_line.product_uom_qty else 0.0
+            qty = delivered(sale_line, move.quantity)
+            if qty <= 0:
+                continue
             lines.append({
-                "qty": move.quantity,
+                "qty": qty,
                 "product": move.product_id.with_context(display_default_code=False).display_name,
                 "price": unit,
-                "subtotal": unit * move.quantity,
+                "subtotal": unit * qty,
             })
         if not pickings:
             # not packed yet: the order as it was asked
             for line in order.order_line.filtered(lambda l: not l.display_type and l.product_uom_qty):
+                unit = line.price_total / line.product_uom_qty
+                qty = delivered(line, line.product_uom_qty)
+                if qty <= 0:
+                    continue
                 lines.append({
-                    "qty": line.product_uom_qty,
+                    "qty": qty,
                     "product": line.product_id.with_context(
                         display_default_code=False).display_name,
-                    "price": line.price_total / line.product_uom_qty,
-                    "subtotal": line.price_total,
+                    "price": unit,
+                    "subtotal": unit * qty,
                 })
         total = sum(l["subtotal"] for l in lines)
         if stop:
             to_collect, debt = _stop_amounts(stop)
+            to_collect -= stop.sudo().returns_amount
         else:
             to_collect, debt = order._distri_amount_to_collect(), order._distri_previous_debt()
         done = pickings.filtered("date_done")[-1:]
@@ -311,6 +331,14 @@ class SaleOrderRemitoPrint(models.Model):
     def action_distri_print_remito(self):
         self._distri_check_remito_access()
         return self.env.ref("distri_pedido.report_remito_pedido").report_action(self, config=False)
+
+    def _distri_may_print_remito(self):
+        """19.0.1.129.59.1: whether the current user passes the check below."""
+        try:
+            self._distri_check_remito_access()
+        except AccessError:
+            return False
+        return True
 
     def _distri_check_remito_access(self):
         """19.0.1.115.0: who prints an order's remito: administración and

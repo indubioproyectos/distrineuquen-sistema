@@ -175,3 +175,8 @@ from . import test_vf_s4b
 from . import test_vf_s4c
 from . import test_vf_su
 from . import test_vf_su2
+from . import test_v129_59_1_enviar
+from . import test_v129_59_1_listas
+from . import test_v129_59_1_remito_reparto
+from . import test_v129_59_1_armado
+from . import test_v129_59_1_whatsapp_cliente

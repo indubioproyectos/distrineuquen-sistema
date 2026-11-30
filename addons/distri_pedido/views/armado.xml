@@ -374,7 +374,7 @@
       en <b class="js-bultos"><t t-esc="pedido.distri_bultos"/> <t t-esc="'bulto' if pedido.distri_bultos == 1 else 'bultos'"/></b></t>.</span>
   </div>
   <div class="dn-banner" t-if="pedido.distri_armado == 'pendiente' and pedido.state != 'cancel'">
-    Tocá «Tomar pedido» para empezar a armarlo.
+    Tocá «Empezar a armar» para tomarlo: mirarlo no lo toma.
   </div>
 
   </template>
@@ -513,7 +513,7 @@
     <div t-if="pedido.distri_armado == 'pendiente' and pedido.state != 'cancel'" class="dn-foot dn-foot--one">
       <form method="post" data-fetch="tomar" t-att-action="'/armado/pedido/%s/tomar' % pedido.id">
         <input type="hidden" name="csrf_token" t-att-value="csrf_token"/>
-        <button type="submit" class="dn-btn dn-btn--lg">Tomar pedido</button>
+        <button type="submit" class="dn-btn dn-btn--lg">Empezar a armar</button>
       </form>
     </div>
     <div t-elif="puede_tocar" class="dn-foot">
@@ -588,7 +588,6 @@
     <div class="dn-top__extra arm-top-notas" t-if="pedido.distri_comentario or pedido.distri_nota_deposito"><t t-call="distri_pedido.armado_notas"/></div>
   </t>
   <t t-call="distri_pedido.armado_avisos"/>
-  <div class="dn-banner dn-banner--ok" t-if="tomado" role="status">Lo tomaste: es tuyo hasta que lo termines o lo dejes para más tarde.</div>
   <t t-call="distri_pedido.armado_pref"/>
 
   <main class="dn-main arm-main">
@@ -680,7 +679,7 @@
     <div t-if="pedido.distri_armado == 'pendiente' and pedido.state != 'cancel'" class="dn-foot dn-foot--one">
       <form method="post" data-fetch="tomar" t-att-action="'/armado/pedido/%s/tomar' % pedido.id">
         <input type="hidden" name="csrf_token" t-att-value="csrf_token"/>
-        <button type="submit" class="dn-btn dn-btn--lg">Tomar pedido</button>
+        <button type="submit" class="dn-btn dn-btn--lg">Empezar a armar</button>
       </form>
     </div>
     <div t-elif="puede_tocar" class="dn-foot">

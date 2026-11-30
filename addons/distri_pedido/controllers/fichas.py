@@ -313,6 +313,11 @@ class Fichas(http.Controller):
         if cuenta:
             acts.append({"label": "Estado de cuenta", "icon": "chart", "kind": "ghost",
                          "url": cuenta})
+        # 19.0.1.129.59.1 (#13): the order's remito, for who may print it
+        # (models/hoja_ruta.py _distri_check_remito_access)
+        if o.state == "sale" and order._distri_may_print_remito():
+            acts.append({"label": "Remito PDF", "icon": "doc", "kind": "ghost", "blank": True,
+                         "url": "/report/pdf/distri_pedido.remito_pedido_documento/%s" % o.id})
         return acts, liberar
 
     def _despacho_visible(self):

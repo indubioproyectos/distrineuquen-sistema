@@ -74,6 +74,10 @@ textarea.inp{resize:none}
 .lines{display:flex;flex-direction:column;gap:6px;font-size:15px;border-top:1px solid var(--line-2);padding-top:10px}
 .lines div{display:flex;gap:10px}
 .lines b{width:34px;text-align:right;flex:none}
+/* 19.0.1.129.59.1: unit price under the product, subtotal on the right */
+.lines .lpu{display:block;font-size:13px;color:var(--muted)}
+.lines .lsub{margin-left:auto;flex:none;font-weight:700;white-space:nowrap}
+.link.remito{display:inline-block;margin-top:6px}
 .sep{border-top:1px solid var(--line-2);padding-top:10px;display:flex;flex-direction:column;gap:8px}
 .q{font-size:15px;font-weight:800}
 .q small{font-size:13px;font-weight:600;color:var(--amber-text)}

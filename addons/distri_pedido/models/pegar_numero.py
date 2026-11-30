@@ -215,6 +215,14 @@ class DistriAsignarClientePegar(models.TransientModel):
         self._distri_pegado_buscar()
         return self._reabrir()
 
+    def _asignar(self, aprobar):
+        """19.0.1.129.59.1: a number pasted from the chat decides (stored or
+        not, per «Guardar»): the number typed on the order is not copied to
+        the customer then (sale.order._distri_copy_typed_whatsapp)."""
+        if read_pasted_phone(self.pegado)[0]:
+            self = self.with_context(distri_sin_copiar_whatsapp=True)
+        return super()._asignar(aprobar)
+
     def _despues_de_asignar(self, pedido, cliente):
         result = super()._despues_de_asignar(pedido, cliente)
         national, _error = read_pasted_phone(self.pegado)

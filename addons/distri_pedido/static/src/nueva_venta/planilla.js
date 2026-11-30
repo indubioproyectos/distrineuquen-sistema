@@ -1160,6 +1160,12 @@
     $('pl-h-pagos').hidden = !v.pagos.length;
     $('pl-h-enviar').hidden = !v.enviar;
     if (v.enviar) { $('pl-h-enviar').href = v.enviar; }
+    // 19.0.1.129.59.1 (#6): «Enviar a la empresa» until it is tapped
+    $('pl-h-empresa').hidden = !v.enviar_empresa;
+    if (v.enviar_empresa) {
+      $('pl-h-empresa').href = v.enviar_empresa;
+      $('pl-h-empresa').setAttribute('data-enviado-url', v.enviado_url || '');
+    }
     pintarPasos();
     // what the invoice still owes once delivered
     var saldo = $('pl-h-saldo');
@@ -1684,6 +1690,19 @@
   }
   $('pl-imprimir').addEventListener('click', imprimirRemito);
   $('pl-compartir').addEventListener('click', compartirRemito);
+  // 19.0.1.129.59.1 (#6): the tap marks the order «Enviado a la empresa»
+  // (the link still opens wa.me if the post fails)
+  $('pl-h-empresa').addEventListener('click', function () {
+    var link = $('pl-h-empresa');
+    var url = link.getAttribute('data-enviado-url');
+    if (!url) { return; }
+    try {
+      fetch(url, {method: 'POST', keepalive: true, credentials: 'same-origin'});
+    } catch (e) {
+      if (navigator.sendBeacon) { navigator.sendBeacon(url); }
+    }
+    setTimeout(function () { link.hidden = true; }, 0);
+  });
 
   $('pl-nueva').addEventListener('click', function () { reiniciar(false); });
   $('pl-b-nuevo').addEventListener('click', function () { reiniciar(false); });

@@ -275,9 +275,16 @@
 
   // 26/11/2026 (drivers): the order's products to check with the customer,
   // as the old visit screen had them; the first 4, the rest folded
+  // 19.0.1.129.59.1 (#13): each line with its unit price and subtotal;
+  // (#14) «Ver / imprimir remito» opens the order's remito as it is now
   function linesHtml(stop) {
     var lines = stop.lines || [];
-    function row(l) { return "<div><b>" + APP.qty(l.qty) + "</b><span>" + h(l.product) + "</span></div>"; }
+    function row(l) {
+      var unit = Number(l.unit_price) || 0;
+      return "<div><b>" + APP.qty(l.qty) + "</b><span>" + h(l.product) +
+        '<small class="lpu">' + money(unit) + " c/u</small></span>" +
+        '<span class="lsub">' + money(unit * (Number(l.qty) || 0)) + "</span></div>";
+    }
     var out = '<div class="card v2lines"><div class="split"><b>' + (stop.parcels || 0) +
       (stop.parcels === 1 ? " bulto" : " bultos") + '</b><span class="small muted">Controlá con el cliente</span></div>';
     if (lines.length) {
@@ -287,7 +294,7 @@
           '<div class="lines">' + lines.slice(4).map(row).join("") + "</div></details>";
       }
     }
-    return out + "</div>";
+    return out + APP.remitoLink(stop) + "</div>";
   }
 
   function visitHtml(stop) {

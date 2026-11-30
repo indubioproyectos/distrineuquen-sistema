@@ -282,6 +282,45 @@ class Reparto(http.Controller):
             ("X-Content-Type-Options", "nosniff"),
         ])
 
+    @http.route("/reparto/api/remito", type="http", auth="user", methods=["GET"],
+                sitemap=False)
+    def remito(self, stop=None, **kw):
+        """19.0.1.129.59.1 (#14): «Ver / imprimir remito» of a visit, the PDF
+        of the stop's order as it is now (models/hoja_ruta.py: the delivered
+        quantities). Only a stop of the driver's own routes (_driver_stop),
+        or any route stop for administración; the report checks who prints
+        it once more (a wholesale customer's stays with administración)."""
+        user = request.env.user
+        admin = user.has_group("distri_pedido.grupo_administracion") \
+            or user.has_group("base.group_system")
+        if not (self._is_driver() or admin):
+            raise Forbidden()
+        Route = request.env["distri.route"]
+        found = Route._driver_stop(user, stop)
+        if not found and admin:
+            try:
+                wanted = int(stop or 0)
+            except (TypeError, ValueError):
+                wanted = 0
+            found = request.env["distri.route.stop"].sudo().browse(wanted).exists() \
+                if wanted > 0 else found
+            found = found.filtered(lambda s: s.route_id.kind == "route")
+        if not found:
+            raise NotFound()
+        order = found.order_id.with_user(user)
+        if not order._distri_may_print_remito():
+            raise Forbidden()
+        pdf, kind = request.env["ir.actions.report"].with_user(user)._render_qweb_pdf(
+            "distri_pedido.report_remito_pedido", order.ids)
+        name = "Remito %s.pdf" % (order.sudo().name or "").replace("/", "-")
+        return request.make_response(pdf, headers=[
+            # html only where wkhtmltopdf is skipped (tests)
+            ("Content-Type", "application/pdf" if kind == "pdf" else "text/html; charset=utf-8"),
+            ("Content-Disposition", http.content_disposition(name, "inline")),
+            ("Cache-Control", "no-store"),
+            ("X-Content-Type-Options", "nosniff"),
+        ])
+
     @http.route("/reparto/api/reopen", type="http", auth="user", methods=["POST"],
                 csrf=False, sitemap=False)
     def reopen(self, **kw):
