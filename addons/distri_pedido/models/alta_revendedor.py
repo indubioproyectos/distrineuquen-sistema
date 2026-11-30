@@ -284,13 +284,17 @@ class ResPartnerAltaRevendedor(models.Model):
         }
 
     def _distri_enable_reseller(self, pricelist):
+        # imported here: listas_distri loads later (models/__init__.py order)
+        from .listas_distri import puede_listas
         self._distri_check_enable_rights()
         for partner in self.commercial_partner_id:
-            partner.sudo().write({
+            partner.sudo().with_context(distri_lista_sin_marca=True).write({
                 "distri_lista_oculta": True,
                 "property_product_pricelist": pricelist.id,
                 "distri_alta_estado": "habilitado",
             })
+            # 19.0.1.129.88: enabled by «Listas y accesos», the list is confirmed
+            partner._distri_lista_marcar(confirmar=puede_listas(self.env.user))
             partner._distri_close_alta_activities("Habilitado por %s" % self.env.user.name)
             partner.message_post(body=Markup(
                 "Revendedor <b>habilitado</b> por %s: lista %s.") % (

@@ -197,3 +197,4 @@ from . import test_v129_84_reconfirmar
 from . import test_v129_85_editar_entrega
 from . import test_v129_86_editar_cliente
 from . import test_v129_87_editar_cliente_pantalla
+from . import test_v129_88_lista_confirmada

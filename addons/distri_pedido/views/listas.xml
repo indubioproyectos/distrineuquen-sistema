@@ -41,6 +41,8 @@
           <option t-att-value="c[0]" t-att-selected="'selected' if cat == c[0] else None" t-esc="c[1]"/>
         </t>
         <option t-att-value="a_revisar" t-att-selected="'selected' if cat == a_revisar else None">A revisar</option>
+        <!-- 19.0.1.129.88: the lists nobody confirmed yet -->
+        <option t-att-value="sin_confirmar" t-att-selected="'selected' if cat == sin_confirmar else None">Sin confirmar (<t t-esc="n_sin_confirmar"/>)</option>
       </select>
       <button type="submit" class="dn-btn dn-btn--secondary">Buscar</button>
     </form>
@@ -54,6 +56,8 @@
           </span>
           <span t-att-class="'dn-chip ' + ('dn-chip--warn' if f['categoria'] == a_revisar else ('dn-chip--neutral' if f['categoria'] == general else 'dn-chip--ok'))"
                 t-esc="f['categoria_nombre']"/>
+          <span t-if="f['estado'] == 'preasignada'" class="dn-chip dn-chip--warn ls-estado">Preasignada</span>
+          <span t-elif="f['estado'] == 'confirmada'" class="dn-chip dn-chip--ok ls-estado">Confirmada</span>
         </a>
       </li>
     </ul>
@@ -81,6 +85,13 @@
   </t>
   <main class="dn-main">
     <div t-if="cat_actual == a_revisar" class="dn-banner dn-banner--warn">La lista y la marca de lista oculta de este cliente no coinciden con ninguna de las listas. Elegí la que corresponde.</div>
+    <!-- 19.0.1.129.88: «Preasignada / Confirmada» -->
+    <form t-if="marca and marca['estado'] == 'preasignada'" method="post" t-att-action="'/listas/cliente/%s/confirmar' % socio.id" class="dn-banner dn-banner--warn ls-marca">
+      <input type="hidden" name="csrf_token" t-att-value="csrf_token"/>
+      <span><b>Lista preasignada:</b> la puso el sistema (o alguien fuera de «Listas y accesos») y nadie la confirmó. Si está bien, confirmala; si no, elegí otra abajo.</span>
+      <button type="submit" class="dn-btn">Confirmar lista</button>
+    </form>
+    <p t-elif="marca" class="ls-marca"><span class="dn-chip dn-chip--ok">Confirmada por <t t-esc="marca['quien']"/> el <t t-esc="marca['cuando']"/></span></p>
     <form method="get" t-att-action="'/listas/cliente/%s' % socio.id" class="dn-card ls-form">
       <!-- 19.0.1.129.70: «Categoría» first; Cigarrillos and May general only
            for «Distribuidoras» (shown by listas.css :has); 19.0.1.129.72:

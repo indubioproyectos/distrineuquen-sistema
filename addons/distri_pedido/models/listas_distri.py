@@ -221,6 +221,9 @@ NOMBRE_CATEGORIA = dict(CATEGORIAS)
 # the way the hidden «May» section was given before 129.52, or a base list)
 A_REVISAR = "revisar"
 NOMBRE_CATEGORIA[A_REVISAR] = "A revisar"
+# 19.0.1.129.88: the /listas filter of the customers whose list nobody
+# confirmed (res.partner.distri_lista_estado, models/lista_confirmada.py)
+SIN_CONFIRMAR = "sin_confirmar"
 
 
 def _si(valor):
@@ -1159,7 +1162,10 @@ class DistriListas(models.AbstractModel):
         if oculta_antes != oculta:
             cambios["distri_lista_oculta"] = oculta
         if cambios:
-            socio.write(cambios)
+            socio.with_context(distri_lista_sin_marca=True).write(cambios)
+        # 19.0.1.129.88: applied by the group, the list is confirmed
+        confirmada = socio._distri_lista_marcar(confirmar=puede_listas(usuario),
+                                                cambio=bool(cambios), chatter=not cambios)
         abiertos = self._pedidos_abiertos(socio)
         pedido_ids = {int(i) for i in pedido_ids or () if str(i).isdigit()}
         actualizados = []
@@ -1185,6 +1191,8 @@ class DistriListas(models.AbstractModel):
                     lista_antes.name or "General", destino.name))
                 renglones.append(Markup("Lista oculta: %s → <b>%s</b>") % (
                     "sí" if oculta_antes else "no", "sí" if oculta else "no"))
+                if confirmada:
+                    renglones.append(Markup("<b>Lista confirmada</b> por %s.") % usuario.name)
             if actualizados:
                 renglones.append(Markup("Pedidos con precios actualizados: %s")
                                  % ", ".join(actualizados))
@@ -1193,6 +1201,33 @@ class DistriListas(models.AbstractModel):
                 usuario.name, (" (%s)" % origen) if origen else "",
                 Markup("<br/>").join(renglones)))
         return {"cambio": bool(cambios), "pedidos": actualizados}
+
+    @api.model
+    def _confirmar_lista(self, socio):
+        """19.0.1.129.88: «Confirmar lista»: keeps the customer's list and
+        marks it confirmed by the current user, now (chatter line). Group
+        only; a customer on plain General has nothing to confirm. Returns
+        whether it confirmed (False: already confirmed by him)."""
+        check_listas(self.env)
+        socio = self._socio(socio)
+        if self._categoria(socio)[0] == GENERAL:
+            raise UserError("Este cliente tiene la lista General: no hay nada que confirmar.")
+        return bool(socio._distri_lista_marcar(confirmar=puede_listas(self.env.user),
+                                               cambio=False))
+
+    @api.model
+    def _migrar_lista_preasignada(self):
+        """19.0.1.129.88 (owner), idempotent: every active customer of /listas
+        whose list is not plain General and has no mark yet becomes
+        «preasignada» (the lists the move to the new lists gave them).
+        Returns the partners marked."""
+        Partner = self.env["res.partner"].sudo()
+        socios = Partner.search(self._dominio_clientes()
+                                + [("distri_lista_estado", "=", False)], order="name, id")
+        categorias = self._categorias(socios)
+        socios = socios.filtered(lambda s: categorias[s.id][0] != GENERAL)
+        socios.write({"distri_lista_estado": "preasignada"})
+        return socios
 
     @api.model
     def _clientes(self, texto="", categoria=""):
@@ -1224,18 +1259,28 @@ class DistriListas(models.AbstractModel):
             filas.append({"socio": socio, "categoria": cat,
                           "categoria_nombre": NOMBRE_CATEGORIA[cat],
                           "lista": lista.name or "General",
-                          "acceso": bool(socio.distri_usuario_id)})
+                          "acceso": bool(socio.distri_usuario_id),
+                          "estado": socio.distri_lista_estado or ""})
         return filas
+
+    @api.model
+    def _sin_confirmar_count(self):
+        """19.0.1.129.88: how many customers of /listas wait for «Confirmar»."""
+        return self.env["res.partner"].sudo().search_count(
+            self._dominio_clientes() + [("distri_lista_estado", "=", "preasignada")])
 
     @api.model
     def _clientes_pagina(self, texto="", categoria="", limite=200):
         """19.0.1.129.59.1 (#5): (the first `limite` rows, how many there
-        are). Without a category filter only the page is read."""
-        if categoria:
+        are). Without a category filter only the page is read; 19.0.1.129.88:
+        «Sin confirmar» (SIN_CONFIRMAR) is a filter of the search."""
+        if categoria and categoria != SIN_CONFIRMAR:
             filas = self._clientes(texto, categoria)
             return filas[:limite], len(filas)
         Partner = self.env["res.partner"].sudo()
         dominio = self._dominio_clientes(texto)
+        if categoria == SIN_CONFIRMAR:
+            dominio += [("distri_lista_estado", "=", "preasignada")]
         socios = Partner.search(dominio, order="name, id", limit=limite)
         return self._filas_clientes(socios), Partner.search_count(dominio)
 
@@ -1658,6 +1703,10 @@ class DistriListas(models.AbstractModel):
         filas = self._leer_csv(contenido)
         aplicadas = 0
         for fila in filas:
+            if fila["estado"] == "igual" and fila["socio"]._distri_lista_marcar(
+                    confirmar=puede_listas(self.env.user), cambio=False):
+                # 19.0.1.129.88: the same list, stated by the group: confirmed
+                fila["mensaje"] = "Sin cambios: lista confirmada."
             if fila["estado"] != "ok":
                 continue
             self._aplicar_categoria(fila["socio"], fila["categoria"], fila["lista_id"],

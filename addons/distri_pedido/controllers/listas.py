@@ -30,9 +30,10 @@ from odoo.http import request
 
 from ..models.listas_distri import (
     A_REVISAR, CATEGORIAS, CIGARRILLOS, GENERAL, LISTAS_CIGARRILLOS, NOMBRE_CATEGORIA, OTRA,
-    PERSONAL_POR_CLAVE, TIPOS, ajustes_de, categoria_actual, categoria_de, categoria_de_tipo,
+    PERSONAL_POR_CLAVE, SIN_CONFIRMAR, TIPOS, ajustes_de, categoria_actual, categoria_de, categoria_de_tipo,
     especial_de, plata, puede_listas, tipo_de,
 )
+from ..models.lista_confirmada import marca_lista
 from .kit import kit_context, page_nav
 
 PESTANAS = (("clientes", "Clientes", "/listas"), ("cigarrillos", "Cigarrillos", "/listas/cigarrillos"),
@@ -101,6 +102,7 @@ class ListasAccesos(http.Controller):
             # the «Precio especial» checkbox
             "cigarrillos": CIGARRILLOS, "tipos": TIPOS,
             "a_revisar": A_REVISAR, "general": GENERAL, "otra": OTRA,
+            "sin_confirmar": SIN_CONFIRMAR,
         }
         base.update(values)
         html = request.env["ir.qweb"]._render(template, base)
@@ -113,11 +115,12 @@ class ListasAccesos(http.Controller):
     @http.route("/listas", type="http", auth="user", methods=["GET"], sitemap=False)
     def clientes(self, q="", cat="", **kw):
         Listas = self._check()
-        cat = cat if cat in NOMBRE_CATEGORIA else ""
+        cat = cat if cat in NOMBRE_CATEGORIA or cat == SIN_CONFIRMAR else ""
         # 19.0.1.129.59.1 (#5): only the 200 rows shown are read
         filas, total = Listas._clientes_pagina(q, cat, limite=200)
         return self._page("distri_pedido.listas_clientes_page", "clientes", {
-            "filas": filas, "total": total, "q": q, "cat": cat})
+            "filas": filas, "total": total, "q": q, "cat": cat,
+            "n_sin_confirmar": Listas._sin_confirmar_count()})
 
     def _socio(self, socio_id):
         socio = request.env["res.partner"].sudo().browse(socio_id).exists()
@@ -144,12 +147,26 @@ class ListasAccesos(http.Controller):
     @http.route("/listas/cliente/<int:socio_id>", type="http", auth="user", methods=["GET"],
                 sitemap=False)
     def cliente(self, socio_id, categoria="", lista="", hecho="", cig="", mg="", tipo="", esp="",
-                **kw):
+                confirmada="", **kw):
         self._check()
         categoria = self._categoria_pedida(categoria, cig, mg, lista, tipo, esp)
-        return self._cliente_page(self._socio(socio_id), categoria, lista, hecho)
+        return self._cliente_page(self._socio(socio_id), categoria, lista, hecho,
+                                  confirmada=confirmada)
 
-    def _cliente_page(self, socio, categoria="", lista="", hecho="", error_msg=""):
+    @http.route("/listas/cliente/<int:socio_id>/confirmar", type="http", auth="user",
+                methods=["POST"], sitemap=False)
+    def cliente_confirmar(self, socio_id, **kw):
+        """19.0.1.129.88: «Confirmar lista», the customer keeps his list."""
+        Listas = self._check()
+        socio = self._socio(socio_id)
+        try:
+            Listas._confirmar_lista(socio)
+        except (UserError, AccessError) as exc:
+            request.env.cr.rollback()
+            return self._cliente_page(socio, error_msg=exc.args[0] if exc.args else str(exc))
+        return request.redirect("/listas/cliente/%s?confirmada=1" % socio.id, 303)
+
+    def _cliente_page(self, socio, categoria="", lista="", hecho="", error_msg="", confirmada=""):
         Listas = request.env["distri.listas"]
         cat_actual, lista_actual = Listas._categoria(socio)
         cig_elegido, mg_elegido = ajustes_de(categoria or cat_actual)
@@ -167,7 +184,9 @@ class ListasAccesos(http.Controller):
             "cig_elegido": cig_elegido or "ninguno", "mg_elegido": mg_elegido,
             "tipo_elegido": tipo_de(categoria or cat_actual) or "mayorista",
             "esp_elegido": especial_de(categoria or cat_actual),
-            "ok": "Listo: lista aplicada." if hecho else ""})
+            "marca": marca_lista(socio.commercial_partner_id),
+            "ok": "Listo: lista aplicada." if hecho else
+                  ("Listo: lista confirmada." if confirmada else "")})
 
     @http.route("/listas/cliente/<int:socio_id>", type="http", auth="user", methods=["POST"],
                 sitemap=False)

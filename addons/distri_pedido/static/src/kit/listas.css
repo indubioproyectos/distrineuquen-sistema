@@ -62,3 +62,6 @@ a.ls-row:active{background:var(--dn-tint)}
   .ls-tabla--grilla td>*{grid-column:2;min-width:0}
   .ls-tabla--grilla .ls-precio{width:100%;min-width:0;max-width:none}
 }
+/* 19.0.1.129.88: «Preasignada / Confirmada» banner with «Confirmar lista» */
+.ls-marca{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0}
+.ls-marca > span{flex:1;min-width:200px}
