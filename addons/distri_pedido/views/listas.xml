@@ -334,7 +334,7 @@
           <span t-if="f['tiene_usuario']" class="ls-meta">Usuario <b class="ls-mono" t-esc="f['login']"/> ·
             <t t-if="f['ultimo']">último ingreso <t t-esc="f['ultimo']"/></t><t t-else="">nunca entró</t>
             <t t-if="f['debe_cambiar']"> · tiene que cambiar la contraseña</t></span>
-          <span t-else="" class="ls-meta">Sin acceso web<t t-if="not f['cuit']"> · sin CUIT: el usuario se arma con el código</t></span>
+          <span t-else="" class="ls-meta">Sin acceso web</span>
         </div>
         <span t-if="f['tiene_usuario'] and f['activo']" class="dn-chip dn-chip--ok">Activo</span>
         <span t-elif="f['tiene_usuario']" class="dn-chip dn-chip--neutral">Desactivado</span>
