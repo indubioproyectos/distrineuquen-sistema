@@ -32,10 +32,16 @@ read later writes. When the file is read (`_distri_file_values`):
 - no amount read: the typed one becomes the receipt amount («Revisar
   importe»: only one source, a person confirms it looking at the photo);
 - the same amount (AMOUNT_TOLERANCE): the receipt amount, «Leído»;
-- a different amount: the read one stays as the receipt amount, never
-  silently replaced, and the receipt is flagged for administración
+- a different amount: the receipt is flagged for administración
   («Cargado: $ X · leído: $ Y» on the receipt list/form and on the card of
   the collections board) until somebody types the amount («Cargado a mano»).
+  The read one stays as the receipt amount when the reading is sure
+  («high»); a doubtful reading («low») gives way to the typed one
+  (19.0.1.129.93: a Naranja X «$ 55.000» read as «$ 33.000» kept the read
+  amount and missed its $ 55.000 income). A sure reading also gives way
+  when a pending Mercado Pago income of exactly the typed amount came in
+  within TYPED_INCOME_WINDOW of the time on the receipt and the receipt is
+  not addressed to another account (`_distri_typed_income`).
 
 An amount typed by administración on the receipt («Cargado a mano») still
 wins over both. «Subidos hoy por vos» shows the typed amount at once, before
@@ -89,7 +95,8 @@ from psycopg2 import IntegrityError
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, UserError
 
-from .cobros import AMOUNT_TOLERANCE, CONFIDENCE_HIGH, CONFIDENCE_LOW
+from .cobros import AMOUNT_TOLERANCE, CONFIDENCE_HIGH, CONFIDENCE_LOW, digits, own_account
+from .ocr_comprobante import local_to_utc
 from .reparto_cliente import AR_TZ, today_ar
 
 _logger = logging.getLogger(__name__)
@@ -110,6 +117,10 @@ UPLOAD_PROFILE = "Subido por el personal"
 MAX_FILE_BYTES = 10 * 1024 * 1024
 MAX_FILES = 10
 STAGE_HOURS = 24
+# A sure reading that differs from the typed amount gives way to it when a
+# pending income of exactly the typed amount came in this close to the time
+# read on the receipt (`_distri_typed_income`).
+TYPED_INCOME_WINDOW = timedelta(minutes=5)
 # (magic, mime, message type, extension)
 _KINDS = (
     (b"\xff\xd8\xff", "image/jpeg", "image", "jpg"),
@@ -250,6 +261,9 @@ class WhatsappMessageUpload(models.Model):
                          "confirmá el importe mirando la foto.")
     distri_amount_typed_note = fields.Char(
         string="Importe cargado y leído", compute="_compute_distri_amount_typed_differs")
+    distri_amount_typed_kept = fields.Boolean(
+        string="Quedó el importe cargado", compute="_compute_distri_amount_typed_differs",
+        help="El importe cargado y el leído difieren y el comprobante quedó con el cargado.")
     distri_upload_attempt_count = fields.Integer(
         string="Intentaron subirlo de nuevo", compute="_compute_distri_upload_attempt_count",
         help="Veces que alguien quiso subir este mismo archivo desde «Subir comprobante» y no "
@@ -277,12 +291,15 @@ class WhatsappMessageUpload(models.Model):
         action["context"] = {}
         return action
 
-    @api.depends("distri_amount_typed", "distri_read_amount", "distri_amount_confidence")
+    @api.depends("distri_amount_typed", "distri_read_amount", "distri_amount_confidence",
+                 "distri_amount")
     def _compute_distri_amount_typed_differs(self):
         from .reparto import _money
         for msg in self:
             typed, read = msg.distri_amount_typed, msg.distri_read_amount
             differs = bool(typed and read and abs(typed - read) > AMOUNT_TOLERANCE)
+            msg.distri_amount_typed_kept = differs and abs(
+                (msg.distri_amount or 0.0) - typed) <= AMOUNT_TOLERANCE
             # settled once a person typed the amount on the receipt
             msg.distri_amount_typed_differs = differs and msg.distri_amount_confidence != "manual"
             msg.distri_amount_typed_note = (
@@ -319,11 +336,35 @@ class WhatsappMessageUpload(models.Model):
             sure = reading.get("amount_confidence") == CONFIDENCE_HIGH
             vals.update(distri_amount=read if sure else typed,
                         distri_amount_confidence=CONFIDENCE_HIGH)
-        elif read:
+        elif read and reading.get("amount_confidence") == CONFIDENCE_HIGH \
+                and not self._distri_typed_income(typed, reading):
             vals.update(distri_amount=read, distri_amount_confidence=CONFIDENCE_LOW)
+        elif read and self.distri_receipt_state not in (False, "pending", "no_money"):
+            # already matched, credited or closed: the reading never moves it
+            vals.pop("distri_amount", None)
+            vals.update(distri_amount_confidence=CONFIDENCE_LOW)
         else:
             vals.update(distri_amount=typed, distri_amount_confidence=CONFIDENCE_LOW)
         return vals
+
+    def _distri_typed_income(self, typed, reading):
+        """A pending Mercado Pago income of exactly the typed amount within
+        TYPED_INCOME_WINDOW of the time read on the receipt, and the receipt
+        is not addressed to another account: the typed amount is the one
+        that arrived, whatever the reading says."""
+        self.ensure_one()
+        when = local_to_utc(reading.get("date"), AR_TZ) or self.distri_receipt_date
+        if not when:
+            return False
+        own = own_account(self.env)
+        accounts = [v for v in (reading.get("dest_cuit"), reading.get("destination")) if v]
+        if accounts and not any(digits(v) in own or v.lower() in own for v in accounts):
+            return False
+        return bool(self.env["distri.mp.collection"].sudo().search_count([
+            ("kind", "=", "income"), ("state", "=", "draft"), ("receipt_id", "=", False),
+            ("amount", ">=", typed - AMOUNT_TOLERANCE), ("amount", "<=", typed + AMOUNT_TOLERANCE),
+            ("date", ">=", when - TYPED_INCOME_WINDOW), ("date", "<=", when + TYPED_INCOME_WINDOW),
+        ], limit=1))
 
     def _distri_use_typed_amount(self):
         """The file could not be read: the typed amount is the receipt
@@ -888,6 +929,8 @@ class DistriMpCollectionUpload(models.Model):
 
     receipt_amount_typed_note = fields.Char(
         related="receipt_id.distri_amount_typed_note", string="Importe cargado y leído")
+    receipt_amount_typed_kept = fields.Boolean(
+        related="receipt_id.distri_amount_typed_kept", string="Quedó el importe cargado")
 
     def action_receipt_rotate_right(self):
         self.ensure_one()

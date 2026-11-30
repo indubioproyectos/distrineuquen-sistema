@@ -34,6 +34,7 @@ import subprocess
 import threading
 import time
 import unicodedata
+from collections import Counter
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 
@@ -476,12 +477,12 @@ OCR_SECOND_READINGS = (
 SECOND_READING_MIN_AMOUNT = 1000
 
 
-def _tsv_words(image, lang=OCR_LANG, psm=3, timeout=OCR_TIMEOUT):
+def _tsv_words(image, lang=OCR_LANG, psm=3, timeout=OCR_TIMEOUT, config=()):
     """Words of the image: (left, top, width, height, conf, text)."""
     buffer = io.BytesIO()
     image.save(buffer, format="PNG")
     result = subprocess.run(
-        ["tesseract", "stdin", "stdout", "-l", lang, "--psm", str(psm), "tsv"],
+        ["tesseract", "stdin", "stdout", "-l", lang, "--psm", str(psm), *config, "tsv"],
         input=buffer.getvalue(), capture_output=True, timeout=timeout, check=True,
         env=TESSERACT_ENV, preexec_fn=_die_with_parent)
     lines = result.stdout.decode("utf-8", "replace").splitlines()
@@ -523,33 +524,114 @@ def ocr_image(data, lang=OCR_LANG, change=None, psm=3):
     """(text, mean word confidence 0-100) of a photo. ("", 0.0) if it cannot
     be read or Tesseract is missing. `change` and `psm`: a second reading
     (OCR_SECOND_READINGS)."""
-    if not data:
+    _image, words = _ocr_words(data, lang, change, psm)
+    if not words:
         return "", 0.0
+    confidence = sum(w[4] for w in words) / len(words)
+    return _lines_from_words(words), confidence
+
+
+def _ocr_words(data, lang=OCR_LANG, change=None, psm=3):
+    """(prepared image, words) of a photo; (None, []) when it cannot be read."""
+    if not data:
+        return None, []
     if not ocr_available():
         _logger.warning("Receipt OCR: tesseract is not installed")
-        return "", 0.0
+        return None, []
     timeout = _pass_timeout()
     if not timeout:
-        return "", 0.0
+        return None, []
     try:
         image = _prepare(data)
         if change:
             image = change(image)
         timeout = _pass_timeout()
         if not timeout:
-            return "", 0.0
-        words = _tsv_words(image, lang, psm, timeout=timeout)
+            return None, []
+        return image, _tsv_words(image, lang, psm, timeout=timeout)
     except Exception as exc:  # a broken photo is still a receipt to look at
         if ocr_time_left() is not None and ocr_time_left() < 0.3:
             _deadline.gave_up = True
             _logger.info("Receipt OCR: gave up at the time cap (%s)", type(exc).__name__)
-            return "", 0.0
+            return None, []
         _logger.info("Receipt OCR failed (%s: %s)", type(exc).__name__, exc)
-        return "", 0.0
-    if not words:
-        return "", 0.0
-    confidence = sum(w[4] for w in words) / len(words)
-    return _lines_from_words(words), confidence
+        return None, []
+
+
+# Naranja X (19.0.1.129.93): the app draws the amount big and bold, with a
+# small «$» before it and the cents «00» raised after it. Read with the whole
+# page, Tesseract glues the «$» to the first digit («$ 8.890» -> «$58.890»)
+# or reads a bold «5» as «3» («$ 55.000» -> «$33.000»), and every second
+# reading repeats the mistake, so it even passed the double check. The line
+# of the amount (between «Enviaste» and the date) is read again alone, as
+# one line of digits, cut at three margins and by the English and the
+# Spanish models: six short readings. When at least three of them say the
+# same amount, and no other amount as often, that is the amount. Measured
+# on 465 Naranja X photos of production with a known amount: 442 right with
+# the page alone, 462 with the band, none right made wrong; any single band
+# reading breaks some (the band is sensitive to the margin).
+NARANJA_BANK = "Naranja X"
+NARANJA_BAND_MARGINS = (0.0, 0.1, 0.2)
+NARANJA_BAND_AGREE = 3
+_NARANJA_LABEL = re.compile(r"^envias", re.IGNORECASE)
+_NARANJA_DATE = re.compile(r"\d/|:\d\d")
+_NARANJA_BAND_CONFIG = ("-c", "tessedit_char_whitelist=$0123456789.,")
+# «56.850», «5.480», «400.000» or, without the dot, «8890»; the raised
+# cents come after a space or not at all («55.000 00», «55.00000»)
+_NARANJA_BAND_AMOUNT = re.compile(r"(?<![\d.,])(\d{1,3}(?:[.,]\d{3})+|\d{1,7})(?![\d,]|\.\d)")
+# a dot or comma that is not between two digits is noise («..89.620 .»)
+_LOOSE_SEPARATOR = re.compile(r"(?<!\d)[.,]+|[.,]+(?!\d)")
+
+
+def naranja_band_amount(text):
+    """The amount of the text read in the Naranja X amount band, or 0.0."""
+    text = _LOOSE_SEPARATOR.sub(" ", (text or "").replace("$", " "))
+    match = _NARANJA_BAND_AMOUNT.search(text)
+    if not match:
+        return 0.0
+    return float(re.sub(r"\D", "", match.group(1)))
+
+
+def naranja_band_vote(amounts):
+    """The amount at least NARANJA_BAND_AGREE band readings gave, when no
+    other amount was given as often; else 0.0."""
+    counts = Counter(a for a in amounts if a).most_common(2)
+    if not counts or counts[0][1] < NARANJA_BAND_AGREE \
+            or (len(counts) > 1 and counts[1][1] == counts[0][1]):
+        return 0.0
+    return counts[0][0]
+
+
+def _naranja_amount(image, words):
+    """The Naranja X amount read again from the line of the amount alone
+    (see NARANJA_BAND_MARGINS), or 0.0. `image` and `words`: the page as
+    `_ocr_words` gives it (read again: the band needs the word boxes)."""
+    label = next((w for w in words if _NARANJA_LABEL.match(w[5])), None)
+    if label is None or image is None:
+        return 0.0
+    top, height = label[1], label[3]
+    # the words between the label and the date line («25/NOV/2026 - 09:02 h»)
+    dates = [w[1] for w in words if w[1] > top + height * 2 and _NARANJA_DATE.search(w[5])]
+    bottom = min(dates + [top + height * 6])
+    line = [w for w in words if w[1] > top + height and w[1] + w[3] < bottom + 2]
+    if not line:
+        return 0.0
+    first, last = min(w[1] for w in line), max(w[1] + w[3] for w in line)
+    amounts = []
+    for margin in NARANJA_BAND_MARGINS:
+        pad = int((last - first) * margin)
+        band = image.crop((0, max(0, first - pad), image.width, last + pad))
+        for lang in (OCR_ARBITER_LANG, OCR_LANG):
+            timeout = _pass_timeout()
+            if not timeout:
+                return 0.0
+            try:
+                found = _tsv_words(band, lang, 7, timeout=timeout, config=_NARANJA_BAND_CONFIG)
+            except Exception as exc:
+                _logger.info("Receipt OCR: Naranja X band failed (%s)", type(exc).__name__)
+                return 0.0
+            amounts.append(naranja_band_amount(" ".join(w[5] for w in found)))
+    return naranja_band_vote(amounts)
 
 
 def differs_only_by_3_and_8(first, second):
@@ -596,7 +678,15 @@ def read_image(data, double_check=True, **parse_kwargs):
     text, confidence = ocr_image(data)
     reading = parse_receipt(text, confidence, **parse_kwargs) if text else {}
     amount = reading.get("amount") or 0.0
-    if amount and "3" in "%.2f" % amount:
+    band = _naranja_amount(*_ocr_words(data)) if reading.get("bank") == NARANJA_BANK else 0.0
+    if band and not band < MAX_AMOUNT:
+        band = 0.0
+    if band and abs(band - amount) >= 0.5:
+        amount = reading["amount"] = band
+        reading["amount_band"] = True
+        # the page read no amount at all: only a suggestion
+        reading["amount_confidence"] = reading.get("amount_confidence") or CONFIDENCE_LOW
+    if amount and "3" in "%.2f" % amount and not band:
         other_text, other_confidence = ocr_image(data, OCR_ARBITER_LANG)
         other = parse_receipt(other_text, other_confidence, **parse_kwargs) if other_text else {}
         if other.get("amount") and differs_only_by_3_and_8(amount, other["amount"]):
@@ -605,7 +695,8 @@ def read_image(data, double_check=True, **parse_kwargs):
     if not double_check:
         return text, confidence, reading
     seconds = []
-    for change, psm in OCR_SECOND_READINGS:
+    # two band readings that agree are the double check of a Naranja X amount
+    for change, psm in () if band else OCR_SECOND_READINGS:
         other_text, other_confidence = ocr_image(data, change=change, psm=psm)
         other = parse_receipt(other_text, other_confidence, **parse_kwargs) \
             if other_text else {}
@@ -616,11 +707,11 @@ def read_image(data, double_check=True, **parse_kwargs):
         if not amount and _agreed(found):
             break
     found = [s.get("amount") or 0.0 for _t, s in seconds]
-    if amount:
+    if amount and not band:
         if not any(_same_amount(amount, other) for other in found):
             reading["amount_confidence"] = CONFIDENCE_LOW
             reading["amount_unconfirmed"] = True
-    else:
+    elif not amount:
         # only a suggestion for the administrator («Usar importe leído»):
         # measured, two second readings can agree on an amount missing its
         # first digit (194.000 read as 94.000); below $1.000 it is noise
