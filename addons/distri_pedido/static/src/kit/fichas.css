@@ -21,7 +21,7 @@ a.fi-name{color:var(--dn-primary);text-decoration:none}
 .fi-line:last-child{border-bottom:0}
 .fi-line--sec{display:block;font-weight:800;color:var(--dn-muted);padding-top:14px}
 /* 19.0.1.129.71: the subtotal of a price list (views/fichas.xml ficha_lineas) */
-.fi-line--subtotal{font-style:italic;color:var(--dn-muted)}
+.fi-line--subtotal{font-style:italic;color:var(--dn-muted);grid-template-columns:minmax(0,1fr) auto}
 .fi-line--pago{grid-template-columns:minmax(0,1fr) auto}
 .fi-line__q{font-weight:800}
 .fi-line__name{display:flex;flex-direction:column;gap:2px;min-width:0;overflow-wrap:anywhere}
