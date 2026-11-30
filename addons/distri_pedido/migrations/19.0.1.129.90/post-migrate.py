@@ -3,8 +3,9 @@ _distri_migrar_usuarios_web.
 
 Every active top-level customer with the hidden list (production expects 33)
 gets a portal user with the login «distrineuquen-<n>» (n: the number of its
-Odoo Online code «ODOO-<n>», or its partner id). Existing portal users are
-renamed, keeping their password and their active/inactive state; new ones get
+Odoo Online code «ODOO-<n>», or its partner id). An ACTIVE existing portal
+user keeps its login and password (owner, 30/11: e.g. «marroni»); an inactive
+one is renamed, keeping its password and state; new ones get
 a random password that is never shown nor logged. A login taken by another
 user is skipped and logged.
 """
@@ -28,6 +29,9 @@ def migrate(cr, version):
     for socio, anterior in res["renombrados"]:
         _logger.info("19.0.1.129.90: renombrado %s -> %s para «%s» (id %s)", anterior,
                      socio.distri_usuario_id.login, socio.name, socio.id)
+    for socio, login in res.get("conservados", []):
+        _logger.info("19.0.1.129.90: conservado %s (activo) para «%s» (id %s)",
+                     login, socio.name, socio.id)
     for socio in res["inactivos"]:
         _logger.warning("19.0.1.129.90: el acceso web de «%s» (id %s) sigue desactivado",
                         socio.name, socio.id)

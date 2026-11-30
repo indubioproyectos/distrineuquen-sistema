@@ -190,6 +190,12 @@ class ResPartnerAcceso(models.Model):
                                                % usuario.login))
                 continue
             socio.distri_usuario_id = usuario.id
+            if usuario.active and usuario.login != login:
+                # 30/11 (owner): an active customer keeps the login and
+                # password he already uses (e.g. «marroni»); only new users
+                # and unused (inactive) ones take the new format
+                resultado.setdefault("conservados", []).append((socio, usuario.login))
+                continue
             if usuario.login != login:
                 anterior = usuario.login
                 usuario.login = login
