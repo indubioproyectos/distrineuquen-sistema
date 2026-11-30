@@ -235,20 +235,10 @@ button.visit.route-pick{width:100%;text-align:left;font:inherit;color:inherit;cu
 .card.v2due.paid .v2amount{color:var(--green)}
 .card.v2pay{gap:10px}
 .card.v2home{text-decoration:none;color:var(--text);margin:10px 16px 0;gap:4px}
-/* 19.0.1.129.48: «Mis comprobantes a reclamar» as the block that opens the
-   home screens (app5.js homeHtml): navy frame, one row per receipt */
-.card.v2rec{margin:10px 16px 0;gap:8px;border:2px solid var(--navy)}
-.v2rec-t{font-size:17px}
-.v2rec-item{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border:1px solid var(--line);
-  border-radius:10px;background:var(--bg)}
-.v2rec-item .split{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
-.v2rec-item .split b:last-child{white-space:nowrap}
-.v2rec-item .pill{align-self:flex-start}
-.v2rec-item .photo-btn{cursor:pointer}
-.v2rec-all{display:block;text-align:center;min-height:44px;line-height:44px;text-decoration:none}
+/* 19.0.1.129.82 (owner, 30/11): the «Mis comprobantes a reclamar» block of
+   the home screens (129.48, .v2rec) is gone; #reclamar keeps its photo button */
+.photo-btn{cursor:pointer}
 .banner.v2remind{flex-wrap:wrap;gap:6px}
-/* 19.0.1.129.48: the block after the visits on the visits list (inside .body) */
-.card.v2rec.end{margin:6px 0 0}
 /* 19.0.1.129.48: visits already acted on, below the pending ones, muted */
 .visit.acted{background:#eef1f4;border-color:#dde2e8;opacity:.8}
 .visit.acted .t{font-weight:600;color:var(--muted)}
@@ -273,3 +263,10 @@ body.v2dragging{touch-action:none;-webkit-user-select:none;user-select:none}
 .v2lines{gap:6px}
 .v2more summary{list-style:none;cursor:pointer;margin-top:4px}
 .v2more summary::-webkit-details-marker{display:none}
+/* 19.0.1.129.82 (owner, 30/11): «Rutas anteriores», small, at the end of the
+   header of every main screen (app3.js pastRoutesHtml); without signal it is
+   plain text «Necesita conexión» */
+.head .past-slot{align-self:flex-end}
+.head .past-link{display:inline-flex;align-items:center;min-height:36px;color:var(--mint);font-size:14px;
+  font-weight:700;text-decoration:none}
+.head .past-link.off{color:var(--head-sub);font-weight:600;cursor:not-allowed}

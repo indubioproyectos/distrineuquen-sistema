@@ -8,7 +8,8 @@
 // - flag on: the new visit (three taps for a delivery in cash: «¿Devolvió
 //   algo?» comes in «No», 26/11/2026), transfer «lo
 //   manda después», partial (charged / exempt), mixed, «Ya estaba pagado»
-//   with debt, the optional code, «Mis comprobantes a reclamar», the
+//   with debt, the optional code, «Mis comprobantes a reclamar» (#reclamar;
+//   19.0.1.129.82: no block on the home screens any more), the
 //   reminder and the driver's own order (19.0.1.129.48: long press and drag
 //   on the visits list, simulated with pointer events; acted visits below);
 // - an outbox left by the older app survives the update and is sent.
@@ -395,24 +396,18 @@ function dragKit(T) {
   await T.download(false); await flush();
   await ctx.window.RepartoV2.fetchHome(true); await flush();
   const visits = screen(T, "#visitas");
-  // 26/11/2026: the block is on «Control de carga» too, the first screen of the day
-  out.loadBlock = screen(T, "#carga").indexOf("Mis comprobantes a reclamar") >= 0;
-  // 19.0.1.129.48: the block lists the receipt itself, its amount and its
-  // actions; no total of receipts and charges ($ 25.400) any more
-  out.homeCard = visits.indexOf("Mis comprobantes a reclamar") >= 0 && visits.indexOf("ALMACÉN SUR") >= 0 &&
-    visits.indexOf("$ 25.000") >= 0 && visits.indexOf("$ 25.400") < 0 && visits.indexOf("A tu cargo") < 0;
+  // 19.0.1.129.82 (owner, 30/11): no «Mis comprobantes a reclamar» block on
+  // «Control de carga» nor on the visits list (Inicio shows them)
+  const noBlock = (html) => html.indexOf("Mis comprobantes a reclamar") < 0 && html.indexOf("v2rec") < 0 &&
+    html.indexOf("ALMACÉN SUR") < 0 && html.indexOf('href="#reclamar"') < 0 && html.indexOf('data-f5="photo"') < 0;
+  out.noBlock = { load: noBlock(screen(T, "#carga")), visits: noBlock(visits) };
   out.reminder = visits.indexOf("Tenés la ruta del 20/11 sin cerrar") >= 0 && visits.indexOf('data-a="open-route" data-id="55"') >= 0;
-  // 19.0.1.129.48 (owner): on the visits list the block comes after the
-  // visits, before «Más opciones»; the reminder stays at the top
-  const firstVisit = visits.indexOf('class="visit'), lastVisit_ = visits.lastIndexOf('class="visit');
-  const blockAt = visits.indexOf("Mis comprobantes a reclamar");
-  out.blockAtEnd = blockAt > lastVisit_ && blockAt < visits.indexOf("Más opciones") &&
-    visits.indexOf("Más opciones") > visits.lastIndexOf("ALMACÉN SUR");
+  // the reminder stays at the top of the visits list and of «Control de carga»
+  const firstVisit = visits.indexOf('class="visit');
   out.reminderOnTop = visits.indexOf("sin cerrar") >= 0 && visits.indexOf("sin cerrar") < firstVisit;
-  // ... and stays on top of «Control de carga»
   const loadScreen = screen(T, "#carga");
-  out.loadBlockOnTop = loadScreen.indexOf("Mis comprobantes a reclamar") >= 0 &&
-    loadScreen.indexOf("Mis comprobantes a reclamar") < loadScreen.indexOf("KIOSCO 801");
+  out.loadReminderOnTop = loadScreen.indexOf("sin cerrar") >= 0 &&
+    loadScreen.indexOf("sin cerrar") < loadScreen.indexOf("KIOSCO 801");
   // the visits acted on above (801, 802, 804, 805) go below the pending
   // one (803), muted and not draggable
   const cardOf_ = (html, id) => (html.match(new RegExp('<a class="[^"]*" href="#visita/' + id + '"[^>]*>')) || [""])[0];
@@ -446,37 +441,24 @@ function dragKit(T) {
   // «Ahora no» hides the reminder (never a block)
   tap5("remind-off");
   out.reminderOff = screen(T, "#visitas").indexOf("sin cerrar") < 0;
-  // without a route: the card is still there
-  out.homeWithoutRoute = ctx.window.RepartoExt.homeHtml().indexOf("Mis comprobantes a reclamar") >= 0;
-  // 19.0.1.129.48: the block on the home screens (reparto_v129_48 checks)
-  const blockOf = (home) => { ctx.window.RepartoV2.setHome(home); return ctx.window.RepartoExt.homeHtml(); };
-  // 501's photo was queued above: its row says so instead of the buttons
-  const queuedRow = blockOf(homeV2()).indexOf("Foto guardada en el celular") >= 0;
+  // without a route: only the reminder, never the block (19.0.1.129.82)
+  const homeAlone = ctx.window.RepartoExt.homeHtml();
+  out.homeWithoutRoute = homeAlone.indexOf("Mis comprobantes a reclamar") < 0 && homeAlone.indexOf("v2rec") < 0;
+  out.visitsEndHookGone = typeof ctx.window.RepartoExt.visitsEndHtml === "undefined";
+  // #reclamar still lists every receipt, its photo input and its WhatsApp,
+  // the photo queued above says so, and no wording at the driver's name
   const fresh = homeV2();
   fresh.receipts[0] = Object.assign({}, fresh.receipts[0], { stop_id: 510 });
-  let blk = blockOf(fresh);
-  const rows = (html) => (html.match(/class="v2rec-item"/g) || []).length;
-  out.block = { rows: rows(blk), name: blk.indexOf("ALMACÉN SUR") >= 0, amount: blk.indexOf("$ 25.000") >= 0,
-                doc: blk.indexOf("Factura 501") >= 0, days: /entregado (hace \d+ días|ayer|hoy)/.test(blk),
-                photo: blk.indexOf('data-f5="photo" data-stop="510"') >= 0, queued: queuedRow,
-                whatsapp: blk.indexOf("Pedir por WhatsApp") >= 0 && blk.indexOf("wa.me/5492995000222") >= 0,
-                resolvedLeftOut: blk.indexOf("KIOSCO NORTE") < 0, all: blk.indexOf('href="#reclamar"') >= 0 };
-  const many = homeV2();
-  many.charges = [];
-  many.receipts = [0, 1, 2, 3, 4].map((i) => Object.assign({}, many.receipts[0], {
-    stop_id: 600 + i, name: "CLIENTE " + i, amount: 1000 * (i + 1) }));
-  blk = blockOf(many);
-  out.blockMany = { rows: rows(blk), more: blk.indexOf("Ver todos (5)") >= 0, first: blk.indexOf("CLIENTE 0") >= 0,
-                    hidden: blk.indexOf("CLIENTE 4") < 0 };
-  const empty = homeV2();
-  empty.receipts = []; empty.charges = []; empty.stale_routes = [];
-  blk = blockOf(empty);
-  out.blockEmpty = { calm: blk.indexOf("Nada para reclamar") >= 0, rows: rows(blk),
-                     noLink: blk.indexOf('href="#reclamar"') < 0 };
+  ctx.window.RepartoV2.setHome(fresh);
+  const claimsFresh = screen(T, "#reclamar");
+  out.claimsList = { title: claimsFresh.indexOf("Mis comprobantes a reclamar") >= 0,
+                     photo: claimsFresh.indexOf('data-f5="photo" data-stop="510"') >= 0,
+                     whatsapp: claimsFresh.indexOf("wa.me/5492995000222") >= 0,
+                     queued: (ctx.window.RepartoV2.setHome(homeV2()), screen(T, "#reclamar"))
+                       .indexOf("Foto guardada en el celular") >= 0 };
   const liability = /a tu cargo|cargo a tu|a tu nombre|tu cuenta|responsabilidad/i;
-  const words = { test: (html) => liability.test(html) || /Total/.test(html) };
   const claimsNow = (ctx.window.RepartoV2.setHome(homeV2()), screen(T, "#reclamar"));
-  out.blockWording = !words.test(blockOf(homeV2())) && !words.test(blockOf(many)) && !words.test(claimsNow);
+  out.blockWording = !liability.test(claimsNow) && !/Total/.test(claimsNow);
   ctx.window.RepartoV2.setHome(homeV2());
   // #4 the driver's own order: long press and drag on the visits list
   let posted = null;
@@ -546,5 +528,62 @@ function dragKit(T) {
   out.queueSent = server.calls.some((c) => c.url.indexOf("/sync") >= 0 && c.body.events.some((e) => e.uuid === oldEv.uuid));
   out.queueEmpty = ctx.__store.outbox.size === 0;
 
+  // ---- 19.0.1.129.82 (owner, 30/11): «Rutas anteriores» in the header of
+  // every main screen, «Necesita conexión» without signal, never twice
+  const LINK = 'href="/reparto/anteriores"';
+  const headOf = (html) => { const i = html.indexOf('<div class="head">'); return i < 0 ? "" : html.slice(i, html.indexOf('<div id="status">')); };
+  const inHead = (html) => headOf(html).indexOf(LINK) >= 0 && html.split(LINK).length === 2;
+  const offHead = (html) => headOf(html).indexOf("Necesita conexión") >= 0 && html.indexOf(LINK) < 0 &&
+    /<span class="past-link off" aria-disabled="true">/.test(headOf(html));
+  const P = {};
+  const realAdd = ctx.window.addEventListener;
+  for (const flag of [false, true]) {
+    V2.on = flag;
+    server.home = flag ? homeV2 : () => ({ ok: true, v2: false });
+    const win = {};
+    ctx.window.addEventListener = (type, fn) => { (win[type] = win[type] || []).push(fn); };
+    T = freshApp({ app5: true });
+    T.boot(); await flush();
+    if (flag) { await ctx.window.RepartoV2.fetchHome(true); await flush(); }
+    const k = flag ? "on" : "off";
+    T.S.local.departed = true; T.S.local.closed = false;
+    const vis = screen(T, "#visitas");
+    const load = screen(T, "#carga");
+    const visit = screen(T, "#visita/801");
+    T.S.local.departed = false;
+    const depart = screen(T, "#salida");
+    const loadFirst = screen(T, "#carga");
+    T.S.local.closed = true;
+    const closed = screen(T, "");
+    T.S.local.closed = false;
+    const routes = screen(T, "#rutas");
+    const empty = T.viewEmpty();
+    P[k] = { visits: inHead(vis), load: inHead(load) && inHead(loadFirst), depart: inHead(depart),
+             closed: inHead(closed) && closed.indexOf("Ruta cerrada") >= 0,
+             routes: inHead(routes) && routes.indexOf("Tus rutas de hoy") >= 0, empty: inHead(empty),
+             notInVisit: visit.indexOf(LINK) < 0 && visit.indexOf("past-link") < 0,
+             notInMore: vis.indexOf("Más opciones") >= 0 &&
+               vis.slice(vis.indexOf("Más opciones")).indexOf("Rutas anteriores") < 0,
+             notInFoot: empty.indexOf('<div class="foot">') >= 0 &&
+               empty.slice(empty.indexOf('<div class="foot">')).indexOf("Rutas anteriores") < 0 &&
+               empty.indexOf('data-a="download"') >= 0 };
+    // without signal: plain text, no dead link
+    T.S.online = false;
+    T.S.local.departed = true;
+    P[k + "Offline"] = { visits: offHead(screen(T, "#visitas")), load: offHead(screen(T, "#carga")),
+                         empty: offHead(T.viewEmpty()) };
+    // the signal changes: only the header link is repainted, no redraw
+    const slot = { innerHTML: "" };
+    ctx.document.querySelectorAll = (sel) => (sel === ".past-slot" ? [slot] : []);
+    T.S.online = true;
+    (win.offline || []).forEach((fn) => fn({}));
+    const wentOff = slot.innerHTML.indexOf("Necesita conexión") >= 0 && slot.innerHTML.indexOf(LINK) < 0;
+    (win.online || []).forEach((fn) => fn({}));
+    await flush();
+    P[k + "Repaint"] = { off: wentOff, on: slot.innerHTML.indexOf(LINK) >= 0 };
+    delete ctx.document.querySelectorAll;
+  }
+  ctx.window.addEventListener = realAdd;
+  out.pastRoutes = P;
   process.stdout.write(JSON.stringify(out));
 })().catch((err) => { process.stderr.write(String(err && err.stack || err)); process.exit(1); });

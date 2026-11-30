@@ -63,7 +63,8 @@
  *   "homeHtml" card on the home screens, "visitsTools" on the visits list,
  *   "routeApplied" after each download) and more of this file in
  *   window.RepartoApp. 19.0.1.129.48: "homeHtml" gets "visitas" on the
- *   visits list, whose block comes at the end ("visitsEndHtml"), plus
+ *   visits list, whose block came at the end ("visitsEndHtml", gone in
+ *   19.0.1.129.82 with the block), plus
  *   "visitsGrouped", "visitAttrs" and "dragging" (reorder by long press).
  *   Without app5.js, or with the flag off, nothing
  *   changes: every hook returns nothing and the screens are the same.
@@ -82,6 +83,13 @@
  *   «Ubicación y horarios» (app5.js draws the customer's WhatsApp there,
  *   «Reparto v2» only), and saveWhatsapp / canReopen in window.RepartoApp.
  *   Without app5.js or with the flag off the screen is the same.
+ * - 19.0.1.129.82 (owner, 30/11): «Rutas anteriores» is a small link in the
+ *   header of every main screen (no route, «Control de carga», «Orden de las
+ *   visitas», the visits list, «Tus rutas de hoy», «Ruta cerrada»;
+ *   pastRoutesHtml), so drivers see past routes while being dispatched too.
+ *   It is an online page: without signal it reads «Necesita conexión» and is
+ *   not a link (paintStatus repaints it when the signal changes). It is no
+ *   longer at the foot of the no-route screen nor under «Más opciones».
  */
 (function () {
   "use strict";
@@ -1071,6 +1079,26 @@
   function paintStatus() {
     var el = document.getElementById("status");
     if (el) el.innerHTML = statusBanner();
+    paintPastRoutes();
+  }
+
+  // 19.0.1.129.82 (owner, 30/11): «Rutas anteriores» in the header of every
+  // main screen; an online page, so without signal it says so instead of
+  // being a dead link
+  function pastRoutesLink() {
+    if (!S.online) {
+      return '<span class="past-link off" aria-disabled="true">Rutas anteriores · Necesita conexión</span>';
+    }
+    return '<a class="past-link" href="' + PAST_ROUTES + '">Rutas anteriores ›</a>';
+  }
+  function pastRoutesHtml() {
+    return '<div class="past-slot">' + pastRoutesLink() + "</div>";
+  }
+  // the signal changed: only the link, no redraw (a form may be half typed)
+  function paintPastRoutes() {
+    if (!document.querySelectorAll) return;
+    var slots = document.querySelectorAll(".past-slot");
+    for (var i = 0; i < slots.length; i++) slots[i].innerHTML = pastRoutesLink();
   }
 
   var ICON_CHECK = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"></path></svg>';
@@ -1198,14 +1226,14 @@
 
   function viewEmpty() {
     return '<div class="head"><div class="kicker">Reparto</div><h1>Sin ruta asignada</h1>' +
-      '<div class="sub">' + h(S.user) + "</div></div>" +
+      '<div class="sub">' + h(S.user) + "</div>" + pastRoutesHtml() + "</div>" +
       '<div id="status">' + statusBanner() + "</div>" + (extHook("homeHtml") || "") +
       '<div class="body"><div class="card"><div>No tenés una ruta asignada. Cuando administración ' +
       "te asigne una, descargala antes de salir, con conexión.</div></div></div>" +
-      // 26/11/2026 (owner): only «Rutas anteriores» here; accounts and cash
-      // collection are no longer offered from the no-route screen
-      '<div class="foot"><button class="btn" data-a="download">Descargar la ruta</button>' +
-      '<a class="link cashlink" href="' + PAST_ROUTES + '">Rutas anteriores ›</a></div>';
+      // 26/11/2026 (owner): accounts and cash collection are no longer
+      // offered from the no-route screen; 19.0.1.129.82: «Rutas anteriores»
+      // moved to the header
+      '<div class="foot"><button class="btn" data-a="download">Descargar la ruta</button></div>';
   }
 
   // --- truck loading
@@ -1253,7 +1281,7 @@
       "Se habilita cuando cada pedido está tildado por vos y por el depósito.";
     return '<div class="head"><div class="kicker">Ruta de ' + h(dateLabel(S.route.date)) + " · Viaje " + h(S.route.trip) +
       "</div><h1>" + h(S.route.zones || "Ruta") + '</h1><div class="sub">' + list.length +
-      (list.length === 1 ? " pedido · " : " pedidos · ") + total + " bultos</div></div>" +
+      (list.length === 1 ? " pedido · " : " pedidos · ") + total + " bultos</div>" + pastRoutesHtml() + "</div>" +
       '<div id="status">' + statusBanner() + "</div>" + routesBar() + (extHook("homeHtml") || "") +
       (S.departError ? '<div class="banner err depart-err"><span>' + h(S.departError) + "</span></div>" : "") +
       (S.route.controlled ? '<div class="banner ok">' + ICON_CHECK + "La carga ya fue controlada con Administración.</div>" : "") +
@@ -1289,7 +1317,7 @@
     }).join("");
     var busy = S.departing ? " disabled" : "";
     return '<div class="head"><a class="back" href="#carga">‹ Control de carga</a><h1>Orden de las visitas</h1>' +
-      '<div class="sub">Lo que cargaste primero quedó al fondo de la camioneta</div></div>' +
+      '<div class="sub">Lo que cargaste primero quedó al fondo de la camioneta</div>' + pastRoutesHtml() + "</div>" +
       '<div id="status">' + statusBanner() + "</div>" +
       '<div class="intro"><h2>¿Visitás al revés de cómo cargaste?</h2><p>Así lo último que subió se entrega ' +
       "primero. Si preferís el orden que armó administración, salí con el orden de la ruta.</p></div>" +
@@ -1502,16 +1530,17 @@
       list.length + " hechas</div></div>" +
       '<div class="bar"><span style="width:' + pct + '%"></span></div>' +
       '<div class="sub small">Orden sugerido. Tocá el cliente que vas a visitar.' + (extHook("visitsTools") || "") +
-      "</div></div>" +
+      "</div>" + pastRoutesHtml() + "</div>" +
       '<div id="status">' + statusBanner() + "</div>" + routesBar() + (extHook("homeHtml", "visitas") || "") + rejected +
-      // 19.0.1.129.48 (owner): on this screen «Mis comprobantes a reclamar»
-      // goes after the visits (at the top it got in the way of the route)
-      '<div class="body">' + cards + (extHook("visitsEndHtml") || "") + visitsMore(done.length === list.length) + "</div>";
+      // 19.0.1.129.82 (owner, 30/11): no «Mis comprobantes a reclamar» block
+      // after the visits any more (the "visitsEndHtml" hook is gone)
+      '<div class="body">' + cards + visitsMore(done.length === list.length) + "</div>";
   }
 
   // 26/11/2026 (drivers, via the owner): the visits list is the screen they
   // use most, so no fixed footer covering half of it. «Cargar gasto»,
-  // «Cerrar la ruta» and «Rutas anteriores» live at the END of the list,
+  // «Cerrar la ruta» (and, until 19.0.1.129.82, «Rutas anteriores», now in
+  // the header) live at the END of the list,
   // folded under «Más opciones» so they are not tapped by mistake; «Cerrar la
   // ruta» shows as a button there only once every visit is done. Cash
   // collection and customer accounts are no longer offered from here.
@@ -1519,8 +1548,7 @@
     return (allDone ? '<div class="more-close"><a class="btn outline" href="#cierre">Cerrar la ruta</a></div>' : "") +
       '<details class="more"><summary>Más opciones</summary><div class="more-body">' +
       '<a class="btn outline" href="#gasto">Cargar gasto</a>' +
-      (allDone ? "" : '<a class="btn outline" href="#cierre">Cerrar la ruta</a>') +
-      '<a class="link cashlink" href="' + PAST_ROUTES + '">Rutas anteriores ›</a></div></details>';
+      (allDone ? "" : '<a class="btn outline" href="#cierre">Cerrar la ruta</a>') + "</div></details>";
   }
 
   // --- «Ver cuenta» (19.0.1.92.0): the customer's balance and newest
@@ -2529,7 +2557,7 @@
         '<div class="d">' + h(bits.filter(Boolean).join(" · ")) + "</div></button>";
     }).join("");
     return '<div class="head">' + (S.route ? '<a class="back" href="#">‹ Volver</a>' : "") +
-      "<h1>Tus rutas de hoy</h1>" + '<div class="sub">' + h(S.user) + "</div></div>" +
+      "<h1>Tus rutas de hoy</h1>" + '<div class="sub">' + h(S.user) + "</div>" + pastRoutesHtml() + "</div>" +
       '<div id="status">' + statusBanner() + "</div>" +
       '<div class="body">' + cards +
       '<div class="card small muted">Podés abrir otra ruta sin rendir la primera: cada una guarda sus visitas ' +
@@ -2539,7 +2567,8 @@
   function viewClosed() {
     var r = closeSummary();
     var next = S.otherRoutes.filter(function (x) { return x.id !== S.route.id; });
-    return '<div class="head"><div class="kicker">' + h(S.route.name) + "</div><h1>Ruta cerrada</h1></div>" +
+    return '<div class="head"><div class="kicker">' + h(S.route.name) + "</div><h1>Ruta cerrada</h1>" +
+      pastRoutesHtml() + "</div>" +
       '<div id="status">' + statusBanner() + "</div>" + routesBar() + (extHook("homeHtml") || "") +
       '<div class="body"><div class="card"><div class="muted">Efectivo para rendir en el depósito</div><div class="cash">' +
       money(r.toSettle) + "</div>" +

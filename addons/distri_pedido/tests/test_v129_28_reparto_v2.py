@@ -439,24 +439,27 @@ class TestV12928RepartoV2(V12928Mixin, AccountTestInvoicingCommon):
         self.assertEqual(out["already"], {"already_paid": True, "cash": 0, "transfer": "no",
                                           "no_payment": False})
         self.assertTrue(out["paidPreselected"])
-        # «Mis comprobantes a reclamar», the reminder, the order
-        self.assertTrue(out["homeCard"])
-        self.assertTrue(out["loadBlock"])
+        # 19.0.1.129.82 (owner, 30/11): no «Mis comprobantes a reclamar»
+        # block in Mi reparto (load screen, visits list, without a route);
+        # the reminder and #reclamar stay
+        self.assertEqual(out["noBlock"], {"load": True, "visits": True})
+        self.assertTrue(out["homeWithoutRoute"])
+        self.assertTrue(out["visitsEndHookGone"])
         self.assertTrue(out["reminder"])
         self.assertTrue(out["reminderOff"])
-        self.assertTrue(out["homeWithoutRoute"])
-        # 19.0.1.129.48: the block on the home screens
-        self.assertEqual(out["block"].pop("rows"), 1)
-        self.assertTrue(all(out["block"].values()), out["block"])
-        self.assertEqual(out["blockMany"], {"rows": 3, "more": True, "first": True, "hidden": True})
-        self.assertEqual(out["blockEmpty"], {"calm": True, "rows": 0, "noLink": True})
+        self.assertTrue(out["reminderOnTop"])
+        self.assertTrue(out["loadReminderOnTop"])
+        self.assertTrue(all(out["claimsList"].values()), out["claimsList"])
         self.assertTrue(out["blockWording"])
         self.assertTrue(all(out["claims"].values()), out["claims"])
         self.assertEqual(out["claimPhoto"], {"route": 55, "stop": 501, "amount": 25000})
-        # 19.0.1.129.48: the block after the visits on #visitas, on top elsewhere
-        self.assertTrue(out["blockAtEnd"])
-        self.assertTrue(out["reminderOnTop"])
-        self.assertTrue(out["loadBlockOnTop"])
+        # 19.0.1.129.82 (owner, 30/11): «Rutas anteriores» in the header of
+        # every main screen (flag off and on), «Necesita conexión» offline,
+        # not in a visit, nor under «Más opciones», nor in the footer
+        for key, checks in out["pastRoutes"].items():
+            self.assertTrue(all(checks.values()), (key, checks))
+        self.assertEqual(sorted(out["pastRoutes"]), ["off", "offOffline", "offRepaint",
+                                                     "on", "onOffline", "onRepaint"])
         # visits acted on below the pending ones, muted, not draggable
         self.assertTrue(all(out["grouped"].values()), out["grouped"])
         self.assertTrue(out["recordedMovesDown"])
