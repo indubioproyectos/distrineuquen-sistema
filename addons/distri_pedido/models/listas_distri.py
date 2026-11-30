@@ -36,6 +36,17 @@ it through RPC; private helpers (_*) cannot be called through RPC at all.
 Nothing here writes an invoice, a payment or an entry: only price lists, the
 partner's list and flag, open (not packed, not invoiced) orders the user opts
 in to reprice, and portal users.
+
+19.0.1.129.70 (owner): «Especial» («especial»), a base list based on General
+for the customers without a Sarandí list: a third, standalone category (the
+customer's first setting «Categoría» is General / Especial / Mayorista; only
+Mayorista has the two settings above). Lookup Especial, General; it combines
+with nothing. Hidden like the wholesale lists (distri_mayorista on the list,
+distri_lista_oculta on its customers) while ESPECIAL_OCULTA is on. Its
+prices are derived, never typed: per unit product with a «Bulto para
+Especial» and «Unidades del bulto», the bulk's General price (list_price) /
+units, rounded to whole pesos (_sincronizar_especial, run on every change of
+a bulk price or of the mapping and by _asegurar_estructura).
 """
 import csv
 import difflib
@@ -46,7 +57,8 @@ import unicodedata
 from markupsafe import Markup
 
 from odoo import SUPERUSER_ID, api, fields, models
-from odoo.exceptions import AccessError, UserError
+from odoo.exceptions import AccessError, UserError, ValidationError
+from odoo.tools import float_round
 
 from ..controllers.main import (
     CATEGORIAS_CIGARRILLOS_LISTAS, LISTA_GENERAL, LISTA_OCULTA, LISTA_OCULTA_129_52,
@@ -82,6 +94,8 @@ CLAVES_LISTA = [
     ("c_s3_1", "Sarandí 3 + May general"),
     ("c_s4_0", "Sarandí 4"),
     ("c_s4_1", "Sarandí 4 + May general"),
+    # 19.0.1.129.70 (owner): derived prices, see _sincronizar_especial
+    ("especial", "Especial"),
 ]
 NOMBRE_CLAVE = dict(CLAVES_LISTA)
 # names used to find (and create) each list on a database without the key;
@@ -118,7 +132,8 @@ COMBINACIONES = {
 }
 # the global rule of each base list
 BASE_SIGUIENTE = {"lista2": "maycig", "lista3": "maycig", "lista4": "maycig",
-                  "maycig": "may", "may": "general", "presupuestar": "general"}
+                  "maycig": "may", "may": "general", "presupuestar": "general",
+                  "especial": "general"}
 # 19.0.1.129.55 (owner): the key of a plain «May …» product (wholesale
 # pharmacy and misc price, no distri_lista_personal) in the «one product per
 # cigarette and list» rule of the links. Informational only: no price list
@@ -139,12 +154,24 @@ NOMBRE_CIGARRILLOS = dict(CIGARRILLOS)
 # category key "<cigarrillos>_<0|1>" -> list key
 CLAVE_POR_CATEGORIA = {
     "ninguno_0": "general", "ninguno_1": "may",
+    # 19.0.1.129.70 (owner): a third, standalone category (Especial -> General)
+    "especial": "especial",
     "s2_0": "c_s2_0", "s2_1": "c_s2_1",
     "s3_0": "c_s3_0", "s3_1": "c_s3_1",
     "s4_0": "c_s4_0", "s4_1": "c_s4_1",
 }
 CATEGORIA_POR_CLAVE = {v: k for k, v in CLAVE_POR_CATEGORIA.items()}
 GENERAL = "ninguno_0"
+ESPECIAL = "especial"
+# 19.0.1.129.70 (owner): whether «Especial» is a hidden list (prices only for
+# the customer logged in, distri_mayorista on the list) like the wholesale
+# ones. On (owner, 29/11/2026): only gerencia, administración and system see
+# it, never sellers, packers or drivers (security/reglas.xml). The single
+# switch: the list flag, the customer flag and _distri_es_oculta.
+ESPECIAL_OCULTA = True
+# the first setting of a customer: «Categoría». Only «Mayorista» shows the
+# two wholesale settings («Cigarrillos» and «May general»).
+TIPOS = [("general", "General"), ("especial", "Especial"), ("mayorista", "Mayorista")]
 OTRA = "otra"
 # plain names, never numbered (owner, 29/11/2026)
 CATEGORIAS = [(cat, NOMBRE_CLAVE[clave]) for cat, clave in CLAVE_POR_CATEGORIA.items()]
@@ -165,9 +192,38 @@ def categoria_de(cigarrillos, may_general):
                       else "0")
 
 
+def categoria_de_tipo(tipo, cigarrillos="", may_general=False):
+    """19.0.1.129.70: the category key of the three settings (Categoría,
+    Cigarrillos, May general), or "" when they are not valid. Without a
+    Categoría (None) the two wholesale settings alone, as before 129.70."""
+    if tipo == "general":
+        return GENERAL
+    if tipo == ESPECIAL:
+        return ESPECIAL
+    if tipo in ("mayorista", None):
+        return categoria_de(cigarrillos, may_general)
+    return ""
+
+
+def tipo_de(categoria):
+    """«Categoría» of a category key: general, especial or mayorista ("" for
+    «Otra lista» and the like)."""
+    if categoria == GENERAL:
+        return "general"
+    if categoria == ESPECIAL:
+        return ESPECIAL
+    return "mayorista" if categoria in CLAVE_POR_CATEGORIA else ""
+
+
+def es_oculta(categoria):
+    """Whether a customer of `categoria` gets the hidden-list flag."""
+    categoria = str(categoria or "")
+    return categoria != GENERAL and (categoria != ESPECIAL or ESPECIAL_OCULTA)
+
+
 def ajustes_de(categoria):
     """(cigarrillos, may general) of a category key, or ("", False)."""
-    if categoria not in CLAVE_POR_CATEGORIA:
+    if categoria not in CLAVE_POR_CATEGORIA or categoria == ESPECIAL:
         return "", False
     cigarrillos, _sep, may = categoria.rpartition("_")
     return cigarrillos, may == "1"
@@ -182,6 +238,36 @@ NO_SARANDI = re.compile(r"\bmix\b", re.IGNORECASE)
 
 def es_sarandi(nombre):
     return bool(ES_SARANDI.search(nombre or "") and not NO_SARANDI.search(nombre or ""))
+
+
+# 19.0.1.129.70 (owner, 29/11/2026): the initial «Especial» mapping, by exact
+# active name: (bulk, units per bulk, unit products). Seeded once by
+# _sembrar_especial, never over a mapping already set.
+SEMILLA_ESPECIAL = (
+    ("Bulto kiel x 25 cartones", 25, ("Kiel común 20",)),
+    ("Bulto KIEL BOX x 25 cartones", 25, ("Kiel Box x 20",)),
+    ("Bulto Master ks x 25 cartones", 25, ("Master común x 20",)),
+    ("Bulto MASTER BOX x 25 cartones", 25, ("Master Box",)),
+    ("Bulto Red Point ks x 25 cartones", 25, ("Red Point Común 20",)),
+    ("Bulto RED POINT BOX x 25 cartones", 25, ("Red Point Box 20",)),
+    ("Bulto Red Point On x 25 cartones", 25, ('Red Point ON 20 "Convertible"',
+                                              "Red Point SIX Convertible 20",
+                                              "Red Point On Duo (Almendras y Mocaccino)")),
+    ("10 bultos Heineken lata 473 x 24", 10, ("Heineken lata 473 x 24",)),
+    ("10 bultos Latón Quilmes 710 x 16u.", 10, ("Latón Quilmes 710 cc. X 16u.",)),
+    ("10 bultos Latón Schneider 710 x 24", 10, ("Latón Schneider 710 x24",)),
+    ("10 bultos SKY Cosmic", 10, ("Bulto SKY Cosmic 12 u.",)),
+    ("10 bultos Viñas de Balbo 1125 Ml.", 10, ("Viñas de Balbo 1125 Ml. X 6",)),
+    ("10 Bultos Viñas Parrales BLANCO x 12u.", 10, ("Vino blanco tetra Viñas Parrales X 12",)),
+    ("10 Bultos Viñas Parrales TINTO x 12", 10, ("Vino tinto tetra Viñas Parrales X 12",)),
+    ("10 Pack Andes 473 x 24", 10, ("Andes 473 x 24u",)),
+    ("10 Pack Andes 710 x 16u.", 10, ("Andes 710 x 16u.",)),
+    ("Fernet Branca 750 ml x 10 bultos", 10, ("Fernet Branca 750 ml. X 12",)),
+    ("10 Barril Heineken 5 lt.", 10, ("Barril Heineken 5l.",)),
+    ("Cerveza Corona 710 cc. (10 bultos)", 10, ("Cerveza Corona 710 x 12 u.",)),
+)
+# a change of any of these on a unit or a bulk recomputes the Especial items
+CAMPOS_ESPECIAL = {"list_price", "distri_bulto_especial_id", "distri_unidades_bulto", "active"}
 
 CSV_MAX_BYTES = 2 * 1024 * 1024
 CSV_MAX_FILAS = 5000
@@ -358,6 +444,56 @@ class ProductTemplateCigarrilloMay(models.Model):
              "no cambia ningún precio.")
 
 
+class ProductTemplateEspecial(models.Model):
+    """19.0.1.129.70 (owner): the «Especial» price of a unit product is
+    derived from a bulk product: the bulk's General price (list_price)
+    divided by its units, rounded to whole pesos. Kept in sync on every
+    change of a bulk price or of the mapping (distri.listas
+    ._sincronizar_especial)."""
+    _inherit = "product.template"
+
+    distri_bulto_especial_id = fields.Many2one(
+        "product.template", string="Bulto para Especial", copy=False, index=True,
+        ondelete="set null",
+        help="Su precio en la lista Especial es el precio General de este bulto dividido "
+             "por las unidades del bulto (redondeado a pesos). Se actualiza solo.")
+    distri_unidades_bulto = fields.Integer(string="Unidades del bulto", copy=False)
+
+    @api.constrains("distri_bulto_especial_id", "distri_unidades_bulto")
+    def _check_bulto_especial(self):
+        for plantilla in self.filtered("distri_bulto_especial_id"):
+            if plantilla.distri_bulto_especial_id == plantilla:
+                raise ValidationError("Un producto no puede ser su propio bulto para Especial.")
+            if plantilla.distri_unidades_bulto < 1:
+                raise ValidationError("«%s»: las unidades del bulto tienen que ser 1 o más."
+                                      % plantilla.name)
+
+    def _distri_toca_especial(self, vals):
+        if not CAMPOS_ESPECIAL & set(vals) or self.env.context.get("distri_sin_especial"):
+            return False
+        if {"distri_bulto_especial_id", "distri_unidades_bulto"} & set(vals):
+            return True  # mapped or unmapped (rare, by hand)
+        if "active" in vals and self.sudo().with_context(active_test=False).filtered(
+                "distri_bulto_especial_id"):
+            return True
+        return bool(self.ids) and bool(self.sudo().with_context(active_test=False).search_count(
+            [("distri_bulto_especial_id", "in", self.ids)], limit=1))
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        plantillas = super().create(vals_list)
+        if plantillas.filtered("distri_bulto_especial_id") and not self.env.context.get(
+                "distri_sin_especial"):
+            self.env["distri.listas"].sudo()._sincronizar_especial()
+        return plantillas
+
+    def write(self, vals):
+        resultado = super().write(vals)
+        if self._distri_toca_especial(vals):
+            self.env["distri.listas"].sudo()._sincronizar_especial()
+        return resultado
+
+
 class DistriListas(models.AbstractModel):
     _name = "distri.listas"
     _description = "Listas y accesos de distribuidores"
@@ -426,7 +562,10 @@ class DistriListas(models.AbstractModel):
             if not lista.active:
                 valores["active"] = True
                 hecho.append("reactivada la lista «%s» (id %s)" % (lista.name, lista.id))
-            if clave != "general" and not lista.distri_mayorista:
+            if clave == "especial":
+                if lista.distri_mayorista != ESPECIAL_OCULTA:
+                    valores["distri_mayorista"] = ESPECIAL_OCULTA
+            elif clave != "general" and not lista.distri_mayorista:
                 valores["distri_mayorista"] = True
             if valores:
                 lista.write(valores)
@@ -453,8 +592,105 @@ class DistriListas(models.AbstractModel):
                 [("distri_precio_por_lista", "=", True)]))
         if n:
             hecho.append("«%s»: %s producto(s) a presupuestar" % (listas["presupuestar"].name, n))
+        hecho += self._sincronizar_especial(listas["especial"])
         hecho += self._sincronizar_combinaciones(listas)
         return listas, hecho
+
+    @api.model
+    def _precio_especial(self, unidad):
+        """The derived Especial price of a unit product, or None (no bulk,
+        no units or a bulk without a price)."""
+        bulto, unidades = unidad.distri_bulto_especial_id, unidad.distri_unidades_bulto
+        if not bulto or unidades < 1 or bulto.list_price <= 0:
+            return None
+        return float_round(bulto.list_price / unidades, precision_digits=0)
+
+    @api.model
+    def _sincronizar_especial(self, lista=None):
+        """19.0.1.129.70: «Especial» holds one fixed rule per active unit
+        product with a bulk (its _precio_especial) and nothing else but its
+        global rule (based on General): its prices are derived, never typed.
+        No combination list mirrors it. Idempotent; returns what it changed."""
+        lista = lista or self._lista("especial")
+        if not lista:
+            return []
+        Item = self.env["product.pricelist.item"].sudo()
+        unidades = self.env["product.template"].sudo().with_context(active_test=True).search(
+            [("distri_bulto_especial_id", "!=", False)], order="id")
+        deseado = {}
+        for unidad in unidades:
+            precio = self._precio_especial(unidad)
+            if precio is not None:
+                deseado[unidad.id] = precio
+        actuales, sobran = {}, Item.browse()
+        for item in Item.search([("pricelist_id", "=", lista.id),
+                                 ("applied_on", "!=", "3_global")], order="id"):
+            tmpl_id = item.product_tmpl_id.id
+            if item.applied_on == "1_product" and tmpl_id in deseado and tmpl_id not in actuales:
+                actuales[tmpl_id] = item
+            else:
+                sobran |= item
+        if sobran:
+            sobran.unlink()
+        crear, cambiadas = [], 0
+        for tmpl_id, precio in deseado.items():
+            valores = {"compute_price": "fixed", "fixed_price": precio, "min_quantity": 0.0,
+                       "date_start": False, "date_end": False}
+            item = actuales.get(tmpl_id)
+            if not item:
+                crear.append(dict(valores, pricelist_id=lista.id, applied_on="1_product",
+                                  product_tmpl_id=tmpl_id))
+            elif item.compute_price != "fixed" or lista.currency_id.compare_amounts(
+                    item.fixed_price, precio) or item.min_quantity or item.date_start \
+                    or item.date_end:
+                item.write(valores)
+                cambiadas += 1
+        if crear:
+            Item.create(crear)
+        hecho = []
+        if crear or sobran or cambiadas:
+            hecho.append("«%s»: %s precio(s) nuevos, %s actualizados, %s quitados" % (
+                lista.name, len(crear), cambiadas, len(sobran)))
+        return hecho
+
+    @api.model
+    def _sembrar_especial(self, semilla=SEMILLA_ESPECIAL):
+        """19.0.1.129.70: maps each unit product of `semilla` to its bulk, by
+        exact active name (exactly one each). A unit already mapped is left
+        as it is. Idempotent; returns the lines of the report."""
+        Tmpl = self.env["product.template"].sudo().with_context(distri_sin_especial=True,
+                                                                active_test=True)
+        hecho = []
+
+        def unica(nombre, que):
+            encontradas = Tmpl.search([("name", "=", nombre)])
+            if len(encontradas) != 1:
+                hecho.append("Especial: %s «%s»: %s producto(s) activo(s) con ese nombre, sin "
+                             "vincular" % (que, nombre, len(encontradas)))
+                return None
+            return encontradas
+
+        for nombre_bulto, unidades, nombres in semilla:
+            bulto = unica(nombre_bulto, "bulto")
+            if not bulto:
+                continue
+            for nombre in nombres:
+                unidad = unica(nombre, "producto")
+                if not unidad or unidad.distri_bulto_especial_id:
+                    continue
+                unidad.write({"distri_bulto_especial_id": bulto.id,
+                              "distri_unidades_bulto": unidades})
+                hecho.append("Especial: «%s» (id %s) = «%s» (id %s) / %s" % (
+                    unidad.name, unidad.id, bulto.name, bulto.id, unidades))
+        hecho += self._sincronizar_especial()
+        return hecho
+
+    @api.model
+    def _migrar_especial(self):
+        """19.0.1.129.70 (owner), idempotent: the «Especial» lists, the seeded
+        mapping and its derived prices. No customer is moved."""
+        _listas, hecho = self._asegurar_estructura()
+        return hecho + self._sembrar_especial()
 
     @api.model
     def _sincronizar_combinaciones(self, listas=None):
@@ -735,7 +971,11 @@ class DistriListas(models.AbstractModel):
         if not socio.distri_lista_oculta:
             es_general = not lista or lista == general or (
                 not general and lista.name == LISTA_GENERAL)
+            if not es_general and not ESPECIAL_OCULTA and lista.distri_clave == "especial":
+                return ESPECIAL, lista
             return (GENERAL if es_general else A_REVISAR), lista
+        if lista.distri_clave == "especial" and not ESPECIAL_OCULTA:
+            return A_REVISAR, lista
         clave = lista.distri_clave
         if clave in CATEGORIA_POR_CLAVE and clave != "general":
             return CATEGORIA_POR_CLAVE[clave], lista
@@ -748,7 +988,8 @@ class DistriListas(models.AbstractModel):
     def _lista_destino(self, categoria, lista_id=None):
         categoria = str(categoria or "")
         if categoria not in CLAVE_POR_CATEGORIA and categoria != OTRA:
-            raise UserError("Elegí los cigarrillos y si lleva May general.")
+            raise UserError("Elegí la categoría (y si es Mayorista, los cigarrillos y si lleva "
+                            "May general).")
         if categoria != OTRA:
             lista = self._lista(CLAVE_POR_CATEGORIA[categoria])
             if not lista:
@@ -804,7 +1045,7 @@ class DistriListas(models.AbstractModel):
                 "total_nuevo": plata(self._total_con_lista(pedido, destino)),
                 "estado": "Confirmado" if pedido.state == "sale" else "Presupuesto",
             })
-        oculta = str(categoria) != GENERAL
+        oculta = es_oculta(categoria)
         return {
             "categoria_antes": cat_antes, "categoria_antes_nombre": NOMBRE_CATEGORIA[cat_antes],
             "lista_antes": lista_antes.name or "General",
@@ -827,7 +1068,7 @@ class DistriListas(models.AbstractModel):
         destino = self._lista_destino(categoria, lista_id)
         cat_antes, lista_antes = self._categoria(socio)
         oculta_antes = bool(socio.distri_lista_oculta)
-        oculta = str(categoria) != GENERAL
+        oculta = es_oculta(categoria)
         cambios = {}
         if lista_antes != destino:
             cambios["property_product_pricelist"] = destino.id
@@ -1008,6 +1249,9 @@ class DistriListas(models.AbstractModel):
         listas = {clave: self._lista(clave) for clave in LISTAS_CIGARRILLOS}
         reglas = {clave: self._regla_cigarrillo(lista, ids) if lista else {}
                   for clave, lista in listas.items()}
+        # 19.0.1.129.70: read only, derived from the bulk
+        especial = self._lista("especial")
+        reglas_especial = self._regla_cigarrillo(especial, ids) if especial else {}
         may = self._productos_may()
         may_sueltos = self._productos_may_sueltos()
         filas = []
@@ -1016,7 +1260,9 @@ class DistriListas(models.AbstractModel):
             fila = {"id": cig.id, "nombre": cig.name, "precio_lista": cig.list_price,
                     "obligatorio": cig.distri_precio_por_lista,
                     "may": ({"id": suelto.id, "nombre": suelto.name, "precio": suelto.list_price}
-                            if suelto else None)}
+                            if suelto else None),
+                    "especial": (reglas_especial[cig.id].fixed_price
+                                 if cig.id in reglas_especial else None)}
             for clave in LISTAS_CIGARRILLOS:
                 regla = reglas[clave].get(cig.id)
                 fila[clave] = regla.fixed_price if regla else None
@@ -1300,7 +1546,7 @@ class DistriListas(models.AbstractModel):
             cat_antes, lista_antes = self._categoria(socio)
             fila["antes"] = "%s · %s" % (NOMBRE_CATEGORIA[cat_antes], lista_antes.name or "General")
             fila["despues"] = "%s · %s" % (NOMBRE_CATEGORIA[categoria], destino.name)
-            oculta = categoria != GENERAL
+            oculta = es_oculta(categoria)
             if lista_antes == destino and bool(socio.distri_lista_oculta) == oculta:
                 fila["estado"] = "igual"
                 fila["mensaje"] = "Sin cambios."

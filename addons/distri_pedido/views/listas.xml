@@ -82,18 +82,28 @@
   <main class="dn-main">
     <div t-if="cat_actual == a_revisar" class="dn-banner dn-banner--warn">La lista y la marca de lista oculta de este cliente no coinciden con ninguna de las listas. Elegí la que corresponde.</div>
     <form method="get" t-att-action="'/listas/cliente/%s' % socio.id" class="dn-card ls-form">
-      <label class="dp-fl" for="ls-cig">Cigarrillos</label>
-      <select class="dn-input" id="ls-cig" name="cig">
-        <t t-foreach="cigarrillos" t-as="c">
-          <option t-att-value="c[0]" t-att-selected="'selected' if cig_elegido == c[0] else None" t-esc="c[1]"/>
+      <!-- 19.0.1.129.70: «Categoría» first; Cigarrillos and May general only
+           for «Mayorista» (shown by listas.css :has) -->
+      <label class="dp-fl" for="ls-tipo">Categoría</label>
+      <select class="dn-input" id="ls-tipo" name="tipo">
+        <t t-foreach="tipos" t-as="t">
+          <option t-att-value="t[0]" t-att-selected="'selected' if tipo_elegido == t[0] else None" t-esc="t[1]"/>
         </t>
       </select>
-      <label class="dp-fl" for="ls-mg">May general</label>
-      <select class="dn-input" id="ls-mg" name="mg">
-        <option value="0" t-att-selected="'selected' if not mg_elegido else None">No</option>
-        <option value="1" t-att-selected="'selected' if mg_elegido else None">Sí</option>
-      </select>
-      <p class="dp-hint">Con cualquier opción que no sea «Ninguno» y «No», la lista es oculta: los precios los ve el cliente solo entrando con su usuario.</p>
+      <div class="ls-mayorista">
+        <label class="dp-fl" for="ls-cig">Cigarrillos</label>
+        <select class="dn-input" id="ls-cig" name="cig">
+          <t t-foreach="cigarrillos" t-as="c">
+            <option t-att-value="c[0]" t-att-selected="'selected' if cig_elegido == c[0] else None" t-esc="c[1]"/>
+          </t>
+        </select>
+        <label class="dp-fl" for="ls-mg">May general</label>
+        <select class="dn-input" id="ls-mg" name="mg">
+          <option value="0" t-att-selected="'selected' if not mg_elegido else None">No</option>
+          <option value="1" t-att-selected="'selected' if mg_elegido else None">Sí</option>
+        </select>
+      </div>
+      <p class="dp-hint">«Especial»: el precio de cada producto con bulto es el del bulto dividido por sus unidades, sin llegar a la cantidad del bulto; lo demás a precio General. Con cualquier categoría que no sea «General» (ni Mayorista con «Ninguno» y «No»), la lista es oculta: los precios los ve el cliente solo entrando con su usuario, y los vendedores no.</p>
       <label class="dp-fl" for="ls-lista">Otra lista (en lugar de las de arriba)</label>
       <select class="dn-input" id="ls-lista" name="lista">
         <option value="">—</option>
@@ -160,7 +170,7 @@
         <button type="submit" name="usar_todos" value="lista4" class="dn-btn dn-btn--outline">Sarandí 4: copiar precios de los productos viejos «… - lista 4»</button>
         <a class="dn-link" href="/listas/cigarrillos/vincular">Vincular productos May</a>
       </div>
-      <p class="ls-ayuda">Cada casillero es el precio del cigarrillo en esa lista. Los Sarandí van en «Sarandí 2/3/4»; los de un solo precio mayorista (Bold, Corona, Golden, Milenio, Van Kiff, OCB…) en «May cigarrillos», que todo cliente con Sarandí tiene también. Un cliente busca el precio en su Sarandí, después en May cigarrillos, después en May general (si lo tiene) y si no, precio General. «Copiar precios» trae, a la lista elegida, el precio que tenía en el sistema anterior el producto «May … - lista 3» (o «- lista 4») vinculado a cada cigarrillo; los que no tienen producto vinculado no cambian. La columna «May» es solo para ver: el precio del producto «May …» (farmacia y varios) vinculado al cigarrillo, de donde salen la Lista 3 y la Lista 4; no cambia ningún precio. Se vincula en «Vincular productos May». Nada se guarda hasta tocar un botón.</p>
+      <p class="ls-ayuda">Cada casillero es el precio del cigarrillo en esa lista. Los Sarandí van en «Sarandí 2/3/4»; los de un solo precio mayorista (Bold, Corona, Golden, Milenio, Van Kiff, OCB…) en «May cigarrillos», que todo cliente con Sarandí tiene también. Un cliente busca el precio en su Sarandí, después en May cigarrillos, después en May general (si lo tiene) y si no, precio General. «Copiar precios» trae, a la lista elegida, el precio que tenía en el sistema anterior el producto «May … - lista 3» (o «- lista 4») vinculado a cada cigarrillo; los que no tienen producto vinculado no cambian. La columna «Especial» es solo para ver: el precio del bulto (precio General) dividido por sus unidades, redondeado a pesos; se actualiza solo cuando cambia el precio del bulto. La columna «May» es solo para ver: el precio del producto «May …» (farmacia y varios) vinculado al cigarrillo, de donde salen la Lista 3 y la Lista 4; no cambia ningún precio. Se vincula en «Vincular productos May». Nada se guarda hasta tocar un botón.</p>
       <p class="ls-ayuda">
         <t t-if="todos">Se muestran todos los productos de la categoría. <a class="dn-link" href="/listas/cigarrillos">Ver solo los que tienen precio por lista</a></t>
         <t t-elif="ocultos"><t t-esc="ocultos"/> producto(s) más van a precio General y no se muestran. <a class="dn-link" href="/listas/cigarrillos?todos=1">Ver todos</a></t>
@@ -171,6 +181,7 @@
             <th scope="col">Cigarrillo</th>
             <th scope="col">May</th>
             <t t-foreach="claves" t-as="clave"><th scope="col" t-esc="nombre_lista[clave]"/></t>
+            <th scope="col">Especial</th>
           </tr></thead>
           <tbody>
             <tr t-foreach="filas" t-as="f" t-att-data-cig="f['id']">
@@ -201,6 +212,11 @@
                             t-att-title="may['nombre']">usar precio del producto May</button></small>
                   <small t-else="" class="ls-meta">sin producto May</small>
                 </t>
+              </td>
+              <!-- 19.0.1.129.70: read only, derived from the bulk -->
+              <td class="ls-celda-esp" data-label="Especial">
+                <span t-if="f['especial'] is not None" t-esc="plata(f['especial'])"/>
+                <small t-else="" class="ls-meta">sin bulto</small>
               </td>
             </tr>
           </tbody>

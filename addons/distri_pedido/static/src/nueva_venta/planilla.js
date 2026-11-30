@@ -611,37 +611,63 @@
     });
   }
 
-  // 19.0.1.129.69 (administración only): the list of this sale, the two
+  // 19.0.1.129.69 (administración only): the list of this sale, the
   // settings of «Listas y accesos»; the server checks who may again
   function paramsLista() {
     var box = $('pl-lista-venta');
-    if (!box || box.hidden || !$('pl-lv-cig').value) { return ''; }
-    return '&lista_cig=' + encodeURIComponent($('pl-lv-cig').value) +
+    // 19.0.1.129.70: «Categoría» first; Cigarrillos / May general only for
+    // «Mayorista»; empty = the customer's own list
+    if (!box || box.hidden || !$('pl-lv-tipo').value) { return ''; }
+    var tipo = $('pl-lv-tipo').value;
+    if (tipo !== 'mayorista') { return '&lista_tipo=' + encodeURIComponent(tipo); }
+    if (!$('pl-lv-cig').value) { return ''; }
+    return '&lista_tipo=mayorista&lista_cig=' + encodeURIComponent($('pl-lv-cig').value) +
       '&lista_mg=' + encodeURIComponent($('pl-lv-mg').value);
+  }
+  function mostrarMayorista() {
+    var may = $('pl-lv-tipo').value === 'mayorista';
+    $('pl-lv-may').hidden = !may;
+    // disabled: not posted with the sale
+    $('pl-lv-cig').disabled = !may;
+    $('pl-lv-mg').disabled = !may;
   }
   function pintarListaVenta(lv, elegida) {
     var box = $('pl-lista-venta');
     if (!box) { return; }
     box.hidden = !lv;
     if (!lv) { return; }
-    var cig = $('pl-lv-cig');
-    cig.innerHTML = (lv.cig ? '' : '<option value="">La de su ficha (' + h(lv.lista) + ')</option>') +
-      lv.opciones.map(function (o) {
+    var tipo = $('pl-lv-tipo'), cig = $('pl-lv-cig');
+    $('pl-lv-asignada').textContent = 'Lista asignada: ' + (lv.asignada || lv.lista);
+    var opciones = function (lista) {
+      return lista.map(function (o) {
         return '<option value="' + h(o.valor) + '">' + h(o.nombre) + '</option>';
       }).join('');
-    cig.value = lv.cig || '';
+    };
+    tipo.innerHTML = (lv.tipo ? '' : '<option value="">La de su ficha (' + h(lv.lista) + ')</option>') +
+      opciones(lv.tipos);
+    tipo.value = lv.tipo || '';
+    cig.innerHTML = opciones(lv.opciones);
+    cig.value = lv.cig || 'ninguno';
     $('pl-lv-mg').value = lv.mg ? '1' : '0';
+    // the draft's choice (coming back from «Elegir productos»); a draft of
+    // 129.69 has no lista_tipo: its Cigarrillos meant «Mayorista»
+    var t = /lista_tipo=([^&]*)/.exec(elegida || '');
     var c = /lista_cig=([^&]*)/.exec(elegida || ''), m = /lista_mg=([^&]*)/.exec(elegida || '');
+    if (t && tipo.querySelector('option[value="' + decodeURIComponent(t[1]) + '"]')) {
+      tipo.value = decodeURIComponent(t[1]);
+    } else if (!t && c) {
+      tipo.value = 'mayorista';
+    }
     if (c && cig.querySelector('option[value="' + decodeURIComponent(c[1]) + '"]')) {
       cig.value = decodeURIComponent(c[1]);
       $('pl-lv-mg').value = m && m[1] === '1' ? '1' : '0';
     }
-    $('pl-lv-mg').disabled = !cig.value;
+    mostrarMayorista();
   }
   function cambiarListaVenta() {
     if (!cliente) { return; }
     var id = cliente.id;
-    $('pl-lv-mg').disabled = !$('pl-lv-cig').value;
+    mostrarMayorista();
     pedir('/nueva-venta/catalogo?cliente_id=' + encodeURIComponent(id) + paramsLista()).then(function (r) {
       if (!r.data.ok || !cliente || cliente.id !== id) { return; }
       var fuera = lineas.setCatalogo(r.data.productos || []);
@@ -655,6 +681,7 @@
     });
   }
   if ($('pl-lista-venta')) {
+    $('pl-lv-tipo').addEventListener('change', cambiarListaVenta);
     $('pl-lv-cig').addEventListener('change', cambiarListaVenta);
     $('pl-lv-mg').addEventListener('change', cambiarListaVenta);
   }

@@ -90,13 +90,20 @@
              settings of «Listas y accesos»); posted with pl-form, the server
              checks who may again -->
         <div t-if="precios" class="pl-lista-venta" id="pl-lista-venta" hidden="hidden">
-          <label class="nv-meta" for="pl-lv-cig">Lista de esta venta · Cigarrillos</label>
-          <select class="dn-input pl-input" id="pl-lv-cig" name="lista_cig" form="pl-form"></select>
-          <label class="nv-meta" for="pl-lv-mg">May general</label>
-          <select class="dn-input pl-input" id="pl-lv-mg" name="lista_mg" form="pl-form">
-            <option value="0">No</option>
-            <option value="1">Sí</option>
-          </select>
+          <b class="nv-meta">Lista de esta venta</b>
+          <p class="nv-meta" id="pl-lv-asignada"></p>
+          <label class="nv-meta" for="pl-lv-tipo">Categoría</label>
+          <select class="dn-input pl-input" id="pl-lv-tipo" name="lista_tipo" form="pl-form"></select>
+          <!-- 19.0.1.129.70: only for «Mayorista» -->
+          <span id="pl-lv-may" hidden="hidden">
+            <label class="nv-meta" for="pl-lv-cig">Cigarrillos</label>
+            <select class="dn-input pl-input" id="pl-lv-cig" name="lista_cig" form="pl-form"></select>
+            <label class="nv-meta" for="pl-lv-mg">May general</label>
+            <select class="dn-input pl-input" id="pl-lv-mg" name="lista_mg" form="pl-form">
+              <option value="0">No</option>
+              <option value="1">Sí</option>
+            </select>
+          </span>
         </div>
         <div class="pl-anteriores" id="pl-anteriores" hidden="hidden"></div>
         <!-- «Nuevo cliente»: /nueva-venta/cliente, as the phone's sheet -->

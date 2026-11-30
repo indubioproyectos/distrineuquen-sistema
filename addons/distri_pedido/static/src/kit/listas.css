@@ -13,6 +13,9 @@ a.ls-row:active{background:var(--dn-tint)}
 .ls-meta{font-size:14px;color:var(--dn-muted);font-weight:500}
 .ls-mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.5px}
 .ls-form{display:flex;flex-direction:column;gap:8px}
+/* 19.0.1.129.70: Cigarrillos and May general only for «Mayorista» */
+.ls-mayorista{display:none;flex-direction:column;gap:8px}
+.ls-form:has(#ls-tipo option[value="mayorista"]:checked) .ls-mayorista{display:flex}
 .ls-oculta{color:var(--dn-muted);font-weight:500}
 .ls-kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0}
 .ls-kv dt{font-weight:700;color:var(--dn-muted)}

@@ -108,7 +108,8 @@ class TestListasV2(ListasV2Mixin, TransactionCase):
             if categoria != GENERAL:
                 lista = self._lista_de(categoria)
                 self.assertTrue(lista.distri_mayorista and lista._distri_es_oculta(), categoria)
-        self.assertEqual(len([c for c in CLAVE_POR_CATEGORIA]), 8)
+        # 19.0.1.129.70: plus the standalone «Especial»
+        self.assertEqual(len([c for c in CLAVE_POR_CATEGORIA]), 9)
 
     def test_prices_per_customer_list(self):
         general = {"s": 15400.0, "b": 9000.0, "x": 9300.0, "f": 3400.0, "p": 2000.0}
@@ -327,7 +328,7 @@ class TestListasV2Pantalla(ListasV2Mixin, HttpCase):
         html = self.url_open("/listas/cigarrillos?todos=1").text
         columnas = re.findall(r'<th scope="col">([^<]*)</th>', html)
         self.assertEqual(columnas, ["Cigarrillo", "May", "Sarandí 4", "Sarandí 3", "Sarandí 2",
-                                    "May cigarrillos"])
+                                    "May cigarrillos", "Especial"])
 
 
 @tagged("post_install", "-at_install", "distri_listas_v2")

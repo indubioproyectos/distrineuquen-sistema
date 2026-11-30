@@ -534,7 +534,7 @@ class TestV12952Listas(PedidoAbiertoMixin, HttpCase):
         cabecera = re.search(r"<thead>(.*?)</thead>", html, re.S).group(1)
         columnas = re.findall(r"<th[^>]*>([^<]*)</th>", cabecera)
         self.assertEqual(columnas, ["Cigarrillo", "May", "Sarandí 4", "Sarandí 3", "Sarandí 2",
-                                    "May cigarrillos"])
+                                    "May cigarrillos", "Especial"])
         fila = re.search(r'<tr data-cig="%s">(.*?)</tr>' % self.cig_sin.id, html, re.S).group(1)
         self.assertIn("$ 7.300", fila)
         self.assertIn(suelto.name, fila)

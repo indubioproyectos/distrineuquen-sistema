@@ -30,7 +30,8 @@ from odoo.http import request
 
 from ..models.listas_distri import (
     A_REVISAR, CATEGORIAS, CIGARRILLOS, GENERAL, LISTAS_CIGARRILLOS, NOMBRE_CATEGORIA, OTRA,
-    PERSONAL_POR_CLAVE, ajustes_de, categoria_de, plata, puede_listas,
+    PERSONAL_POR_CLAVE, TIPOS, ajustes_de, categoria_de, categoria_de_tipo, plata, puede_listas,
+    tipo_de,
 )
 from .kit import kit_context, page_nav
 
@@ -95,8 +96,9 @@ class ListasAccesos(http.Controller):
             "num": _num,
             "categorias": CATEGORIAS,
             "nombre_categoria": NOMBRE_CATEGORIA,
-            # 19.0.1.129.69: the two settings of a customer
-            "cigarrillos": CIGARRILLOS,
+            # 19.0.1.129.69: the two settings of a customer; 19.0.1.129.70:
+            # «Categoría» first (General / Especial / Mayorista)
+            "cigarrillos": CIGARRILLOS, "tipos": TIPOS,
             "a_revisar": A_REVISAR, "general": GENERAL, "otra": OTRA,
         }
         base.update(values)
@@ -123,21 +125,24 @@ class ListasAccesos(http.Controller):
         return socio
 
     @staticmethod
-    def _categoria_pedida(categoria="", cig="", mg="", lista=""):
+    def _categoria_pedida(categoria="", cig="", mg="", lista="", tipo=""):
         """19.0.1.129.69: the category the form asks for: «Otra lista» when
-        one is picked, else the two settings (Cigarrillos, May general); a
-        posted `categoria` key (the preview's hidden field) as it is."""
+        one is picked, else the settings (19.0.1.129.70: «Categoría», and for
+        Mayorista Cigarrillos and May general); a posted `categoria` key (the
+        preview's hidden field) as it is."""
         if lista:
             return OTRA
+        if tipo:
+            return categoria_de_tipo(tipo, cig, mg)
         if cig:
             return categoria_de(cig, mg)
         return categoria if categoria in NOMBRE_CATEGORIA else ""
 
     @http.route("/listas/cliente/<int:socio_id>", type="http", auth="user", methods=["GET"],
                 sitemap=False)
-    def cliente(self, socio_id, categoria="", lista="", hecho="", cig="", mg="", **kw):
+    def cliente(self, socio_id, categoria="", lista="", hecho="", cig="", mg="", tipo="", **kw):
         self._check()
-        categoria = self._categoria_pedida(categoria, cig, mg, lista)
+        categoria = self._categoria_pedida(categoria, cig, mg, lista, tipo)
         return self._cliente_page(self._socio(socio_id), categoria, lista, hecho)
 
     def _cliente_page(self, socio, categoria="", lista="", hecho="", error_msg=""):
@@ -156,14 +161,15 @@ class ListasAccesos(http.Controller):
             "categoria": categoria, "lista_elegida": lista,
             "pedidos_abiertos": Listas._pedidos_abiertos(socio),
             "cig_elegido": cig_elegido or "ninguno", "mg_elegido": mg_elegido,
+            "tipo_elegido": tipo_de(categoria or cat_actual) or "mayorista",
             "ok": "Listo: lista aplicada." if hecho else ""})
 
     @http.route("/listas/cliente/<int:socio_id>", type="http", auth="user", methods=["POST"],
                 sitemap=False)
-    def cliente_aplicar(self, socio_id, categoria="", lista="", cig="", mg="", **kw):
+    def cliente_aplicar(self, socio_id, categoria="", lista="", cig="", mg="", tipo="", **kw):
         Listas = self._check()
         socio = self._socio(socio_id)
-        categoria = self._categoria_pedida(categoria, cig, mg, lista)
+        categoria = self._categoria_pedida(categoria, cig, mg, lista, tipo)
         pedidos = request.httprequest.form.getlist("pedido")
         try:
             Listas._aplicar_categoria(socio, categoria, lista or None, pedidos,
@@ -182,7 +188,7 @@ class ListasAccesos(http.Controller):
         «precio por lista obligatorio», a price in Lista 2/3/4 or a linked
         «May X - lista N» or plain «May …» product. The rest takes the
         General price and is shown only on request («Ver todos»)."""
-        return bool(fila["obligatorio"] or fila.get("may")
+        return bool(fila["obligatorio"] or fila.get("may") or fila.get("especial")
                     or any(fila.get(clave) for clave in LISTAS_CIGARRILLOS)
                     or any(fila.get("may_" + clave) for clave in PERSONAL_POR_CLAVE))
 

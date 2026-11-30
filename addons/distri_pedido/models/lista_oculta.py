@@ -107,9 +107,13 @@ class ProductPricelistOculta(models.Model):
         """«May farmacia y varios» (Distribuidoras until 19.0.1.129.52) or a
         list flagged «Lista de distribuidoras» (the «Revendedor NN» lists,
         «Lista 2/3/4 + May farmacia»). Any list with a distri_clave other
-        than the General one is hidden too, whatever its name."""
+        than the General one is hidden too, whatever its name; 19.0.1.129.70:
+        except «Especial» while ESPECIAL_OCULTA is off (a direct customer's
+        list, visible like General)."""
+        from .listas_distri import ESPECIAL_OCULTA
+        visibles = ("general",) if ESPECIAL_OCULTA else ("general", "especial")
         return any(lista.distri_mayorista or lista.name in NOMBRES_LISTA_OCULTA
-                   or (lista.distri_clave and lista.distri_clave != "general")
+                   or (lista.distri_clave and lista.distri_clave not in visibles)
                    for lista in self.sudo())
 
 
