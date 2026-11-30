@@ -47,40 +47,52 @@
         <button type="submit" class="dn-btn ct-go" aria-label="Buscar">
           <t t-call="distri_pedido.dn_icon"><t t-set="i" t-value="'search'"/></t><span class="ct-go__txt">Buscar</span></button>
       </div>
-      <div class="ct-chips" role="group" aria-label="Filtros">
-        <label t-foreach="filtros" t-as="fl" class="ct-chip">
-          <input type="checkbox" t-att-name="fl[0]" value="1" t-att-checked="'checked' if fl[0] in params['filtros'] else None"/>
-          <span t-esc="fl[1]"/>
-        </label>
-      </div>
-      <div class="ct-selects">
-        <div class="dn-field">
-          <label for="ct-localidad">Localidad</label>
-          <select id="ct-localidad" class="dn-input" name="localidad">
-            <option value="">Todas</option>
-            <option t-foreach="localidades" t-as="loc" t-att-value="loc"
-                    t-att-selected="'selected' if loc.lower() == params['localidad'].lower() else None" t-esc="loc"/>
-          </select>
+      <!-- 19.0.1.129.94: the filters fold under «Filtros (n)» (closed; works
+           without JS: details/summary plus «Aplicar»); the active ones stay
+           visible as removable tags, so the results start right below -->
+      <details class="ct-filtros" id="ct-filtros" data-ct-filtros="">
+        <summary class="ct-filtros__btn">
+          <t t-call="distri_pedido.dn_icon"><t t-set="i" t-value="'filter'"/></t>Filtros<span data-ct-nfiltros="" t-esc="(' (%s)' % len(activos)) if activos else ''"/></summary>
+        <div class="ct-filtros__body">
+          <div class="ct-chips" role="group" aria-label="Filtros">
+            <label t-foreach="filtros" t-as="fl" class="ct-chip">
+              <input type="checkbox" t-att-name="fl[0]" value="1" t-att-checked="'checked' if fl[0] in params['filtros'] else None"/>
+              <span t-esc="fl[1]"/>
+            </label>
+          </div>
+          <div class="ct-selects">
+            <div class="dn-field">
+              <label for="ct-localidad">Localidad</label>
+              <select id="ct-localidad" class="dn-input" name="localidad">
+                <option value="">Todas</option>
+                <option t-foreach="localidades" t-as="loc" t-att-value="loc"
+                        t-att-selected="'selected' if loc.lower() == params['localidad'].lower() else None" t-esc="loc"/>
+              </select>
+            </div>
+            <div t-if="todo" class="dn-field">
+              <label for="ct-tipo">Tipo</label>
+              <select id="ct-tipo" class="dn-input" name="tipo">
+                <option t-foreach="tipos" t-as="tp" t-att-value="tp[0]"
+                        t-att-selected="'selected' if tp[0] == params['tipo'] else None" t-esc="tp[1]"/>
+              </select>
+            </div>
+            <div t-if="todo and vendedores" class="dn-field">
+              <label for="ct-vendedor">Cartera de</label>
+              <select id="ct-vendedor" class="dn-input" name="vendedor">
+                <option value="">Todos los vendedores</option>
+                <option t-foreach="vendedores" t-as="vd" t-att-value="vd[0]"
+                        t-att-selected="'selected' if vd[0] == params['vendedor'] else None" t-esc="vd[1]"/>
+              </select>
+            </div>
+          </div>
+          <button type="submit" class="dn-btn dn-btn--outline ct-aplicar">Aplicar filtros</button>
         </div>
-        <div t-if="todo" class="dn-field">
-          <label for="ct-tipo">Tipo</label>
-          <select id="ct-tipo" class="dn-input" name="tipo">
-            <option t-foreach="tipos" t-as="tp" t-att-value="tp[0]"
-                    t-att-selected="'selected' if tp[0] == params['tipo'] else None" t-esc="tp[1]"/>
-          </select>
-        </div>
-        <div t-if="todo and vendedores" class="dn-field">
-          <label for="ct-vendedor">Cartera de</label>
-          <select id="ct-vendedor" class="dn-input" name="vendedor">
-            <option value="">Todos los vendedores</option>
-            <option t-foreach="vendedores" t-as="vd" t-att-value="vd[0]"
-                    t-att-selected="'selected' if vd[0] == params['vendedor'] else None" t-esc="vd[1]"/>
-          </select>
-        </div>
+      </details>
+      <div class="ct-activos" id="ct-activos" aria-label="Filtros activos">
+        <a t-foreach="activos" t-as="ac" class="ct-tag" t-att-href="ac['url']" t-att-data-ct-quitar="ac['campo']"
+           t-att-aria-label="'Quitar el filtro %s' % ac['texto']"><span t-esc="ac['texto']"/><span class="ct-tag__x" aria-hidden="true">×</span></a>
       </div>
     </form>
-    <a t-if="nuevo" class="dn-btn dn-btn--outline ct-nuevo" href="/contactos/nuevo" data-dn="down" data-ct-nuevo="">
-      <t t-call="distri_pedido.dn_icon"><t t-set="i" t-value="'plus'"/></t>Nuevo contacto</a>
 
     <p class="dp-meta ct-total" id="ct-total" aria-live="polite"><t t-esc="total"/> <t t-esc="'contacto' if total == 1 else 'contactos'"/></p>
     <div id="ct-list" class="ct-list">
@@ -89,6 +101,9 @@
     <p t-if="not filas" class="dn-empty ct-empty" id="ct-empty">No hay contactos con esa búsqueda.</p>
     <a t-if="mas" id="ct-mas" class="dn-btn dn-btn--ghost ct-mas"
        t-att-href="mas_url">Ver más</a>
+    <!-- 19.0.1.129.94: below the results (the search is the screen's job) -->
+    <a t-if="nuevo" class="dn-btn dn-btn--outline ct-nuevo" href="/contactos/nuevo" data-dn="down" data-ct-nuevo="">
+      <t t-call="distri_pedido.dn_icon"><t t-set="i" t-value="'plus'"/></t>Nuevo contacto</a>
   </main>
   <t t-call="distri_pedido.dn_page_nav"/>
 </body>

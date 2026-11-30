@@ -28,6 +28,14 @@ a.fi-name{color:var(--dn-primary);text-decoration:none}
 .fi-line__sub{white-space:nowrap}
 .fi-row{color:var(--dn-ink);text-decoration:none}
 .fi-kv dd{text-align:right;overflow-wrap:anywhere}
+/* 19.0.1.129.94: the customer card's data (views/fichas.xml ficha_cliente).
+   deposito.css keeps .dp-kv dd on one line (amounts) in a
+   minmax(0,1fr)/auto grid, so a long address squeezed the label column to
+   nothing and printed over «Domicilio». Here only: the label keeps its width
+   and the value wraps. */
+.dp-kv.fi-kv{grid-template-columns:auto minmax(0,1fr)}
+.dp-kv.fi-kv dt{white-space:nowrap}
+.dp-kv.fi-kv dd{white-space:normal}
 .fi-saldo--err{color:var(--dn-red-text)}
 .fi-saldo--ok{color:var(--dn-green-text)}
 /* 19.0.1.129.68: «Volver a borrador» (views/fichas.xml ficha_editar) */

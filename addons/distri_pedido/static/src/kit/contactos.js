@@ -10,7 +10,10 @@
  *   customer comes back to the same list; the last search is also kept in
  *   sessionStorage for this tab;
  * - the edit form: «Usar mi ubicación» fills latitude and longitude from the
- *   phone's GPS.
+ *   phone's GPS;
+ * - 19.0.1.129.94: the active filters under the box (removable tags) and the
+ *   count in «Filtros (n)» follow the live search; a tag's «×» clears that
+ *   filter and searches at once («Aplicar filtros» also folds the block).
  * The rows are built with textContent: nothing of the data is parsed as HTML.
  * window.DNContactos exposes the pure parts for tests/data/contactos_v129_41.js.
  */
@@ -136,8 +139,29 @@
 
   function totalText(n) { return n + (n === 1 ? ' contacto' : ' contactos'); }
 
+  /* 19.0.1.129.94: the active filters of a state, the same tags (and order)
+     as ContactosController._activos: labels = {filter key: chip text,
+     localidad/tipo/vendedor: the selected option's text} */
+  function activeTags(state, labels) {
+    var tags = [];
+    FILTROS.forEach(function (f) {
+      if (state[f]) { tags.push({campo: f, texto: labels[f] || f}); }
+    });
+    if (state.localidad) { tags.push({campo: 'localidad', texto: 'Localidad: ' + (labels.localidad || state.localidad)}); }
+    if (state.tipo && state.tipo !== 'clientes') { tags.push({campo: 'tipo', texto: 'Tipo: ' + (labels.tipo || state.tipo)}); }
+    if (state.vendedor && labels.vendedor) { tags.push({campo: 'vendedor', texto: 'Cartera de: ' + labels.vendedor}); }
+    tags.forEach(function (t) {
+      var without = {};
+      Object.keys(state).forEach(function (k) { without[k] = state[k]; });
+      without[t.campo] = t.campo === 'tipo' ? 'clientes' : (FILTROS.indexOf(t.campo) >= 0 ? false : '');
+      t.url = '/contactos' + (query(without, 0) ? '?' + query(without, 0) : '');
+    });
+    return tags;
+  }
+
   root.DNContactos = {query: query, createSearch: createSearch, buildRow: buildRow,
-                      totalText: totalText, FILTROS: FILTROS, DELAY: DELAY};
+                      totalText: totalText, activeTags: activeTags,
+                      FILTROS: FILTROS, DELAY: DELAY};
 
   var doc = root.document;
   if (!doc || !doc.getElementById) { return; }
@@ -159,6 +183,9 @@
     var mas = doc.getElementById('ct-mas');
     var empty = doc.getElementById('ct-empty');
     var main = list.parentNode;
+    var details = doc.getElementById('ct-filtros');
+    var tagsBox = doc.getElementById('ct-activos');
+    var count = doc.querySelector('[data-ct-nfiltros]');
 
     function readState() {
       var st = {};
@@ -196,7 +223,8 @@
         mas = el(doc, 'a', 'dn-btn dn-btn--ghost ct-mas', 'Ver más');
         mas.id = 'ct-mas';
         mas.setAttribute('href', '#');
-        main.appendChild(mas);
+        // after the list (and the empty note): «Nuevo contacto» stays last
+        main.insertBefore(mas, (empty || list).nextSibling);
         mas.addEventListener('click', onMore);
       }
       mas.hidden = !data.mas;
@@ -214,13 +242,61 @@
       onState: function (key) {
         try { root.history.replaceState(root.history.state, '', '/contactos' + (key ? '?' + key : '')); } catch (e) { /* ignore */ }
         session('set', key);
+        renderTags();
       },
       onError: function () { list.setAttribute('aria-busy', 'false'); },
     });
+    function labels() {
+      var out = {};
+      FILTROS.forEach(function (name) {
+        var f = form.elements[name];
+        var span = f && f.parentNode && f.parentNode.querySelector('span');
+        if (span) { out[name] = span.textContent.trim(); }
+      });
+      ['localidad', 'tipo', 'vendedor'].forEach(function (name) {
+        var f = form.elements[name];
+        if (f && f.options && f.selectedIndex >= 0 && f.value) {
+          out[name] = f.options[f.selectedIndex].textContent.trim();
+        }
+      });
+      return out;
+    }
+    function renderTags() {
+      if (!tagsBox) { return; }
+      var tags = activeTags(readState(), labels());
+      tagsBox.textContent = '';
+      tags.forEach(function (t) {
+        var a = el(doc, 'a', 'ct-tag');
+        a.setAttribute('href', t.url);
+        a.setAttribute('data-ct-quitar', t.campo);
+        a.setAttribute('aria-label', 'Quitar el filtro ' + t.texto);
+        a.appendChild(el(doc, 'span', '', t.texto));
+        var x = el(doc, 'span', 'ct-tag__x', '\u00d7');
+        x.setAttribute('aria-hidden', 'true');
+        a.appendChild(x);
+        tagsBox.appendChild(a);
+      });
+      if (count) { count.textContent = tags.length ? ' (' + tags.length + ')' : ''; }
+    }
     function onMore(ev) { ev.preventDefault(); search.more(); }
     search.mark(query(readState(), 0));
     if (mas) { mas.addEventListener('click', onMore); }
-    form.addEventListener('submit', function (ev) { ev.preventDefault(); search.set(readState(), true); });
+    form.addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      if (details && ev.submitter && ev.submitter.classList.contains('ct-aplicar')) { details.open = false; }
+      search.set(readState(), true);
+    });
+    if (tagsBox) {
+      tagsBox.addEventListener('click', function (ev) {
+        var tag = ev.target && ev.target.closest ? ev.target.closest('[data-ct-quitar]') : null;
+        if (!tag) { return; }
+        ev.preventDefault();
+        var name = tag.getAttribute('data-ct-quitar');
+        var f = form.elements[name];
+        if (f && f.type === 'checkbox') { f.checked = false; } else if (f) { f.value = name === 'tipo' ? 'clientes' : ''; }
+        search.set(readState(), true);
+      });
+    }
     form.addEventListener('input', function (ev) {
       if (ev.target && ev.target.name === 'q') { search.set(readState(), false); }
     });
