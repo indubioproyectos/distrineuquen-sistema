@@ -296,7 +296,17 @@ class NuevaVenta(http.Controller):
                 "cuenta": cuenta,
                 # 19.0.1.129.40: «Datos del cliente»
                 "calle": socio.street or "", "ciudad": socio.city or "",
-                "ficha": self._ficha_url(cliente)}
+                "ficha": self._ficha_url(cliente),
+                # 19.0.1.129.80: the «sirena roja» (models/deuda_alerta.py),
+                # for every daily role; the seller only reaches his customers
+                "deuda": self._deuda(cliente, saldo)}
+
+    @staticmethod
+    def _deuda(cliente, saldo=None):
+        from ..models.deuda_alerta import deuda_alerta, ve_deuda
+        if not ve_deuda(request.env.user):
+            return None
+        return deuda_alerta(request.env, cliente, saldo=saldo)
 
     def _lista(self, cliente):
         """The customer's price list: what the order ends up priced with."""

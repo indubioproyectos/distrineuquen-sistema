@@ -744,6 +744,11 @@
     $('pl-lv-esp').addEventListener('change', cambiarListaVenta);
   }
 
+  // 19.0.1.129.80: the «sirena roja» of the kit (dn.js DN.deuda)
+  function pintarDeuda(d) {
+    if (window.DN && window.DN.deuda) { window.DN.deuda(document.getElementById('pl-deuda'), d); }
+  }
+
   function pintarCliente() {
     var c = cliente;
     $('pl-buscar-cliente').hidden = true;
@@ -751,7 +756,9 @@
     $('pl-nuevo').hidden = true;
     $('pl-cliente-nombre').textContent = c.nombre;
     $('pl-cliente-meta').textContent = [c.domicilio, c.whatsapp].filter(Boolean).join(' · ');
-    var chip = chipSaldo(c);
+    // 19.0.1.129.80: the «sirena roja» (DN.deuda) replaces the balance chip
+    var chip = c.deuda ? null : chipSaldo(c);
+    pintarDeuda(c.deuda);
     $('pl-saldo').hidden = !chip;
     if (chip) {
       $('pl-saldo').textContent = chip.texto;
@@ -797,6 +804,7 @@
   function cambiarCliente() {
     if (venta) { return; }
     $('pl-elegido').hidden = true;
+    pintarDeuda(null);
     $('pl-anteriores').hidden = true;
     $('pl-buscar-cliente').hidden = false;
     $('pl-q-cliente').value = '';
@@ -1693,6 +1701,7 @@
     ['telefono', 'domicilio', 'wa_area', 'wa_numero'].forEach(function (n) { form.elements[n].value = ''; });
     lineas.setCatalogo([]);
     $('pl-elegido').hidden = true;
+    pintarDeuda(null);
     $('pl-anteriores').hidden = true;
     $('pl-buscar-cliente').hidden = false;
     $('pl-tabla').hidden = true;

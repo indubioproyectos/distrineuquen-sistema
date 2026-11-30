@@ -42,7 +42,7 @@ from urllib.parse import quote
 from werkzeug.exceptions import Forbidden, NotFound
 
 from odoo import fields, http
-from odoo.exceptions import AccessError
+from odoo.exceptions import AccessError, UserError
 from odoo.http import request
 
 from ..models.agilpedido_wa import cantidad_texto
@@ -81,6 +81,9 @@ HECHO = {
     "anulada": "Listo: la venta quedó anulada.",
     # 19.0.1.129.68: after «Volver a borrador» → «Confirmar»
     "editada": "Listo: la venta quedó editada.",
+    # 19.0.1.129.80: «Pausar» / «Liberar» on the order screen
+    "pausado": "Listo: el pedido quedó pausado. No se arma hasta que lo liberes.",
+    "liberado": "Listo: el pedido sigue el circuito normal.",
 }
 
 
@@ -297,9 +300,8 @@ class Fichas(http.Controller):
             if vivo and generic and o.partner_id and puede_asignar(env):
                 acts.append({"label": "Asignar cliente", "icon": "user", "kind": "outline",
                              "url": "/revisar/%s/asignar" % o.id})
-            if vivo and not o.distri_retenido and o.distri_revisar_en_lista:
-                acts.append({"label": "Retener", "icon": "pause", "kind": "warn",
-                             "url": "/revisar?retener=%s#rv-retener" % o.id})
+            # 19.0.1.129.80: «Retener» is «Pausar» here, a form on this
+            # screen (pausa_url), for any live order, not only today's
             if o.distri_retenido:
                 liberar = "/revisar/%s/liberar" % o.id
             if o.distri_revisar_wa_url:
@@ -334,6 +336,26 @@ class Fichas(http.Controller):
         # 19.0.1.129.35: the result of «Aprobar» / «Anular venta» (a fixed
         # text per key: nothing of the URL is shown)
         return self._pedido_page(order_id, desde, ok=HECHO.get(hecho, ""))
+
+    @http.route("/pedidos/<int:order_id>/pausar", type="http", auth="user", methods=["POST"],
+                sitemap=False)
+    def pausar(self, order_id, motivo="", **kw):
+        """19.0.1.129.80: «Pausar» (administración, gerencia): the hold of
+        «Pedidos para revisar» (models/revisar.py distri_retener) from the
+        order screen. A paused order nobody took leaves the packer's queue
+        until «Liberar»."""
+        from ..models.revisar import puede_revisar
+        self._check()
+        order = self._get("sale.order", order_id)
+        if not puede_revisar(request.env):
+            raise Forbidden()
+        try:
+            with request.env.cr.savepoint():
+                order.distri_retener(motivo)
+        except (UserError, AccessError) as exc:
+            return self._pedido_page(order.id, error=exc.args[0] if exc.args else str(exc),
+                                     status=400)
+        return request.redirect("/pedidos/%s?hecho=pausado" % order.id, 303)
 
     def _pedido_page(self, order_id, desde="", ok="", error="", status=200, wa=None):
         from ..models.lista_oculta import ve_lista_oculta
@@ -405,6 +427,11 @@ class Fichas(http.Controller):
         } for s in o.distri_stop_ids.sorted(lambda s: (s.route_id.date or s.create_date.date(),
                                                          s.id), reverse=True)]
         acts, liberar = self._order_actions(order, commercial)
+        from ..models.deuda_alerta import deuda_alerta, ve_deuda
+        from ..models.revisar import MOTIVO_MAX, puede_revisar
+        from .revisar import cuando as cuando_corto
+        pausa_url = ("/pedidos/%s/pausar" % o.id if puede_revisar(request.env)
+                     and o.state != "cancel" and not o.distri_retenido else "")
         aprobar = self._aprobar(order)
         if aprobar and wa and any(wa):
             # 129.49 hotfix: a refused «Aprobar» keeps what was typed
@@ -420,6 +447,17 @@ class Fichas(http.Controller):
             "codigo": o.distri_wa_code or "",
             "lista": o.pricelist_id.name or "",
             "nota": (o.distri_retenido_motivo or "") if o.distri_retenido else "",
+            # 19.0.1.129.80: «Pausado» with who, when and why; «Pausar»
+            "pausado": {
+                "quien": o.distri_retenido_por_id.name or "Automático",
+                "cuando": cuando_corto(o.distri_retenido_el),
+                "motivo": o.distri_retenido_motivo or "",
+            } if o.distri_retenido else None,
+            "pausa_url": pausa_url,
+            "motivo_max": MOTIVO_MAX,
+            # 19.0.1.129.80: the «sirena roja» (models/deuda_alerta.py)
+            "deuda": (deuda_alerta(request.env, o.partner_id)
+                      if not generic and ve_deuda(request.env.user) else None),
             "total": _money(o.amount_total),
             "lines": lines,
             "grupos": [dict(g, subtotal=_money(g["subtotal"])) for g in grupos or ()],

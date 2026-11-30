@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 19.0.1.129.80: the customer's debt («sirena roja», models/deuda_alerta.py)
+     and «Ajustes de deuda». The same markup is drawn by DN.deuda (dn.js) on
+     «Nueva venta». -->
+<odoo>
+  <template id="dn_deuda" name="Kit: deuda del cliente">
+    <div t-if="d['estado'] == 'debe'" class="dn-deuda dn-deuda--debe" role="alert" data-dn-deuda="debe">
+      <span class="dn-deuda__ic" aria-hidden="true">!</span>
+      <div class="dn-deuda__txt">
+        <b class="dn-deuda__monto">Debe <t t-esc="d['importe']"/></b>
+        <span t-if="d['detalle']" class="dn-deuda__meta" t-esc="d['detalle']"/>
+      </div>
+      <a t-if="d['wa_url']" class="dn-btn dn-btn--sm dn-btn--danger dn-deuda__wa" t-att-href="d['wa_url']"
+         target="_blank" rel="noopener" data-dn-reclamar="">Reclamar por WhatsApp</a>
+      <span t-else="" class="dn-deuda__sinwa">Reclamar por WhatsApp: el cliente no tiene WhatsApp cargado.</span>
+    </div>
+    <div t-elif="d['estado'] == 'a_favor'" class="dn-deuda dn-deuda--ok" data-dn-deuda="a_favor">
+      <span class="dn-chip dn-chip--ok">A favor <t t-esc="d['importe']"/></span></div>
+    <div t-else="" class="dn-deuda dn-deuda--ok" data-dn-deuda="al_dia">
+      <span class="dn-chip dn-chip--ok">Al día</span></div>
+  </template>
+
+  <record id="view_deuda_config" model="ir.ui.view">
+    <field name="name">distri.deuda.config.form</field>
+    <field name="model">distri.deuda.config</field>
+    <field name="arch" type="xml">
+      <form string="Ajustes de deuda">
+        <group>
+          <field name="aprobar_sin_deuda"/>
+          <field name="reclamo_texto" widget="text"/>
+        </group>
+        <div class="text-muted">
+          <p><b>Aprobar solo pedidos sin deuda:</b> un pedido de la página o de un vendedor
+            cuyo cliente está al día o a favor se aprueba solo y pasa al armado, con «Aprobado
+            solo: sin deuda» en el historial. Con deuda espera la aprobación, como siempre.</p>
+          <p><b>Mensaje:</b> lo abre «Reclamar por WhatsApp» y se puede cambiar antes de
+            mandarlo. Se completa con {cliente}, {importe}, {comprobantes}, {desde} (el más
+            antiguo) y {empresa}. Vacío vuelve al mensaje de siempre.</p>
+        </div>
+        <footer>
+          <button name="action_save" type="object" string="Guardar" class="btn-primary"/>
+          <button string="Cerrar" class="btn-secondary" special="cancel"/>
+        </footer>
+      </form>
+    </field>
+  </record>
+
+  <record id="action_deuda_config" model="ir.actions.act_window">
+    <field name="name">Ajustes de deuda</field>
+    <field name="res_model">distri.deuda.config</field>
+    <field name="view_mode">form</field>
+    <field name="target">new</field>
+  </record>
+
+  <menuitem id="menu_cobros_deuda_config" name="Ajustes de deuda"
+            parent="menu_cobros_root" action="action_deuda_config" sequence="71"
+            groups="distri_pedido.grupo_administracion,base.group_system"/>
+</odoo>

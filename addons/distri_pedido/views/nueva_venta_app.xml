@@ -80,6 +80,8 @@
         <span class="nv-elegido__txt"><b id="nv-cliente-nombre"></b><span class="nv-meta" id="nv-cliente-meta"></span></span>
         <button type="button" class="dn-btn dn-btn--ghost dn-btn--sm dn-btn--auto" id="nv-cambiar">Cambiar</button>
       </div>
+      <!-- 19.0.1.129.80: his debt («sirena roja», DN.deuda) -->
+      <div class="nv-deuda" id="nv-deuda" hidden="hidden" aria-live="polite"></div>
       <!-- 19.0.1.129.40: picking him is enough; his data are one tap away -->
       <div class="nv-cliente-acc" id="nv-cliente-acc" hidden="hidden">
         <button type="button" class="dn-btn dn-btn--outline dn-btn--sm dn-btn--auto" id="nv-datos-abrir">Datos del cliente</button>

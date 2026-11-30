@@ -17,6 +17,8 @@
       </t>
       <form t-if="liberar" method="post" t-att-action="liberar" data-fi-liberar="">
         <input type="hidden" name="csrf_token" t-att-value="csrf_token"/>
+        <!-- 19.0.1.129.80: back to the order screen -->
+        <input t-if="o" type="hidden" name="volver" t-att-value="'/pedidos/%s' % o.id"/>
         <button type="submit" class="dn-btn">
           <t t-call="distri_pedido.dn_icon"><t t-set="i" t-value="'play'"/></t>Liberar</button>
       </form>
@@ -95,7 +97,7 @@
     <section class="dn-card fi-card">
       <div class="fi-head">
         <span t-att-class="'dn-chip dn-chip--%s' % row['estado_kind']" t-esc="row['estado']"/>
-        <span t-if="row['retenido']" class="dn-chip dn-chip--warn">Retenido</span>
+        <span t-if="row['retenido']" class="dn-chip dn-chip--warn">Pausado</span>
         <b class="fi-amount dn-num" t-esc="total"/>
       </div>
       <div class="fi-who">
@@ -108,10 +110,13 @@
         <div t-if="row['entrega']"><dt>Entrega</dt><dd><span t-att-class="'dn-chip dn-chip--%s' % row['entrega_kind']" t-esc="row['entrega']"/></dd></div>
         <div t-if="row['pago']"><dt>Pago</dt><dd><span t-att-class="'dn-chip dn-chip--%s' % row['pago_kind']" t-esc="row['pago']"/></dd></div>
       </dl>
-      <p t-if="nota" class="dp-warn">Retenido: <t t-esc="nota"/></p>
+      <!-- 19.0.1.129.80: «Pausado» with who, when and why -->
+      <p t-if="pausado" class="dp-warn fi-pausado"><b>Pausado</b> por <t t-esc="pausado['quien']"/><t t-if="pausado['cuando']"> · <t t-esc="pausado['cuando']"/></t>. Motivo: <t t-esc="pausado['motivo']"/>. No se arma, no se factura y no sale en ruta hasta liberarlo.</p>
       <p t-if="presupuesto and not aprobar" class="dp-hint">Es un presupuesto: todavía no se confirmó.<t t-if="odoo_url"> Para aprobarlo, abrilo en el sistema.</t></p>
       <p t-if="anulada" class="dp-warn">Venta anulada. Motivo: <t t-esc="anulada"/></p>
     </section>
+    <!-- 19.0.1.129.80: the customer's debt («sirena roja») -->
+    <t t-if="deuda"><t t-call="distri_pedido.dn_deuda"><t t-set="d" t-value="deuda"/></t></t>
     <!-- 19.0.1.129.35 (distri_pedido.nueva_venta): «Aprobar» a quotation -->
     <section t-if="aprobar" class="dn-card fi-card fi-aprobar" id="fi-aprobar">
       <p class="dp-hint">Es un presupuesto: todavía no se confirmó.</p>
@@ -137,6 +142,20 @@
       </form>
     </section>
     <t t-call="distri_pedido.ficha_acciones"/>
+    <!-- 19.0.1.129.80: «Pausar» (administración, gerencia), with its reason -->
+    <details t-if="pausa_url" class="fi-pausar" data-fi-pausar="">
+      <summary class="dn-btn dn-btn--warn">
+        <t t-call="distri_pedido.dn_icon"><t t-set="i" t-value="'pause'"/></t>Pausar</summary>
+      <form method="post" t-att-action="pausa_url" class="dn-card fi-card fi-pausar__form">
+        <input type="hidden" name="csrf_token" t-att-value="csrf_token"/>
+        <div class="dn-field"><label for="fi-pausa-motivo">¿Por qué lo pausás?</label>
+          <input id="fi-pausa-motivo" class="dn-input" name="motivo" required="required"
+                 t-att-maxlength="motivo_max" autocomplete="off" placeholder="Por ejemplo: debe plata"/></div>
+        <p class="dp-meta">Sale de la lista del armador y no se factura ni sale en ruta hasta que lo liberes. Si el armador ya lo tomó, puede terminarlo.</p>
+        <button type="submit" class="dn-btn dn-btn--warn">
+          <t t-call="distri_pedido.dn_icon"><t t-set="i" t-value="'pause'"/></t>Pausar el pedido</button>
+      </form>
+    </details>
     <!-- 129.49 hotfix: «Agregar a este cliente»: a new sale (and a new
          invoice) with the same customer; a confirmed order is not edited -->
     <!-- 129.68: an editor adds to this same sale with «Volver a borrador» -->

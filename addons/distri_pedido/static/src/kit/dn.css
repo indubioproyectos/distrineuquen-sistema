@@ -302,3 +302,21 @@ body.dn-has-foot #dn-toast{--dn-toast-b:160px}
 .dn-tap :where(a,button,input,select,textarea,label,summary,form,[tabindex]):not(.dn-tap__a){position:relative;z-index:1}
 @media (hover:hover){.dn-tap:has(.dn-tap__a:hover){box-shadow:var(--dn-shadow-pop)}}
 .dn-tap:has(.dn-tap__a:active){background-color:var(--dn-tint)}
+
+/* 19.0.1.129.80: the customer's debt, «sirena roja» (views/deuda_alerta.xml
+   dn_deuda, DN.deuda): red, the amount first, «Reclamar por WhatsApp» */
+.dn-deuda{display:flex;align-items:center;flex-wrap:wrap;gap:10px 12px;margin:12px 0}
+.dn-deuda--debe{padding:12px 14px;border-radius:14px;background:var(--dn-red-bg);color:var(--dn-red-text);
+  border:2px solid var(--dn-red)}
+.dn-deuda__ic{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;
+  background:var(--dn-red);color:#fff;font-size:21px;font-weight:900;line-height:1;
+  animation:dn-sirena 1.4s ease-in-out 3}
+.dn-deuda__txt{flex:1 1 180px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.dn-deuda__monto{font-size:21px;font-weight:900;line-height:1.2;color:var(--dn-red)}
+.dn-deuda__meta{font-size:14px;font-weight:600}
+.dn-deuda__wa{flex:1 1 100%;width:auto}
+.dn-deuda__sinwa{flex:1 1 100%;font-size:14px;font-weight:700}
+.dn-deuda--ok{margin:8px 0}
+@keyframes dn-sirena{50%{box-shadow:0 0 0 7px rgba(180,35,24,.25)}}
+@media (prefers-reduced-motion:reduce){.dn-deuda__ic{animation:none}}
+@media (min-width:700px){.dn-deuda__wa{flex:none}}

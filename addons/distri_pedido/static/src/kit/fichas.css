@@ -43,3 +43,9 @@ a.fi-name{color:var(--dn-primary);text-decoration:none}
 .fi-edit__found button{display:flex;justify-content:space-between;gap:8px;width:100%;min-height:44px;padding:8px 4px;
   border:0;border-bottom:1px solid var(--dn-line);background:none;font:inherit;text-align:left;color:var(--dn-ink)}
 @media (max-width:520px){.fi-edit__row{grid-template-columns:1fr 1fr auto}.fi-edit__name{grid-column:1/-1}}
+/* 19.0.1.129.80: «Pausar» opens its reason in place */
+.fi-pausar{margin:8px 0}
+.fi-pausar>summary{list-style:none;cursor:pointer}
+.fi-pausar>summary::-webkit-details-marker{display:none}
+.fi-pausar[open]>summary{display:none}
+.fi-pausar__form{display:flex;flex-direction:column;gap:10px}

@@ -99,6 +99,32 @@
     el.textContent = text || '';
     el.hidden = !text;
   };
+  // 19.0.1.129.80: the customer's debt («sirena roja»), the markup of
+  // views/deuda_alerta.xml dn_deuda; `d` from models/deuda_alerta.py
+  // (null: nothing shown)
+  DN.deuda = function (el, d) {
+    if (!el) { return; }
+    var h = DN.h;
+    if (!d) { el.innerHTML = ''; el.hidden = true; return; }
+    var html;
+    if (d.estado === 'debe') {
+      html = '<div class="dn-deuda dn-deuda--debe" role="alert" data-dn-deuda="debe">' +
+        '<span class="dn-deuda__ic" aria-hidden="true">!</span>' +
+        '<div class="dn-deuda__txt"><b class="dn-deuda__monto">Debe ' + h(d.importe) + '</b>' +
+        (d.detalle ? '<span class="dn-deuda__meta">' + h(d.detalle) + '</span>' : '') + '</div>' +
+        (d.wa_url
+          ? '<a class="dn-btn dn-btn--sm dn-btn--danger dn-deuda__wa" href="' + h(d.wa_url) +
+            '" target="_blank" rel="noopener" data-dn-reclamar="">Reclamar por WhatsApp</a>'
+          : '<span class="dn-deuda__sinwa">Reclamar por WhatsApp: el cliente no tiene WhatsApp cargado.</span>') +
+        '</div>';
+    } else {
+      html = '<div class="dn-deuda dn-deuda--ok" data-dn-deuda="' + h(d.estado) + '">' +
+        '<span class="dn-chip dn-chip--ok">' +
+        (d.estado === 'a_favor' ? 'A favor ' + h(d.importe) : 'Al día') + '</span></div>';
+    }
+    el.innerHTML = html;
+    el.hidden = false;
+  };
   window.addEventListener('offline', function () { DN.banner('Sin señal: esperá a que vuelva para guardar.', 'warn'); });
   window.addEventListener('online', function () { DN.banner(''); });
 

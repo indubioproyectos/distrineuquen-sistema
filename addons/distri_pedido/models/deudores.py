@@ -127,7 +127,8 @@ def debtor_balances(env, partners, date_to=False):
 
     Returns {partner_id: {"balance", "last_payment": (date, amount) or None,
     "last_invoice": (date, amount) or None, "candidate_amount",
-    "candidate_count", "oldest_owed": date of the oldest red row or None}}.
+    "candidate_count", "oldest_owed": date of the oldest red row or None,
+    "owed_count": how many rows are still owed, FIFO}}.
     """
     ids = partners.ids
     rows = defaultdict(list)  # partner_id -> [(day, kind, debit, credit, sort key)]
@@ -215,7 +216,7 @@ def debtor_balances(env, partners, date_to=False):
                 last_invoice = (day, debit)
         # 19.0.1.112.0: the date of the oldest red row (FIFO, the statement's
         # rule, models/estado_cuenta.py mark_owed_fifo), for «Deuda más vieja»
-        mark_owed_fifo(counted)
+        owed_count, _owed = mark_owed_fifo(counted)
         oldest = next((r["date"] for r in counted if r["owed"]), None)
         count, amount = candidates.get(pid, (0, 0.0))
         result[pid] = {
@@ -225,6 +226,9 @@ def debtor_balances(env, partners, date_to=False):
             "candidate_count": count,
             "candidate_amount": amount,
             "oldest_owed": oldest,
+            # 19.0.1.129.80: how many documents are still owed (FIFO), for
+            # the debt alert (models/deuda_alerta.py)
+            "owed_count": owed_count,
         }
     return result
 

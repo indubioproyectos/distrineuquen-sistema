@@ -37,6 +37,8 @@
           <span class="rv-meta" t-esc="c['meta']"/>
           <span t-if="c['generic'] and c['typed']" class="rv-meta">Escribió: <t t-esc="c['typed']"/></span>
         </div>
+        <!-- 19.0.1.129.80: the customer's debt while it waits for approval -->
+        <t t-if="c.get('deuda')"><t t-call="distri_pedido.dn_deuda"><t t-set="d" t-value="c['deuda']"/></t></t>
         <!-- 19.0.1.121.0: the risk reasons, only while it waits for the confirmation -->
         <div t-if="c['chips']" class="rv-chips">
           <span t-foreach="c['chips']" t-as="chip" class="dn-chip dn-chip--warn rv-risk" t-esc="chip"/>

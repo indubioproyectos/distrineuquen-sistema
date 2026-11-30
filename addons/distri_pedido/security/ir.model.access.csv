@@ -252,3 +252,5 @@ access_venta_editar_wizard_line_edicion,distri.venta.editar.wizard.line edicion 
 acceso_route_credit_admin,distri.route.credit administracion,model_distri_route_credit,distri_pedido.grupo_administracion,1,1,0,0
 acceso_route_credit_gerencia,distri.route.credit gerencia,model_distri_route_credit,distri_pedido.grupo_gerencia,1,1,0,0
 acceso_route_credit_sistema,distri.route.credit sistema,model_distri_route_credit,base.group_system,1,1,1,1
+acceso_deuda_config_admin,distri.deuda.config administracion,model_distri_deuda_config,distri_pedido.grupo_administracion,1,1,1,1
+acceso_deuda_config_sistema,distri.deuda.config sistema,model_distri_deuda_config,base.group_system,1,1,1,1

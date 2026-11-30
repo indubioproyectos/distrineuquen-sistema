@@ -94,8 +94,9 @@ def _phone(value):
     return "%s\u00a0%s" % (area, format_local(local).replace("-", "\u2011"))
 
 
-def card(order):
-    """What the card of one order shows (views/revisar_app.xml revisar_card)."""
+def card(order, deudas=None):
+    """What the card of one order shows (views/revisar_app.xml revisar_card).
+    `deudas` caches the debt alert per customer for a whole page."""
     env = order.env
     o = order.sudo()
     generic = bool(not o.partner_id or o.partner_id.distri_generic_partner)
@@ -118,6 +119,17 @@ def card(order):
         nota_armado = ("Ya está armado: no se factura ni sale en una ruta hasta liberarlo. Al "
                        "liberarlo sale la factura del armado.")
     wa_state = o.distri_wa_state
+    # 19.0.1.129.80: the «sirena roja» while the order waits for approval
+    deuda = None
+    if vivo and o.state in SIN_CONFIRMAR and not generic:
+        from ..models.deuda_alerta import deuda_alerta
+        key = o.partner_id.commercial_partner_id.id
+        if deudas is not None and key in deudas:
+            deuda = deudas[key]
+        else:
+            deuda = deuda_alerta(env, o.partner_id)
+            if deudas is not None:
+                deudas[key] = deuda
     return {
         "id": o.id,
         "name": o.name,
@@ -153,6 +165,7 @@ def card(order):
         # 19.0.1.129.34: the order's kit screen with ui_v2 on (controllers/fichas.py)
         "odoo_url": record_link(env, "pedido", o.id, "/revisar"),
         "odoo_label": "Ver el pedido" if ui_v2_on(env) else "Abrir en el sistema",
+        "deuda": deuda,
     }
 
 
@@ -209,7 +222,8 @@ class Revisar(http.Controller):
         orders = request.env["sale.order"].search(
             [("distri_revisar_en_lista", "=", True)],
             order="distri_revisar_orden, date_order desc, id desc", limit=LIMIT)
-        cards = [card(o) for o in orders]
+        deudas = {}
+        cards = [card(o, deudas) for o in orders]
         counts = {
             "pendientes": len([c for c in cards if c["pendiente"]]),
             "confirmados": len([c for c in cards if c["color"] == GREEN]),
@@ -285,7 +299,7 @@ class Revisar(http.Controller):
 
     @http.route("/revisar/<int:order_id>/liberar", type="http", auth="user", methods=["POST"],
                 sitemap=False)
-    def liberar(self, order_id, **kw):
+    def liberar(self, order_id, volver="", **kw):
         self._check()
         order = self._order(order_id)
         try:
@@ -293,6 +307,9 @@ class Revisar(http.Controller):
                 order.action_distri_liberar()
         except (UserError, AccessError) as exc:
             return self._refuse(_error_text(exc))
+        # 19.0.1.129.80: «Liberar» of the order screen goes back to it
+        if volver == "/pedidos/%s" % order.id and not self._by_fetch():
+            return request.redirect("/pedidos/%s?hecho=liberado" % order.id, 303)
         return self._done(order, "%s liberado: sigue el circuito normal." % order.name)
 
     # ---------------------------------------------------------------- «Pegar número»

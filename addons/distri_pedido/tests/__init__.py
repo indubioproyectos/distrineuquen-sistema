@@ -191,3 +191,4 @@ from . import test_vf_s5a
 from . import test_vf_s5b
 from . import test_vf_s6
 from . import test_v129_79_nc_repartidor
+from . import test_v129_80_deuda

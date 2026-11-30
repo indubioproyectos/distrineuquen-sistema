@@ -20,6 +20,7 @@ from odoo.addons.distri_pedido.controllers import tablero
 from odoo.addons.distri_pedido.controllers.deposito import deliverable_domain
 from odoo.addons.distri_pedido.controllers.kit import screen_parents
 from odoo.addons.distri_pedido.controllers.main import LISTA_GENERAL
+from odoo.addons.distri_pedido.models.deuda_alerta import PARAM_APROBAR_SIN_DEUDA
 from odoo.addons.distri_pedido.models.nueva_venta import (
     MOTIVO_ENTREGADO, PARAM_NUEVA_VENTA, nueva_venta_on, salidas_de)
 from odoo.addons.distri_pedido.models.remito import numerar_remitos
@@ -123,7 +124,11 @@ class TestV12930NuevaVenta(PedidoAbiertoMixin, RepartoMixin, AccountTestInvoicin
         return self.env["sale.order"].browse(order_id), url
 
     def _old_pedido(self, cart=None):
-        """«Tomar un pedido» as the browser posts it for this customer."""
+        """«Tomar un pedido» as the browser posts it for this customer.
+        19.0.1.129.80: with «Aprobar solo pedidos sin deuda» off, so it stays
+        the quotation these comparisons are about (that setting confirms a
+        customer without debt on arrival; test_v129_80_deuda.py)."""
+        self.env["ir.config_parameter"].sudo().set_param(PARAM_APROBAR_SIN_DEUDA, "0")
         before = self.env["sale.order"].search([]).ids
         res = post_pedido(self, {
             "renglones": json.dumps(cart or self._cart()), "cliente_id": str(self.cliente.id),

@@ -2101,6 +2101,12 @@ class TomaDePedidos(http.Controller):
             # 19.0.1.99.0 (audit F7): the receipt code exists from the start
             # and the customer sees it on the confirmation and his order page
             pedido._distri_ensure_receipt_code()
+            # 19.0.1.129.80: «Aprobar solo pedidos sin deuda» (models/
+            # deuda_alerta.py), the one place a web or seller order enters
+            # «para aprobar». «Nueva venta» decides by itself («A armar»
+            # confirms after its own prices, «Presupuesto» stays a quotation).
+            if not request.env.context.get(CTX_DATOS_DE_LA_FICHA):
+                pedido._distri_aprobar_sin_deuda()
         return self._pagina_gracias(pedido, nombre, telefono_visto, domicilio, entrega,
                                     hay_mayorista, descartados)
 

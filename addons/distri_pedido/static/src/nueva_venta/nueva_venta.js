@@ -258,6 +258,8 @@
       '(su ficha no tiene domicilio ni teléfono)';
     $('nv-cuenta').hidden = !c.cuenta;
     if (c.cuenta) { $('nv-cuenta').href = c.cuenta; }
+    // 19.0.1.129.80: the «sirena roja» under his name
+    if (DN.deuda) { DN.deuda($('nv-deuda'), c.deuda); }
     $('nv-cliente-acc').hidden = false;
     $('nv-ficha').hidden = !c.ficha;
     if (c.ficha) { $('nv-ficha').href = c.ficha; }
@@ -789,6 +791,7 @@
     $('nv-elegido').hidden = true;
     $('nv-cliente-extra').hidden = true;
     $('nv-cliente-acc').hidden = true;
+    if (DN.deuda) { DN.deuda($('nv-deuda'), null); }
     $('nv-buscar-cliente').hidden = false;
     $('nv-q-cliente').value = '';
     $('nv-q-cliente').focus();
