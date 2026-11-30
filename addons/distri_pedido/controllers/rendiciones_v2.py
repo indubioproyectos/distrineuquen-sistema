@@ -83,6 +83,12 @@ CONFIRM_REOPEN = ("La ruta %s vuelve al celular de %s para que corrija las visit
                   "ningún cobro. ¿Reabrir?")
 PARENTS_OF_CASE = SCREEN_PARENTS.get("/casos/<id>", ())
 MINUS = "−"
+# 19.0.1.129.79: who confirms or rejects the driver's credit notes
+# (models/nota_credito_repartidor.py DECIDERS; the model checks it again)
+CREDIT_DECIDERS = ("distri_pedido.grupo_administracion", "distri_pedido.grupo_gerencia",
+                   "base.group_system")
+CONFIRM_CREDIT = ("Se emite la nota de crédito de %s para %s y se aplica a su comprobante; si es "
+                  "rotura o devolución, la mercadería vuelve al stock. ¿Confirmar?")
 
 
 # ------------------------------------------------------------------ helpers
@@ -309,6 +315,26 @@ def route_view(env, route):
                 "url": ficha_url("factura", r.credit_note_id.id, here)
                 if linked and r.credit_note_id else ""}
                for r in route.return_ids]
+    # 19.0.1.129.79: the driver's credit notes, confirmed or rejected here
+    may_decide = route.state != "settled" and user != route.driver_id and any(
+        user.has_group(g) for g in CREDIT_DECIDERS)
+    credits = [{"id": c.id, "partner": c.partner_id._distri_app_name() if c.partner_id else "",
+                "kind": _label(c, "kind"),
+                "what": ("%g × %s" % (c.quantity, c.product_id.display_name))
+                if c.order_line_id else "",
+                "origin": c.order_line_id.order_id.name
+                if c.order_line_id and c.order_line_id.order_id != c.order_id else "",
+                "note": c.note or "", "amount": _money(c.amount),
+                "pill": _label(c, "state"),
+                "tone": {"confirmed": "ok", "rejected": "err"}.get(c.state, "warn"),
+                "reject_reason": c.reject_reason or "",
+                "credit_note": c.credit_note_id.name or "",
+                "url": ficha_url("factura", c.credit_note_id.id, here)
+                if linked and c.credit_note_id else "",
+                "can_decide": may_decide and c.state == "draft",
+                "question": CONFIRM_CREDIT % (_money(c.amount), c.partner_id._distri_app_name()
+                                              if c.partner_id else "")}
+               for c in route.credit_ids]
     undelivered = [{"partner": s.partner_id._distri_app_name() if s.partner_id else "",
                     "order": s.order_id.name or "", "reason": s.not_delivered_reason or "",
                     "pill": "Pasó a otra ruta" if s.reassigned_stop_id else (
@@ -366,6 +392,8 @@ def route_view(env, route):
                      for e in expenses],
         "transfers": transfers,
         "returns": returns,
+        "credits": credits,
+        "credits_pending": len([c for c in credits if c["can_decide"]]),
         "undelivered": undelivered,
         "cases": cases,
         "rejections": route.rejection_open_count,
@@ -658,6 +686,34 @@ class RendicionesV2(http.Controller):
                                     303)
         return request.redirect("/rendiciones/ruta/%s?%s" % (route.id, urlencode(
             {"ok": "caso"})), 303)
+
+    @http.route("/rendiciones/ruta/<int:route_id>/nota/<int:credit_id>/<string:accion>",
+                type="http", auth="user", methods=["POST"], sitemap=False)
+    def route_credit(self, route_id, credit_id, accion, confirmar="", motivo="", **kw):
+        """19.0.1.129.79: «Confirmar» (asked first: without confirmar=1
+        nothing changes) or «Rechazar» (with its reason) a credit note of
+        the driver. The model checks who decides."""
+        refused = self._refused_rendiciones()
+        if refused:
+            return refused
+        route = self._route(route_id)
+        credit = route.credit_ids.filtered(lambda c: c.id == credit_id)
+        if not credit or accion not in ("confirmar", "rechazar"):
+            raise NotFound()
+        if accion == "confirmar" and confirmar != "1":
+            return self._route_page(route)
+        try:
+            with request.env.cr.savepoint():
+                mine = request.env["distri.route.credit"].browse(credit.id)
+                if accion == "confirmar":
+                    mine._distri_confirm()
+                else:
+                    mine._distri_reject(motivo)
+        except (UserError, AccessError) as exc:
+            return self._route_page(route, error=exc.args[0] if exc.args else str(exc),
+                                    status=400)
+        return request.redirect("/rendiciones/ruta/%s?%s" % (route.id, urlencode(
+            {"ok": "nota_confirmada" if accion == "confirmar" else "nota_rechazada"})), 303)
 
     # ------------------------------------------------------------ promises
 

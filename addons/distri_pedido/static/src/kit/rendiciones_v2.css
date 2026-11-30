@@ -102,3 +102,9 @@ textarea.dn-input{min-height:96px;resize:vertical}
 /* 19.0.1.129.74: a visit, an undelivered order or a credit note opens its
    screen; the name is the row's stretched link (dn.css .dn-tap) */
 .dn-rowi a.dn-rowi__title{color:var(--dn-ink);text-decoration:none}
+/* 19.0.1.129.79: «Notas de crédito del repartidor», confirm / reject on the row */
+.rd-rows .dn-rowi:has(.rd-nc-actions){flex-wrap:wrap}
+.rd-nc-actions{flex-basis:100%;flex-direction:row;flex-wrap:wrap;align-items:center}
+.rd-nc-actions form:last-child{display:flex;gap:8px;flex:1 1 220px}
+.rd-nc-actions .dn-input{flex:1 1 auto;min-width:0;width:auto}
+.rd-nc-actions form:last-child .dn-btn{flex:0 0 auto;width:auto}

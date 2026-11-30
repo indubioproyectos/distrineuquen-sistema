@@ -61,6 +61,9 @@ OK_MESSAGES = {
     "anulado": "Listo: el comprobante quedó anulado.",
     "guardado": "Guardado.",
     "resuelto": "Caso resuelto.",
+    # 19.0.1.129.79: the driver's credit notes (rendiciones_v2.route_credit)
+    "nota_confirmada": "Nota de crédito confirmada: emitida y aplicada.",
+    "nota_rechazada": "Nota de crédito rechazada: el motivo quedó en la ruta y en el pedido.",
 }
 
 

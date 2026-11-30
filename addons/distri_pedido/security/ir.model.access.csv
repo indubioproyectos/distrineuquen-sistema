@@ -249,3 +249,6 @@ access_distri_clave_token_sistema,distri.clave.token sistema,model_distri_clave_
 access_distri_clave_pedido_sistema,distri.clave.pedido sistema,model_distri_clave_pedido,base.group_system,1,0,0,0
 access_venta_editar_wizard_edicion,distri.venta.editar.wizard edicion total,model_distri_venta_editar_wizard,distri_pedido.grupo_venta_edicion_total,1,1,1,1
 access_venta_editar_wizard_line_edicion,distri.venta.editar.wizard.line edicion total,model_distri_venta_editar_wizard_line,distri_pedido.grupo_venta_edicion_total,1,1,1,1
+acceso_route_credit_admin,distri.route.credit administracion,model_distri_route_credit,distri_pedido.grupo_administracion,1,1,0,0
+acceso_route_credit_gerencia,distri.route.credit gerencia,model_distri_route_credit,distri_pedido.grupo_gerencia,1,1,0,0
+acceso_route_credit_sistema,distri.route.credit sistema,model_distri_route_credit,base.group_system,1,1,1,1

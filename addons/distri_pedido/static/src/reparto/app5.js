@@ -84,8 +84,110 @@
     return stop.order_amount || 0;
   }
   // «Le toca pagar»: what the order still owes, minus what he returns now
+  // and (19.0.1.129.79) the credit notes he gives, «a confirmar» included
   function dueOf(stop, d) {
-    return Math.max(round2(dueBase(stop) - APP.returnsAmount(stop, d ? d.returns : [])), 0);
+    return Math.max(round2(dueBase(stop) - APP.returnsAmount(stop, d ? d.returns : []) - creditsAmount(d)), 0);
+  }
+
+  // ------------------------------- 19.0.1.129.79: «Nota de crédito»
+
+  var NC_KINDS = [["rotura", "Rotura"], ["devolucion", "Devolución"], ["precio", "Error de precio"], ["otro", "Otro"]];
+  function ncLabel(kind) {
+    var k = NC_KINDS.filter(function (x) { return x[0] === kind; })[0];
+    return k ? k[1] : "";
+  }
+  function ncWithProduct(kind) { return kind === "rotura" || kind === "devolucion"; }
+  function creditsAmount(d) {
+    return round2(((d && d.credits) || []).reduce(function (sum, c) {
+      return sum + (c.state === "rejected" ? 0 : Number(c.amount) || 0);
+    }, 0));
+  }
+  // the visit's order lines, then the customer's earlier sales
+  function ncLines(stop) {
+    return (stop.lines || []).map(function (l) { return { id: l.id, product: l.product, qty: l.qty, unit_price: l.unit_price, order: "" }; })
+      .concat((stop.credit_lines || []).map(function (l) {
+        return { id: l.id, product: l.product, qty: l.qty, unit_price: l.unit_price, order: l.order };
+      }));
+  }
+  function ncLine(stop, id) { return ncLines(stop).filter(function (l) { return l.id === id; })[0] || null; }
+  function ncTop(stop, nc) {
+    var line = ncLine(stop, nc.line_id);
+    return line ? round2((Number(nc.qty) || 0) * (Number(line.unit_price) || 0)) : 0;
+  }
+
+  function creditsHtml(stop, d) {
+    var out = "";
+    d.credits.forEach(function (c, i) {
+      var line = ncLine(stop, c.line_id);
+      out += '<div class="ret"><div class="split"><span><b>' + h(ncLabel(c.kind)) + "</b>" +
+        (line ? " · " + APP.qty(c.qty) + " " + h(line.product) : "") + "</span><b>− " + money(c.amount) + "</b></div>" +
+        '<div class="split small muted"><span>' + h(c.note || (line && line.order ? "Venta " + line.order : "")) + "</span>" +
+        (c.state === "confirmed" ? '<span class="pill paid">Confirmada</span>' :
+          c.state === "rejected" ? '<span class="pill not_paid">Rechazada</span>' :
+          '<button class="link red" data-a5="nc-del" data-v="' + i + '">Quitar</button>') + "</div></div>";
+    });
+    var nc = d.nc;
+    if (!nc) {
+      out += '<button type="button" class="link" data-a5="nc-open">+ Hacer una nota de crédito</button>';
+    } else {
+      out += '<div class="ret v2nc"><div class="small muted">¿Por qué?</div><div class="grid2">' +
+        NC_KINDS.map(function (k) { return btn("nc-kind", k[0], k[1], nc.kind === k[0]); }).join("") + "</div>";
+      if (ncWithProduct(nc.kind)) {
+        var mine = (stop.lines || []), old = stop.credit_lines || [];
+        out += '<select class="inp" data-f5="nc-line"><option value="">Elegí el producto</option>' +
+          '<optgroup label="De este pedido">' + mine.map(function (l) {
+            return '<option value="' + l.id + '"' + (nc.line_id === l.id ? " selected" : "") + ">" + h(l.product) +
+              " (" + APP.qty(l.qty) + ")</option>";
+          }).join("") + "</optgroup>" +
+          (old.length ? '<optgroup label="De compras anteriores">' + old.map(function (l) {
+            return '<option value="' + l.id + '"' + (nc.line_id === l.id ? " selected" : "") + ">" + h(l.product) +
+              " · " + h(l.order) + "</option>";
+          }).join("") + "</optgroup>" : "") + "</select>" +
+          '<div class="grid2"><input class="inp" data-f5="nc-qty" inputmode="decimal" placeholder="Cantidad" value="' +
+          h(nc.qty || "") + '">' + ncAmountInput(nc) + "</div>";
+      } else if (nc.kind) {
+        out += ncAmountInput(nc);
+      }
+      if (nc.kind) {
+        out += '<input class="inp" data-f5="nc-note" maxlength="250" placeholder="' +
+          (ncWithProduct(nc.kind) ? "Nota (opcional)" : "Qué pasó (obligatorio)") + '" value="' + h(nc.note || "") + '">';
+      }
+      out += '<div class="grid2"><button type="button" class="opt primary" data-a5="nc-add">Agregar</button>' +
+        '<button type="button" class="opt second" data-a5="nc-cancel">Cancelar</button></div></div>';
+    }
+    return out + '<div class="small muted">Queda a confirmar en la rendición. Ya se descuenta de lo que le toca pagar.</div>';
+  }
+  function ncAmountInput(nc) {
+    return '<input class="inp money" data-f5="nc-amount" inputmode="decimal" placeholder="$ 0" value="' +
+      (nc.amount ? h(money(nc.amount)) : "") + '">';
+  }
+
+  // the amount follows the quantity until the driver types his own
+  function ncRefill(stop, nc) {
+    if (ncWithProduct(nc.kind) && !nc.amountTyped) nc.amount = ncTop(stop, nc);
+  }
+
+  // "" when the credit note can be added, else why not
+  function ncAdd(stop, d) {
+    var nc = d.nc || {};
+    if (!nc.kind) return "Elegí el motivo.";
+    var item = { uuid: APP.uuid(), kind: nc.kind, line_id: null, qty: 0, amount: Number(nc.amount) || 0,
+                 note: String(nc.note || "").trim(), state: "draft" };
+    if (ncWithProduct(nc.kind)) {
+      var line = ncLine(stop, nc.line_id), q = APP.parseMoney(nc.qty);
+      if (!line) return "Elegí el producto.";
+      if (!(q > 0)) return "Poné la cantidad.";
+      if (q > (Number(line.qty) || 0) + 1e-6) return "Se vendieron " + APP.qty(line.qty) + ".";
+      item.line_id = line.id; item.qty = q;
+      var top = round2(q * (Number(line.unit_price) || 0));
+      if (!nc.amountTyped) item.amount = top;
+      if (item.amount > top + 0.01) return "No puede ser más que " + APP.qty(q) + " × " + money(line.unit_price) + ".";
+    } else if (!item.note) return "Poné qué pasó (nota).";
+    if (!(item.amount > 0)) return "Poné el importe.";
+    d.credits.push(item);
+    d.nc = null;
+    d.auto = d.pay === "cash" || d.pay === "transfer" || d.pay === "mixed";
+    return "";
   }
   function shortOf(stop, d) {
     var paid = (d.cash || 0) + (d.transfer === "yes" ? d.transfer_amount || 0 : 0);
@@ -138,6 +240,8 @@
     d.v2 = true;
     d.pay = v ? modeOf(stop, v) : null;
     d.auto = false;
+    d.credits = d.credits || [];
+    d.nc = null;
     if (!v && stop.payments_paid) { d.pay = "already"; d.already_paid = true; }
     APP.setDraft(d);
     return d;
@@ -302,7 +406,7 @@
     refill(stop, d);
     var due = dueOf(stop, d), paid = !!stop.payments_paid;
     var nd = d.outcome === "not_delivered";
-    var ret = APP.returnsAmount(stop, d.returns);
+    var ret = APP.returnsAmount(stop, d.returns), nc = creditsAmount(d);
     var out = '<div class="head"><a class="back" href="#visitas">‹ Visitas</a><h1>' + h(stop.name) + "</h1>" +
       '<div class="sub">' + h([stop.order, (stop.parcels || 0) + (stop.parcels === 1 ? " bulto" : " bultos"),
         stop.address].filter(Boolean).join(" · ")) + "</div></div>" +
@@ -314,7 +418,8 @@
 
     out += '<div class="card v2due' + (paid ? " paid" : "") + '"><div class="small muted">' +
       (paid ? "Ya está pagado" : "Le toca pagar") + '</div><div class="v2amount">' + money(paid ? 0 : due) + "</div>" +
-      '<div class="small muted">Pedido ' + money(dueBase(stop)) + (ret ? " · devolución − " + money(ret) : "") + "</div></div>";
+      '<div class="small muted">Pedido ' + money(dueBase(stop)) + (ret ? " · devolución − " + money(ret) : "") +
+      (nc ? " · nota de crédito − " + money(nc) : "") + "</div></div>";
 
     // 26/11/2026 (owner): «¿Devolvió algo?» only «No» / «Sí», «No» preselected;
     // «No se entregó» stays as its own option below
@@ -332,6 +437,7 @@
       return out;
     }
     if (d.returns_answer === "yes") out += '<div class="card">' + returnsHtml(stop, d) + "</div>";
+    out += '<div class="label">Nota de crédito</div><div class="card v2ncs">' + creditsHtml(stop, d) + "</div>";
 
     if (stop.code_hash && !stop.code_locked) {
       out += '<label class="field small">Código de recibido (opcional)<input class="inp code" data-f="code" ' +
@@ -391,8 +497,11 @@
     if (d.pay === "already" || d.pay === "none") setPay(stop, d, d.pay);
     else { d.already_paid = false; d.to_confirm = false; d.no_payment = false; }
     var short = d.pay === "already" || d.pay === "none" ? 0 : shortOf(stop, d);
+    if (d.nc) return APP.toast("Terminá la nota de crédito: «Agregar» o «Cancelar».", true);
+    var credited = creditsAmount(d);
     var text = stop.name + ": " + (d.returns_answer === "yes" ? "devolvió " + money(APP.returnsAmount(stop, d.returns)) :
-      "entregó todo") + ", " + payText(stop, d) + "." +
+      "entregó todo") + (credited ? ", nota de crédito − " + money(credited) + " (a confirmar)" : "") + ", " +
+      payText(stop, d) + "." +
       (short > 1 ? " Faltan " + money(short) + (stop.v2_exempt ? ": quedan a cuenta del cliente." : ": quedan a tu cargo.") : "");
     APP.askConfirm({
       title: "¿Guardar la visita?", ok: "Sí, guardar", text: text,
@@ -873,6 +982,20 @@
         else { d.returns_answer = "yes"; d.adding = !d.returns.length; }
       }
     } else if (a === "pay") setPay(stop, d, v);
+    else if (a === "nc-open") d.nc = { kind: "", line_id: null, qty: "", amount: 0, note: "", amountTyped: false };
+    else if (a === "nc-cancel") d.nc = null;
+    else if (a === "nc-kind" && d.nc) {
+      d.nc.kind = v;
+      if (!ncWithProduct(v)) { d.nc.line_id = null; d.nc.qty = ""; if (!d.nc.amountTyped) d.nc.amount = 0; }
+      ncRefill(stop, d.nc);
+    } else if (a === "nc-del") {
+      var gone = d.credits[+v];
+      if (gone && gone.state !== "confirmed" && gone.state !== "rejected") d.credits.splice(+v, 1);
+    } else if (a === "nc-add") {
+      var why = ncAdd(stop, d);
+      if (why) return APP.toast(why, true);
+      refill(stop, d);
+    }
     else if (a === "ptr") {
       if (d.transfer === "yes") { d.transfer = "no"; d.transfer_amount = 0; d.receipt_answer = null; }
       else { d.transfer = "yes"; d.transfer_amount = 0; }
@@ -888,6 +1011,8 @@
       if (waEdit) waEdit.number = el.value;
       return;
     }
+    var f5 = el.getAttribute && el.getAttribute("data-f5");
+    if (f5 && f5.indexOf("nc-") === 0) return ncInput(el, f5);
     if (f !== "cash" && f !== "tamount") return;
     var stop = APP.stopById(location.hash.replace(/^#/, "").split("/")[1]);
     var d = APP.getDraft();
@@ -902,8 +1027,25 @@
     if (box) box.innerHTML = shortHtml(stop, d);
   });
 
+  function ncInput(el, f5) {
+    var stop = APP.stopById(location.hash.replace(/^#/, "").split("/")[1]);
+    var d = APP.getDraft();
+    if (!stop || !d || !d.v2 || d.stop_id !== stop.id || !d.nc) return;
+    var nc = d.nc;
+    if (f5 === "nc-line") nc.line_id = +el.value || null;
+    else if (f5 === "nc-qty") nc.qty = el.value;
+    else if (f5 === "nc-note") nc.note = el.value;
+    else if (f5 === "nc-amount") { nc.amount = APP.parseMoney(el.value); nc.amountTyped = true; return; }
+    if (f5 === "nc-line" || f5 === "nc-qty") {
+      ncRefill(stop, nc);
+      var a = document.querySelector('[data-f5="nc-amount"]');
+      if (a && !nc.amountTyped) a.value = nc.amount ? money(nc.amount) : "";
+    }
+  }
+
   document.addEventListener("change", function (ev) {
     var el = ev.target;
+    if (el && el.getAttribute && el.getAttribute("data-f5") === "nc-line") return ncInput(el, "nc-line");
     if (el && el.getAttribute && el.getAttribute("data-f5") === "photo") sendPhoto(el);
   });
 
@@ -931,6 +1073,7 @@
   window.RepartoExt = ext;
   // for tests (tests/data/reparto_v129_28.js)
   window.RepartoV2 = { dueOf: dueOf, shortOf: shortOf, home: function () { return home; },
+                       creditsAmount: creditsAmount, ncAdd: ncAdd,
                        blockedReason: blockedReason,
                        fetchHome: fetchHome, postOrder: postOrder, save: save, setHome: function (x) { home = x; } };
   if (route()) { routeApplied(); APP.rerender(); }

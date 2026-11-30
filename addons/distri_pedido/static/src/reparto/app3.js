@@ -2094,7 +2094,7 @@
   }
 
   function visitPayload(d) {
-    return {
+    var payload = {
       visit_uuid: d.visit_uuid, stop_id: d.stop_id, outcome: d.outcome, reason: d.reason || "",
       returns_answer: d.outcome === "delivered" ? d.returns_answer : null,
       returns: d.returns_answer === "yes" ? d.returns : [],
@@ -2111,6 +2111,10 @@
       // 19.0.1.129.25: «a confirmar» (informs only: the server decides)
       to_confirm: !!(d.already_paid && d.to_confirm),
     };
+    // 19.0.1.129.79: the driver's credit notes (app5.js); only a visit that
+    // has the list sends the key, so an older screen never drops them
+    if (d.credits) payload.credits = d.outcome === "delivered" ? d.credits : [];
+    return payload;
   }
 
   function storeVisit(stop, d, gps) {
@@ -2128,6 +2132,7 @@
       thumb: photoAnswer ? d.thumb || null : null, photo_uuid: photoAnswer ? d.photo_uuid || null : null,
       receipt_photo: !!d.receipt_photo, photo_error: d.photo ? null : d.photo_error || null,
     };
+    if (d.credits) visit.credits = d.credits;
     S.local.visits[stop.id] = visit;
     var payload = visitPayload(visit);
     if (gps !== undefined) payload.gps = gps;
@@ -3198,6 +3203,8 @@
     uuid: uuid,
     round2: round2,
     qty: qty,
+    // 19.0.1.129.79: the amounts typed on the «Nota de crédito» of app5.js
+    parseMoney: parseMoney,
     reasons: REASONS,
     icons: { camera: ICON_CAMERA, check: ICON_CHECK, pin: ICON_PIN },
     actions: ACTIONS,

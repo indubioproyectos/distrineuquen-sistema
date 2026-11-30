@@ -17,6 +17,32 @@ from odoo import models
 from .venta_flexible import venta_flexible_on
 
 
+def imputar(env, suelto, partner, propios, company, first_always=False):
+    """What is still loose of `suelto` (receivable lines of one entry) goes to
+    the open vouchers of `partner`: `propios` first (with the flag ON, or
+    always when `first_always`), then by due date, date and id. What is left
+    stays as credit. 19.0.1.129.79: shared by the payments below and the
+    driver's confirmed credit notes (models/nota_credito_repartidor.py)."""
+    if not suelto:
+        return
+    Line = env["account.move.line"].sudo()
+    abiertas = Line.search([
+        ("partner_id", "=", partner.id),
+        ("account_id", "=", suelto.account_id.id),
+        ("parent_state", "=", "posted"),
+        ("reconciled", "=", False),
+        ("amount_residual", ">", 0),
+        ("move_id.move_type", "=", "out_invoice"),
+        ("company_id", "=", company.id),
+    ], order="date_maturity, date, id")
+    primero = abiertas.filtered(lambda l: l.move_id in propios) \
+        if (first_always or venta_flexible_on(env)) else Line
+    for line in primero + (abiertas - primero):
+        if all(suelto.mapped("reconciled")):
+            break
+        (suelto.filtered(lambda l: not l.reconciled) + line).reconcile()
+
+
 class AccountPaymentImputacion(models.Model):
     _inherit = "account.payment"
 
@@ -25,25 +51,11 @@ class AccountPaymentImputacion(models.Model):
         of `partner`: `propios` first (when empty, the voucher of the
         payment's sale), then by due date, date and id. What is left stays
         as credit. Flag OFF: oldest first only, as before."""
-        Line = self.env["account.move.line"].sudo()
         for payment in self.sudo():
             suelto = payment.move_id.line_ids.filtered(
                 lambda l: l.account_id.account_type == "asset_receivable" and not l.reconciled)
             if not suelto:
                 continue
-            abiertas = Line.search([
-                ("partner_id", "=", partner.id),
-                ("account_id", "=", suelto.account_id.id),
-                ("parent_state", "=", "posted"),
-                ("reconciled", "=", False),
-                ("amount_residual", ">", 0),
-                ("move_id.move_type", "=", "out_invoice"),
-                ("company_id", "=", payment.company_id.id),
-            ], order="date_maturity, date, id")
-            suyos = propios or payment.distri_sale_order_id._distri_editar_comprobante()
-            primero = abiertas.filtered(lambda l: l.move_id in suyos) \
-                if venta_flexible_on(self.env) else Line
-            for line in primero + (abiertas - primero):
-                if suelto.reconciled:
-                    break
-                (suelto + line).reconcile()
+            imputar(self.env, suelto, partner,
+                    propios or payment.distri_sale_order_id._distri_editar_comprobante(),
+                    payment.company_id)

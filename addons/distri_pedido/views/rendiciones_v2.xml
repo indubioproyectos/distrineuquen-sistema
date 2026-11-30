@@ -397,6 +397,36 @@
           </div>
         </section>
 
+        <section t-if="r['credits']" class="rd-sec" id="rd-notas">
+          <h2 class="dn-label">Notas de crédito del repartidor · <t t-esc="len(r['credits'])"/></h2>
+          <p t-if="r['credits_pending']" class="rd-note">Ya se descontaron de lo que el repartidor tenía que cobrar. Confirmá o rechazá cada una antes de rendir.</p>
+          <div class="dn-list rd-rows">
+            <div t-foreach="r['credits']" t-as="nc" t-att-class="'dn-rowi' + (' dn-tap' if nc['url'] else '')">
+              <span class="dn-rowi__main">
+                <a t-if="nc['url']" class="dn-rowi__title dn-tap__a" t-att-href="nc['url']" data-dn="down"
+                   t-att-aria-label="'Abrir la nota de crédito %s de %s' % (nc['credit_note'], nc['partner'])" t-esc="nc['partner']"/>
+                <span t-else="" class="dn-rowi__title" t-esc="nc['partner']"/>
+                <span class="dn-rowi__sub"><b t-esc="nc['kind']"/><t t-if="nc['what']"> · <t t-esc="nc['what']"/></t><t t-if="nc['origin']"> (venta <t t-esc="nc['origin']"/>)</t><t t-if="nc['note']"> · <t t-esc="nc['note']"/></t><t t-if="nc['credit_note']"> · nota de crédito <t t-esc="nc['credit_note']"/></t><t t-if="nc['reject_reason']"> · motivo: <t t-esc="nc['reject_reason']"/></t></span></span>
+              <span class="dn-rowi__end"><span class="dn-rowi__amt" t-esc="nc['amount']"/>
+                <span t-att-class="'dn-chip dn-chip--%s' % nc['tone']" t-esc="nc['pill']"/></span>
+              <div t-if="nc['can_decide']" class="rd-actions rd-nc-actions">
+                <t t-call="distri_pedido.rendiciones_v2_confirm_form">
+                  <t t-set="action" t-value="'/rendiciones/ruta/%s/nota/%s/confirmar' % (r['id'], nc['id'])"/>
+                  <t t-set="question" t-value="nc['question']"/>
+                  <t t-set="ok" t-value="'Sí, confirmar'"/>
+                  <t t-set="btn_class" t-value="'dn-btn'"/>
+                  <t t-set="btn" t-value="'Confirmar'"/>
+                </t>
+                <form method="post" t-att-action="'/rendiciones/ruta/%s/nota/%s/rechazar' % (r['id'], nc['id'])" class="rd-row-form">
+                  <input type="hidden" name="csrf_token" t-att-value="csrf_token"/>
+                  <input class="dn-input" name="motivo" required="required" maxlength="500" placeholder="Motivo del rechazo" aria-label="Motivo del rechazo"/>
+                  <button type="submit" class="dn-btn dn-btn--secondary">Rechazar</button>
+                </form>
+              </div>
+            </div>
+          </div>
+        </section>
+
         <section t-if="r['undelivered']" class="rd-sec">
           <h2 class="dn-label">Pedidos sin entregar · <t t-esc="len(r['undelivered'])"/></h2>
           <div class="dn-list rd-rows">
@@ -417,6 +447,7 @@
           <h2 class="dn-label">Rendición</h2>
           <dl class="rd-fields">
             <dt>Efectivo a rendir</dt><dd t-esc="r['expected']"/>
+            <t t-if="r['credits_pending']"><dt>Notas de crédito a confirmar</dt><dd t-esc="r['credits_pending']"/></t>
             <dt>Efectivo contado</dt><dd t-esc="r['counted'] or 'Sin contar'"/>
             <t t-if="r['difference']"><dt>Diferencia</dt><dd t-esc="r['difference']"/></t>
           </dl>
