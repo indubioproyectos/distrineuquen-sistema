@@ -8,8 +8,8 @@ controllers/listas.py) and the restructured price lists.
   cigarette with and without a price in the list.
 - Category changes (chatter, open orders opt-in, packed orders untouched),
   cigarette grid, «usar precio May», CSV initial load (idempotent).
-- Web access by CUIT with conflicts; group-only on every public method,
-  also through call_kw; /listas 200 / 403; Inicio tile.
+- Web access (login «distrineuquen-<n>» since 129.90) with conflicts;
+  group-only on every public method, also through call_kw; /listas 200 / 403; Inicio tile.
 - /pedido: the logged-in customer sees his list, «a presupuestar» for a
   cigarette without a price; visitors and sellers see General.
 - New internal users get inbox notifications; portal users keep e-mail.
@@ -41,7 +41,6 @@ P_LISTA_CIG = 9000.0
 P_LISTA3_CIG = 8500.0
 P_MAY_PRODUCTO_L3 = 8400.0
 CUIT = "30-71234567-9"
-CUIT_DIGITOS = "30712345679"
 
 
 @tagged("post_install", "-at_install", "distri_v129_52")
@@ -574,34 +573,30 @@ class TestV12952Listas(PedidoAbiertoMixin, HttpCase):
 
     # ------------------------------------------------------------ web access
 
-    def test_access_with_cuit_conflicts_and_without(self):
+    def test_access_login_format_and_conflict(self):
+        # 19.0.1.129.90: the login is «distrineuquen-<n>», not the CUIT
         self.cliente.distri_lista_oculta = True
-        otro = self.env["res.partner"].create({"name": "Mismo CUIT Prueba152",
-                                               "company_type": "company", "vat": CUIT_DIGITOS})
+        login = "distrineuquen-%s" % self.cliente.id
+        otro = new_test_user(self.env, login=login, name="Mismo Login Prueba152")
         socio = self.cliente.with_user(self.gonzalo)
         usuarios = self.env["res.users"].with_context(active_test=False).search_count([])
-        with self.assertRaisesRegex(UserError, "Mismo CUIT Prueba152"):
+        with self.assertRaisesRegex(UserError, "Mismo Login Prueba152"):
             socio._distri_crear_acceso()
         self.assertEqual(self.env["res.users"].with_context(active_test=False).search_count([]),
                          usuarios, "nothing created")
-        otro.vat = False
+        otro.login = "otro_login_152"
         usuario, clave = socio._distri_crear_acceso()
-        self.assertEqual(usuario.login, CUIT_DIGITOS)
+        self.assertEqual(usuario.login, login)
         self.assertTrue(usuario.share and usuario.distri_debe_cambiar_clave)
         self.assertEqual(self.cliente.distri_usuario_id, usuario)
         self.assertEqual(len(clave), 10)
-        self.assertIn(CUIT_DIGITOS, self.cliente.message_ids[:1].body)
+        self.assertIn(login, self.cliente.message_ids[:1].body)
         self.assertEqual(usuario.notification_type, "email", "portal users keep e-mail")
-        # a second customer with the same CUIT: the login is taken
-        tercero = self.env["res.partner"].create({"name": "Tercero Prueba152",
-                                                  "company_type": "company", "vat": CUIT})
-        with self.assertRaisesRegex(UserError, "ya es el usuario"):
-            tercero.with_user(self.gonzalo)._distri_crear_acceso()
-        # no CUIT: generated login
-        sin = self.env["res.partner"].create({"name": "Sin Cuit Prueba152", "ref": "SC152",
+        # with an Odoo Online code: its number
+        sin = self.env["res.partner"].create({"name": "Sin Cuit Prueba152", "ref": "ODOO-9152",
                                               "company_type": "company"})
         usuario2, _clave = sin.with_user(self.gonzalo)._distri_crear_acceso()
-        self.assertEqual(usuario2.login, "sc152")
+        self.assertEqual(usuario2.login, "distrineuquen-9152")
         # regenerate, deactivate, reactivate
         _u, clave2 = socio._distri_regenerar_clave()
         self.assertNotEqual(clave2, clave)
@@ -613,7 +608,7 @@ class TestV12952Listas(PedidoAbiertoMixin, HttpCase):
         self.assertTrue(any("desactivado" in b for b in acciones))
         filas = self._listas()._accesos()
         fila = [f for f in filas if f["socio"] == self.cliente][0]
-        self.assertEqual((fila["login"], fila["activo"]), (CUIT_DIGITOS, True))
+        self.assertEqual((fila["login"], fila["activo"]), (login, True))
 
     def test_only_the_group_may_call_the_methods(self):
         socio = self.cliente
@@ -666,7 +661,8 @@ class TestV12952Listas(PedidoAbiertoMixin, HttpCase):
         self.authenticate("gonzalo_152", "gonzalo_152")
         respuesta = self._call_kw("res.partner", "action_crear_acceso_web", [[self.cliente.id]])
         self.assertNotIn("error", respuesta)
-        self.assertEqual(self.cliente.distri_usuario_id.login, CUIT_DIGITOS)
+        self.assertEqual(self.cliente.distri_usuario_id.login,
+                         "distrineuquen-%s" % self.cliente.id)
 
     # ------------------------------------------------------------ screens
 
@@ -713,8 +709,9 @@ class TestV12952Listas(PedidoAbiertoMixin, HttpCase):
         res = self.url_open("/listas/accesos/%s" % self.cliente.id,
                             data={"accion": "crear", "csrf_token": token})
         self.assertEqual(res.status_code, 200)
-        self.assertIn(CUIT_DIGITOS, res.text)
-        self.assertEqual(self.cliente.distri_usuario_id.login, CUIT_DIGITOS)
+        self.assertIn("distrineuquen-%s" % self.cliente.id, res.text)
+        self.assertEqual(self.cliente.distri_usuario_id.login,
+                         "distrineuquen-%s" % self.cliente.id)
 
     # ------------------------------------------------------------ CSV
 

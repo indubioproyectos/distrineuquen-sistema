@@ -1,8 +1,7 @@
 import re
 import secrets
-import string
 
-from odoo import _, fields, models
+from odoo import _, api, fields, models
 from odoo.exceptions import UserError
 
 # Largo de la clave que se le manda al comercio por WhatsApp. Corta para que
@@ -10,6 +9,10 @@ from odoo.exceptions import UserError
 LARGO_CLAVE = 10
 # Sin caracteres que se confunden al leerlos de una pantalla: l/1/I, O/0.
 ALFABETO = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+# 19.0.1.129.90 (owner): logins «distrineuquen-<n>», n from the Odoo Online
+# code («ODOO-821») or the partner id.
+LOGIN_PREFIJO = "distrineuquen-"
+REF_ODOO = re.compile(r"^\s*odoo-(\d+)\s*$", re.IGNORECASE)
 
 
 def clave_al_azar():
@@ -53,74 +56,40 @@ class ResPartnerAcceso(models.Model):
              "los cigarrillos a presupuestar. Sin la marca ve solo la lista General.",
     )
 
-    def _login_sugerido(self):
-        """El codigo de cliente sirve de usuario: lo tienen 665 de 676."""
-        self.ensure_one()
-        base = (self.ref or self.name or "").strip().lower()
-        base = re.sub(r"[^a-z0-9]+", "-", base).strip("-")
-        if not base:
-            raise UserError(_("Este contacto no tiene código ni nombre para armar el usuario."))
-        login, n = base, 1
-        Users = self.env["res.users"].sudo().with_context(active_test=False)
-        while Users.search_count([("login", "=", login)]):
-            n += 1
-            login = "%s-%s" % (base, n)
-        return login
-
     # 19.0.1.129.52 (owner): web access is managed only by the group
     # «Listas y accesos de distribuidores» (models/listas_distri.py), from
     # «Listas y accesos» (/listas) or the backend buttons. Every public
     # method checks it, so nobody else can call them through RPC.
 
-    def _distri_conflicto_cuit(self, cuit):
-        """A clear message when the CUIT (11 digits) is already the login of
-        another user or the CUIT of another customer; "" when it is free."""
+    def _distri_login_web(self):
+        """19.0.1.129.90 (owner): «distrineuquen-<n>», n being the number of
+        the customer's Odoo Online code (ref «ODOO-821» -> 821) or, without
+        one, its partner id."""
         self.ensure_one()
         socio = self.sudo().commercial_partner_id
-        Users = self.env["res.users"].sudo().with_context(active_test=False)
-        ocupado = Users.search([("login", "=", cuit),
-                                ("id", "!=", socio.distri_usuario_id.id or 0)], limit=1)
-        if ocupado:
-            return ("El CUIT %s ya es el usuario de «%s»: no se creó nada. Revisá si es el mismo "
-                    "cliente cargado dos veces." % (cuit, ocupado.partner_id.name or ocupado.name))
-        self.env["res.partner"].flush_model(["vat", "active", "commercial_partner_id"])
-        self.env.cr.execute("""
-            SELECT id FROM res_partner
-             WHERE active AND regexp_replace(coalesce(vat, ''), '[^0-9]', '', 'g') = %s
-               AND commercial_partner_id != %s
-             ORDER BY id LIMIT 1""", (cuit, socio.id))
-        fila = self.env.cr.fetchone()
-        if fila:
-            otro = self.env["res.partner"].sudo().browse(fila[0])
-            return ("El CUIT %s también lo tiene el cliente «%s» (id %s): no se creó nada. "
-                    "Revisá si es el mismo cliente cargado dos veces."
-                    % (cuit, otro.commercial_partner_id.name, otro.commercial_partner_id.id))
-        return ""
+        codigo = REF_ODOO.match(socio.ref or "")
+        return "%s%s" % (LOGIN_PREFIJO, codigo.group(1) if codigo else socio.id)
+
+    def _distri_login_ocupado(self, login, usuario=None):
+        """The other user (active or not) whose login is `login`, if any."""
+        return self.env["res.users"].sudo().with_context(active_test=False).search(
+            [("login", "=", login), ("id", "!=", usuario.id if usuario else 0)], limit=1)
 
     def _distri_login_nuevo(self):
-        """With a CUIT, its 11 digits (refused with a clear message when
-        another user or customer has it); without one, _login_sugerido."""
-        from .listas_distri import cuit_digitos
+        """The login of the new user; refused with a clear message when
+        another user already has it."""
         self.ensure_one()
-        cuit = cuit_digitos(self.sudo().commercial_partner_id.vat)
-        if not cuit:
-            return self._login_sugerido()
-        conflicto = self._distri_conflicto_cuit(cuit)
-        if conflicto:
-            raise UserError(conflicto)
-        return cuit
+        login = self._distri_login_web()
+        ocupado = self._distri_login_ocupado(login)
+        if ocupado:
+            raise UserError(_("El usuario %(login)s ya lo tiene «%(otro)s»: no se creó nada.",
+                              login=login, otro=ocupado.partner_id.name or ocupado.name))
+        return login
 
-    def _distri_crear_acceso(self):
-        """Creates the portal user. Returns (user, temporary password): the
-        password is stored nowhere and must change on the first login."""
-        from .listas_distri import check_listas
-        check_listas(self.env)
-        self.ensure_one()
+    def _distri_nuevo_usuario_portal(self, login):
+        """Portal user of this company with a random password nobody sees
+        unless it is returned; it must change on the first login."""
         socio = self.sudo()
-        if socio.distri_usuario_id:
-            raise UserError(_("Este comercio ya tiene acceso web: %s")
-                            % socio.distri_usuario_id.login)
-        login = socio._distri_login_nuevo()
         clave = clave_al_azar()
         usuario = self.env["res.users"].sudo().with_context(
             no_reset_password=True, mail_create_nosubscribe=True,
@@ -134,6 +103,20 @@ class ResPartnerAcceso(models.Model):
             "distri_debe_cambiar_clave": True,
         })
         socio.distri_usuario_id = usuario.id
+        return usuario, clave
+
+    def _distri_crear_acceso(self):
+        """Creates the portal user. Returns (user, temporary password): the
+        password is stored nowhere and must change on the first login."""
+        from .listas_distri import check_listas
+        check_listas(self.env)
+        self.ensure_one()
+        socio = self.sudo()
+        if socio.distri_usuario_id:
+            raise UserError(_("Este comercio ya tiene acceso web: %s")
+                            % socio.distri_usuario_id.login)
+        login = socio._distri_login_nuevo()
+        usuario, clave = socio._distri_nuevo_usuario_portal(login)
         socio.message_post(body=_("Acceso web creado por %(quien)s: usuario %(login)s "
                                   "(tiene que cambiar la contraseña al entrar).",
                                   quien=self.env.user.name, login=login))
@@ -171,6 +154,52 @@ class ResPartnerAcceso(models.Model):
         socio.message_post(body=_("Acceso web %(login)s desactivado por %(quien)s.",
                                   login=usuario.login, quien=self.env.user.name))
         return True
+
+    @api.model
+    def _distri_migrar_usuarios_web(self):
+        """19.0.1.129.90 (owner), idempotent: every active top-level customer
+        with the hidden list gets a portal user with the «distrineuquen-<n>»
+        login. An existing portal user is renamed (password and active or
+        inactive kept); a customer without one gets a new user whose random
+        password nobody sees (Gonzalo regenerates it and sends it from
+        /listas/accesos). A login taken by another user is skipped."""
+        Users = self.env["res.users"].sudo().with_context(active_test=False)
+        resultado = {"creados": self.browse(), "renombrados": [], "inactivos": self.browse(),
+                     "salteados": []}
+        socios = self.sudo().search([("parent_id", "=", False), ("distri_lista_oculta", "=", True),
+                                     ("distri_generic_partner", "=", False)], order="id")
+        for socio in socios:
+            login = socio._distri_login_web()
+            usuario = socio.distri_usuario_id.with_context(active_test=False) or Users.search(
+                [("share", "=", True), ("partner_id.commercial_partner_id", "=", socio.id)],
+                order="active desc, id", limit=1)
+            ocupado = socio._distri_login_ocupado(login, usuario)
+            if ocupado:
+                resultado["salteados"].append((socio, "el usuario %s ya lo tiene «%s» (id %s)" % (
+                    login, ocupado.partner_id.name or ocupado.name, ocupado.id)))
+                continue
+            if not usuario:
+                socio._distri_nuevo_usuario_portal(login)
+                socio.message_post(body=_(
+                    "Acceso web creado: usuario %(login)s. Falta mandarle la contraseña: "
+                    "«Regenerar contraseña» en Listas y accesos › Accesos web.", login=login))
+                resultado["creados"] |= socio
+                continue
+            if not usuario.share:
+                resultado["salteados"].append((socio, "su acceso web %s es un usuario interno"
+                                               % usuario.login))
+                continue
+            socio.distri_usuario_id = usuario.id
+            if usuario.login != login:
+                anterior = usuario.login
+                usuario.login = login
+                socio.message_post(body=_(
+                    "Usuario del acceso web cambiado de %(antes)s a %(login)s (la contraseña "
+                    "sigue igual).", antes=anterior, login=login))
+                resultado["renombrados"].append((socio, anterior))
+            if not usuario.active:
+                resultado["inactivos"] |= socio
+        return resultado
 
     def action_crear_acceso_web(self):
         """Le crea el usuario de portal al comercio y devuelve la clave.

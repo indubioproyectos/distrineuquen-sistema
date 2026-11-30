@@ -1693,3 +1693,14 @@ cigarette grid drops the read-only «May» column, the «May: $ …» /
 «usar precio del producto May» hints and the «Sarandí 3/4: copiar
 precios» buttons; a row priced only in «May cigarrillos» shows one
 note instead of three empty Sarandí boxes. No data change.
+
+## 19.0.1.129.90
+
+19.0.1.129.90: logins «distrineuquen-<n>»; migration gives the
+hidden-list customers their portal user (create/rename).
+
+Login n is the number of the Odoo Online code (ref ODOO-<n>) or the
+partner id; «Crear acceso» uses it instead of the CUIT and fails loudly
+when the login is taken. The 129.90 migration creates the missing portal
+users (random password, never shown) and renames the existing ones,
+keeping password and active state; taken logins are skipped and logged.

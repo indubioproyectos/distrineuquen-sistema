@@ -1681,12 +1681,6 @@ class DistriListas(models.AbstractModel):
                 fila["mensaje"] = "Sin cambios."
             else:
                 fila["estado"] = "ok"
-            cuit = cuit_digitos(socio.vat)
-            if oculta and not socio.distri_usuario_id and cuit:
-                conflicto = socio._distri_conflicto_cuit(cuit)
-                if conflicto:
-                    fila["avisos"].append(conflicto + " No se le va a poder crear el acceso web "
-                                          "con el CUIT.")
             pedidos = len(self._pedidos_abiertos(socio))
             fila["pedidos"] = pedidos
             if pedidos and fila["estado"] == "ok":
