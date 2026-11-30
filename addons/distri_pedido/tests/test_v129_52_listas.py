@@ -528,18 +528,18 @@ class TestV12952Listas(PedidoAbiertoMixin, HttpCase):
         self.assertEqual(res.status_code, 200)
         self.assertEqual(suelto.distri_cigarrillo_ids, self.cig_sin)
         self.assertEqual(self._items(), antes)
-        # the grid: «May» column first, then Sarandí 4, 3, 2 and (19.0.1.129.69)
-        # «May cigarrillos»
+        # the grid: Sarandí 4, 3, 2 and (19.0.1.129.69) «May cigarrillos»;
+        # 19.0.1.129.89 (owner): no read-only «May» column any more, the link
+        # only keeps the row in the grid
         html = self.url_open("/listas/cigarrillos").text
         cabecera = re.search(r"<thead>(.*?)</thead>", html, re.S).group(1)
         columnas = re.findall(r"<th[^>]*>([^<]*)</th>", cabecera)
-        self.assertEqual(columnas, ["Cigarrillo", "May", "Sarandí 4", "Sarandí 3", "Sarandí 2",
+        self.assertEqual(columnas, ["Cigarrillo", "Sarandí 4", "Sarandí 3", "Sarandí 2",
                                     "May cigarrillos", "Especial"])
         fila = re.search(r'<tr data-cig="%s">(.*?)</tr>' % self.cig_sin.id, html, re.S).group(1)
-        self.assertIn("$ 7.300", fila)
-        self.assertIn(suelto.name, fila)
+        self.assertNotIn(suelto.name, fila)
         fila = re.search(r'<tr data-cig="%s">(.*?)</tr>' % self.cig.id, html, re.S).group(1)
-        self.assertIn("sin producto May", fila)
+        self.assertNotIn("sin producto May", fila)
         self.assertIn('data-label="Sarandí 4"', fila)
 
     def test_grid_lists_only_per_list_rows_unless_todos(self):

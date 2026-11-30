@@ -1,7 +1,14 @@
 /* 19.0.1.129.52: «Listas y accesos» (controllers/listas.py, views/listas.xml).
    On top of dn.css and deposito.css (dp-* top bar, tabs, search, checks). */
 .ls .dn-main{display:flex;flex-direction:column;gap:12px}
-.ls-tabs{margin-bottom:4px}
+/* 19.0.1.129.89: the tabs as one segmented control (same look as .dn-seg) */
+.ls-seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;padding:4px;
+  border-radius:var(--dn-r);background:var(--dn-info-bg)}
+.ls-seg__op{display:flex;align-items:center;justify-content:center;min-height:44px;padding:0 8px;border-radius:8px;
+  color:var(--dn-navy-2);font-size:15px;font-weight:700;text-align:center;text-decoration:none;line-height:1.15}
+.ls-seg__op:hover{background:rgba(255,255,255,.6)}
+.ls-seg__op.on{background:var(--dn-card);color:var(--dn-navy);font-weight:800;box-shadow:var(--dn-shadow)}
+.ls-seg__op:focus-visible{outline:3px solid var(--dn-focus);outline-offset:2px}
 .ls-filtros{display:grid;grid-template-columns:1fr;gap:8px}
 @media (min-width:720px){.ls-filtros{grid-template-columns:2fr 1fr auto;align-items:center}}
 .ls-count{margin:0;font-size:14px;color:var(--dn-muted)}
@@ -31,9 +38,6 @@ a.ls-row:active{background:var(--dn-tint)}
 .ls-tabla thead th{border-top:0;font-size:13px;letter-spacing:1px;text-transform:uppercase;color:var(--dn-muted)}
 .ls-tabla tbody th{font-weight:700;min-width:160px}
 .ls-precio{min-width:110px;max-width:150px}
-.ls-may{display:block;margin-top:4px;font-size:13px;color:var(--dn-muted)}
-.ls-usar{display:block;margin-top:2px;padding:4px 0;border:0;background:none;color:var(--dn-navy);font-weight:700;
-  font-size:13px;text-decoration:underline;cursor:pointer;text-align:left}
 .ls-aviso{color:var(--dn-amber-text)}
 .ls-tabla--carga tr[data-estado="error"] td{background:var(--dn-red-bg)}
 .ls-clave .dn-btn{align-self:flex-start}
@@ -41,9 +45,8 @@ a.ls-row:active{background:var(--dn-tint)}
 .ls-oblig input[type=checkbox]{width:20px;height:20px}
 .ls-ayuda{margin:0;font-size:14px;line-height:1.4;color:var(--dn-muted)}
 .ls-subtitulo{margin:12px 0 0;font-size:17px;font-weight:700}
-/* 19.0.1.129.55: read-only «May» column (plain «May …» product linked) */
-.ls-may-precio{display:flex;flex-direction:column;gap:2px;font-weight:700}
-.ls-may-nombre{font-size:13px;overflow-wrap:anywhere}
+/* 19.0.1.129.89: a row priced only in «May cigarrillos» */
+.ls-celda-solo-may{vertical-align:middle!important;background:var(--dn-tint)}
 /* phones: one card per cigarette, one labelled row per list (data-label),
    same inputs and names, so the form posts the same fields */
 @media (max-width:719px){
@@ -58,7 +61,7 @@ a.ls-row:active{background:var(--dn-tint)}
     padding:8px 0;border-top:1px solid var(--dn-line)}
   .ls-tabla--grilla td::before{content:attr(data-label);grid-column:1;grid-row:1 / span 3;padding-top:10px;
     font-size:13px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--dn-muted)}
-  .ls-tabla--grilla td.ls-celda-may::before{padding-top:0}
+  .ls-tabla--grilla td.ls-celda-solo-may::before{padding-top:0}
   .ls-tabla--grilla td>*{grid-column:2;min-width:0}
   .ls-tabla--grilla .ls-precio{width:100%;min-width:0;max-width:none}
 }

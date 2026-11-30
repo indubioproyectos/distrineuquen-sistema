@@ -1681,3 +1681,15 @@ The hidden lists the move to the new lists gave (129.69/129.72) are
 any other change of the list makes it «Preasignada» again, plain  
 General clears it. /listas: filter «Sin confirmar (N)» and a chip per  
 row. «Editar venta» does not touch it. Three new res.partner columns.
+
+## 19.0.1.129.89
+
+19.0.1.129.89 (owner, 30/11): «Listas y accesos» cleanup. One header
+(«Listas y accesos») and a segmented control Clientes / Cigarrillos /
+Accesos web on the three tabs; «Carga inicial» is out of the
+navigation (/listas/carga stays). The list filter drops the
+«… + Especial» combinations («Precio especial» is a checkbox). The
+cigarette grid drops the read-only «May» column, the «May: $ …» /
+«usar precio del producto May» hints and the «Sarandí 3/4: copiar
+precios» buttons; a row priced only in «May cigarrillos» shows one
+note instead of three empty Sarandí boxes. No data change.
