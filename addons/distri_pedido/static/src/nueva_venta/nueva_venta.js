@@ -359,7 +359,8 @@
   // #59 «Repetir»: the lines of one of his last orders replace the cart
   function pintarAnteriores(lista) {
     anteriores = lista;
-    $('nv-anteriores-box').hidden = !lista.length;
+    // 19.0.1.129.79 (owner): not offered any more, the step was too long
+    $('nv-anteriores-box').hidden = true;
     $('nv-anteriores').innerHTML = lista.map(function (a, i) {
       return '<div class="nv-item nv-anterior"><span><b>' + h(a.nombre) + '</b><small>' +
         h([a.fecha, a.total, a.renglones.length + (a.renglones.length === 1 ? ' producto' : ' productos')]

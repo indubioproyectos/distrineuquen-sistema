@@ -151,6 +151,8 @@ async function nv() {
   await tick(); await tick();
   out.restoredCart = JSON.parse(el("nv-renglones").value);
   out.restoredField = el("nv-contacto").value;
+  // 19.0.1.129.79 (owner): «Repetir un pedido anterior» is not shown any more
+  out.anterioresHidden = el("nv-anteriores-box").hidden === true;
   out.waShown = !el("nv-wa").hidden;
   // the WhatsApp question unanswered: nothing is posted
   const ev = { preventDefault() {} };

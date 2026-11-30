@@ -779,7 +779,8 @@
   function pintarAnteriores(lista) {
     anteriores = lista;
     var box = $('pl-anteriores');
-    box.hidden = !lista.length || !!venta;
+    // 19.0.1.129.79 (owner): «Repetir» is not offered any more
+    box.hidden = true;
     box.innerHTML = lista.length ? '<span class="nv-meta">Repetir:</span>' + lista.map(function (a, i) {
       return '<button type="button" class="dn-btn dn-btn--ghost dn-btn--sm dn-btn--auto" data-rep="' + i + '">' +
         h(a.nombre) + ' <small class="nv-meta">' + h(a.fecha + ' · ' + a.total) + '</small></button>';

@@ -88,11 +88,14 @@
       <!-- 19.0.1.129.35: what the customer step adds once he is picked -->
       <div class="nv-cliente-extra" id="nv-cliente-extra" hidden="hidden">
         <a class="dn-link nv-cuenta" id="nv-cuenta" href="#" hidden="hidden">Ver su estado de cuenta</a>
+        <!-- 19.0.1.129.79 (owner, 30/11): «Nueva venta» was too long; «Repetir un
+             pedido anterior» and «Quién pide y ubicación» stay hidden (the ids
+             the script uses are kept; the fields go empty, as before) -->
         <div class="nv-anteriores" id="nv-anteriores-box" hidden="hidden">
           <h3 class="nv-sub-t">Repetir un pedido anterior</h3>
           <div id="nv-anteriores" class="nv-list"></div>
         </div>
-        <details class="nv-mas" id="nv-mas">
+        <details class="nv-mas" id="nv-mas" hidden="hidden">
         <summary>Quién pide y ubicación <small class="nv-meta">(opcional)</small></summary>
         <div class="dn-field">
           <label for="nv-contacto">Nombre y apellido de quien pide <small class="nv-meta">(opcional)</small></label>

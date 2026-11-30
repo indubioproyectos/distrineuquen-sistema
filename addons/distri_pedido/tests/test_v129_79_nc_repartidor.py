@@ -402,3 +402,41 @@ class TestV12979Rendicion(NcRepartidorCommon, HttpCase):
                             data={"confirmar": "1"}, allow_redirects=False)
         self.assertNotEqual(res.status_code, 200)
         self.assertEqual(credit.state, "draft")
+
+
+@tagged(*TAGS)
+class TestV12979NuevaVentaCorta(NcRepartidorCommon):
+    """Owner (30/11/2026): «Nueva venta» is too long. The customer step no
+    longer shows «Repetir un pedido anterior» (phone and PC) nor «Quién pide
+    y ubicación (opcional)» (phone). Hidden in the UI only: the fields stay
+    empty and the sale saves with the same defaults as before."""
+
+    def _template(self, xmlid):
+        from lxml import etree
+        return etree.fromstring(self.env.ref(xmlid).arch_db.encode())
+
+    def test_customer_step_hides_repeat_and_who_orders(self):
+        root = self._template("distri_pedido.nueva_venta_page")
+        box = root.xpath("//*[@id='nv-anteriores-box']")
+        mas = root.xpath("//*[@id='nv-mas']")
+        self.assertTrue(box and mas, "the ids the script uses stay in the page")
+        self.assertEqual(box[0].get("hidden"), "hidden")
+        self.assertEqual(mas[0].get("hidden"), "hidden")
+        self.assertFalse(root.xpath("//*[@id='nv-mas']//*[@required]"), "nothing required inside")
+
+    def test_scripts_keep_the_repeat_hidden(self):
+        node = shutil.which("node") or shutil.which("nodejs")
+        if not node:
+            raise SkipTest("node is not installed")
+        root = get_module_path("distri_pedido")
+        res = subprocess.run([node, os.path.join(root, "tests/data/venta_v129_35.js"), root],
+                             capture_output=True, text=True, timeout=60, check=False)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        out = json.loads(res.stdout)
+        self.assertTrue(out["nv"]["anterioresHidden"], "a customer with earlier orders")
+        # the sale still goes (the WhatsApp answered), the hidden fields empty
+        self.assertTrue(out["nv"]["draftClearedAfterSale"])
+        with open(os.path.join(root, "static/src/nueva_venta/planilla.js")) as f:
+            planilla = f.read()
+        body = planilla.split("function pintarAnteriores(lista) {", 1)[1].split("\n  }\n", 1)[0]
+        self.assertIn("box.hidden = true;", body, "PC: «Repetir:» never shown")
