@@ -237,6 +237,31 @@ class Contactos(http.Controller):
                 if u.etiqueta_cartera_id or u._distri_is_external_seller()
                 or not u.has_group(ct.ADMIN_GROUP)]
 
+    def _activos(self, params, vendedores):
+        """19.0.1.129.94: the active filters as small tags under the search
+        box, each with the list's URL without it (removable without JS).
+        static/src/kit/contactos.js draws the same tags after a live search."""
+        sin = dict(params, page=0)
+
+        def url(**cambio):
+            return "/contactos?" + self._query(dict(sin, **cambio))
+
+        activos = [{"campo": k, "texto": label,
+                    "url": url(filtros=params["filtros"] - {k})}
+                   for k, label in FILTRO_LABELS if k in params["filtros"]]
+        if params["localidad"]:
+            activos.append({"campo": "localidad", "texto": "Localidad: %s" % params["localidad"],
+                            "url": url(localidad="")})
+        if params["tipo"] != "clientes":
+            activos.append({"campo": "tipo",
+                            "texto": "Tipo: %s" % dict(TIPO_LABELS)[params["tipo"]],
+                            "url": url(tipo="clientes")})
+        nombre = dict(vendedores).get(params["vendedor"])
+        if nombre:
+            activos.append({"campo": "vendedor", "texto": "Cartera de: %s" % nombre,
+                            "url": url(vendedor=0)})
+        return activos
+
     @http.route("/contactos", type="http", auth="user", methods=["GET"], sitemap=False)
     def contactos(self, **kw):
         user = self._check()
@@ -246,6 +271,7 @@ class Contactos(http.Controller):
         todo = ct.ve_todo(user)
         filtros = [(k, label) for k, label in FILTRO_LABELS
                    if (todo or k not in ct.FILTROS_ADMIN) and (k != "deuda" or self._ve_saldos())]
+        vendedores = self._vendedores() if todo else []
         return self._render("distri_pedido.contactos_page", {
             "params": params,
             "filas": filas,
@@ -254,8 +280,9 @@ class Contactos(http.Controller):
             "todo": todo,
             "tipos": TIPO_LABELS,
             "filtros": filtros,
+            "activos": self._activos(params, vendedores),
             "localidades": self._localidades(),
-            "vendedores": self._vendedores() if todo else [],
+            "vendedores": vendedores,
             "nuevo": True,
             "mas_url": "/contactos?" + self._query(params, page=params["page"] + 1),
             "ok": HECHO_LISTA.get(kw.get("hecho") or "", ""),

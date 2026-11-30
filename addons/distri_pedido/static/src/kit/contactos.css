@@ -13,7 +13,25 @@
 .ct-chip input{margin:0;width:18px;height:18px;accent-color:var(--dn-primary)}
 .ct-chip:has(input:checked){border-color:var(--dn-primary);color:var(--dn-primary)}
 .ct-selects{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px}
-.ct-nuevo{align-self:flex-start}
+/* 19.0.1.129.94: compact search; the filters fold under «Filtros (n)» and
+   the active ones stay as removable tags; «Nuevo contacto» below the list */
+.ct-form{gap:10px}
+.ct-filtros>summary{list-style:none;display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 14px;
+  border:1px solid var(--dn-line);border-radius:999px;background:var(--dn-card);font-weight:700;font-size:14px;
+  cursor:pointer;user-select:none}
+.ct-filtros>summary::-webkit-details-marker{display:none}
+.ct-filtros>summary .dn-i{width:18px;height:18px}
+.ct-filtros[open]>summary{border-color:var(--dn-primary);color:var(--dn-primary)}
+.ct-filtros__body{display:flex;flex-direction:column;gap:12px;margin-top:12px}
+.ct-aplicar{align-self:flex-start;width:auto}
+.ct-activos{display:flex;flex-wrap:wrap;gap:6px}
+.ct-activos:not(:has(.ct-tag)){display:none}
+.ct-tag{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 6px 0 12px;border-radius:999px;
+  border:1px solid var(--dn-primary);color:var(--dn-primary);background:var(--dn-card);font-weight:700;font-size:13px;
+  text-decoration:none;max-width:100%;overflow-wrap:anywhere}
+.ct-tag__x{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:999px;font-size:16px;line-height:1}
+.ct-tag:hover .ct-tag__x,.ct-tag:focus-visible .ct-tag__x{background:var(--dn-tint)}
+.ct-nuevo{align-self:stretch;margin-top:8px}
 .ct-total{margin:0}
 .ct-list{display:flex;flex-direction:column;gap:8px}
 .ct-list[aria-busy="true"]{opacity:.6;transition:opacity .15s}
@@ -24,6 +42,9 @@
 .ct-mas{align-self:center}
 .ct-edit{display:flex;flex-direction:column;gap:12px}
 .ct-grid2,.ct-wa-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+/* 19.0.1.129.94: a label that wraps («WhatsApp: código de área») no longer
+   pushes its input below the neighbour's: the inputs line up at the bottom */
+.ct-grid2,.ct-wa-grid{align-items:end}
 .ct-dias{border:0;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
 .ct-dias legend{width:100%;margin-bottom:4px}
 .ct-gps{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}

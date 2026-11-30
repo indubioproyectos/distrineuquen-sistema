@@ -1778,3 +1778,32 @@ double check as «Leído» (high).
   $ 400.000 receipt). A matched/credited/closed receipt never changes amount.
 - «Importe distinto» note now says «Quedó el cargado» or «Quedó el leído»
   (new computed distri_amount_typed_kept / receipt_amount_typed_kept).
+
+## 19.0.1.129.94
+
+feat(distri_pedido): compact contact search with folded filters; the customer card's long address no longer covers its label (version 19.0.1.129.94)
+
+Slice S1 of the «Contactos» redesign (group asks of 29/11). On a 390 px
+phone the filter chips and three selects pushed the first contact to the
+bottom edge of the screen.
+
+- /contactos (views/contactos.xml contactos_page): the search box comes
+  first; the chips and the Localidad/Tipo/Cartera selects fold under a
+  «Filtros (n)» button (details/summary, closed by default, works without
+  JS, with «Aplicar filtros» inside). The active filters show under the box
+  as small tags; each one links to the list without it
+  (ContactosController._activos). The results follow the form and
+  «Nuevo contacto» moves below them.
+- static/src/kit/contactos.js: after a live search the tags and the count
+  are drawn again from the form (activeTags); a tag's «×» clears that filter
+  and searches at once; «Aplicar filtros» also folds the block; «Ver más»
+  is inserted after the list so «Nuevo contacto» stays last.
+  /contactos/buscar (JSON) is unchanged.
+- /clientes/<id> (fichas.css): deposito.css keeps `.dp-kv dd` on one line
+  for amounts, and its `minmax(0,1fr) auto` grid squeezed the label column,
+  so a long address printed over «Domicilio». Only the card's
+  `.dp-kv.fi-kv` now uses `auto minmax(0,1fr)` with the label on one line and
+  the value wrapping; the other `.dp-kv` (sale card, depot) are unchanged.
+- Edit/new contact form (contactos.css): the WhatsApp «código de área» and
+  «Número» inputs line up at the bottom when the long label wraps.
+- Tests: tests/test_v129_94_contactos_busqueda.py (tag distri_v129_94).
