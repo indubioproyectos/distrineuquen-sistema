@@ -13,6 +13,22 @@
       <a t-if="d['wa_url']" class="dn-btn dn-btn--sm dn-btn--danger dn-deuda__wa" t-att-href="d['wa_url']"
          target="_blank" rel="noopener" data-dn-reclamar="">Reclamar por WhatsApp</a>
       <span t-else="" class="dn-deuda__sinwa">Reclamar por WhatsApp: el cliente no tiene WhatsApp cargado.</span>
+      <!-- 19.0.1.129.81: «Tiene cuenta», record only (models/tiene_cuenta.py);
+           dn.js sends it by fetch and draws the alert again -->
+      <form t-if="d.get('cuenta_url')" method="post" t-att-action="d['cuenta_url']"
+            class="dn-deuda__cuenta" data-dn-cuenta="">
+        <input type="hidden" name="csrf_token" t-att-value="csrf_token"/>
+        <input t-if="volver" type="hidden" name="volver" t-att-value="volver"/>
+        <t t-if="d.get('tiene_cuenta')">
+          <input type="hidden" name="marcar" value="0"/>
+          <span class="dn-chip dn-chip--neutral dn-deuda__chip" data-dn-tiene-cuenta="">Tiene cuenta · <t t-esc="d['tiene_cuenta']['quien']"/> <t t-esc="d['tiene_cuenta']['cuando']"/></span>
+          <button type="submit" class="dn-link dn-deuda__link">Quitar</button>
+        </t>
+        <t t-else="">
+          <input type="hidden" name="marcar" value="1"/>
+          <button type="submit" class="dn-link dn-deuda__link" data-dn-marcar-cuenta="">Marcar: tiene cuenta</button>
+        </t>
+      </form>
     </div>
     <div t-elif="d['estado'] == 'a_favor'" class="dn-deuda dn-deuda--ok" data-dn-deuda="a_favor">
       <span class="dn-chip dn-chip--ok">A favor <t t-esc="d['importe']"/></span></div>
@@ -51,6 +67,58 @@
     <field name="view_mode">form</field>
     <field name="target">new</field>
   </record>
+
+  <!-- 19.0.1.129.81: «Clientes con cuenta», the customers marked «Tiene
+       cuenta» from the debt alert (record only) -->
+  <record id="view_partner_tiene_cuenta_list" model="ir.ui.view">
+    <field name="name">res.partner.tiene.cuenta.list</field>
+    <field name="model">res.partner</field>
+    <field name="priority">90</field>
+    <field name="arch" type="xml">
+      <list string="Clientes con cuenta" create="false" delete="false">
+        <field name="name"/>
+        <field name="currency_id" column_invisible="1"/>
+        <field name="distri_tiene_cuenta_saldo"/>
+        <field name="distri_tiene_cuenta_por_id"/>
+        <field name="distri_tiene_cuenta_el"/>
+      </list>
+    </field>
+  </record>
+
+  <record id="view_partner_tiene_cuenta_search" model="ir.ui.view">
+    <field name="name">res.partner.tiene.cuenta.search</field>
+    <field name="model">res.partner</field>
+    <field name="priority">90</field>
+    <field name="arch" type="xml">
+      <search string="Clientes con cuenta">
+        <field name="name"/>
+        <field name="distri_tiene_cuenta_por_id"/>
+        <filter name="este_mes" string="Marcados este mes"
+                domain="[('distri_tiene_cuenta_el', '&gt;=', (context_today() + relativedelta(day=1)).strftime('%Y-%m-%d'))]"/>
+        <group>
+          <filter name="por_quien" string="Marcado por" context="{'group_by': 'distri_tiene_cuenta_por_id'}"/>
+        </group>
+      </search>
+    </field>
+  </record>
+
+  <record id="action_partner_tiene_cuenta" model="ir.actions.act_window">
+    <field name="name">Clientes con cuenta</field>
+    <field name="res_model">res.partner</field>
+    <field name="view_mode">list,form</field>
+    <field name="view_id" ref="view_partner_tiene_cuenta_list"/>
+    <field name="search_view_id" ref="view_partner_tiene_cuenta_search"/>
+    <field name="domain">[('distri_tiene_cuenta', '=', True)]</field>
+    <field name="help" type="html">
+      <p class="o_view_nocontent_smiling_face">Ningún cliente marcado «Tiene cuenta»</p>
+      <p>Se marca desde la alerta de deuda («Marcar: tiene cuenta»). Es solo una constancia:
+        no cambia la alerta ni la aprobación de los pedidos.</p>
+    </field>
+  </record>
+
+  <menuitem id="menu_cobros_tiene_cuenta" name="Clientes con cuenta"
+            parent="menu_cobros_root" action="action_partner_tiene_cuenta" sequence="70"
+            groups="distri_pedido.grupo_administracion,base.group_system"/>
 
   <menuitem id="menu_cobros_deuda_config" name="Ajustes de deuda"
             parent="menu_cobros_root" action="action_deuda_config" sequence="71"

@@ -116,7 +116,7 @@
       <p t-if="anulada" class="dp-warn">Venta anulada. Motivo: <t t-esc="anulada"/></p>
     </section>
     <!-- 19.0.1.129.80: the customer's debt («sirena roja») -->
-    <t t-if="deuda"><t t-call="distri_pedido.dn_deuda"><t t-set="d" t-value="deuda"/></t></t>
+    <t t-if="deuda"><t t-call="distri_pedido.dn_deuda"><t t-set="d" t-value="deuda"/><t t-set="volver" t-value="'/pedidos/%s' % o.id"/></t></t>
     <!-- 19.0.1.129.35 (distri_pedido.nueva_venta): «Aprobar» a quotation -->
     <section t-if="aprobar" class="dn-card fi-card fi-aprobar" id="fi-aprobar">
       <p class="dp-hint">Es un presupuesto: todavía no se confirmó.</p>

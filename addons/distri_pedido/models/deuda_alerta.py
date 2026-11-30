@@ -20,6 +20,10 @@ is decided, the «sirena roja».
   waiting for the WhatsApp, AgilPedido lines, the WhatsApp question) or a
   line without a price leaves it waiting, as before.
 
+19.0.1.129.81: `tiene_cuenta` (None or who and when) and `cuenta_url`
+(mark / unmark) while the customer owes: «Tiene cuenta», record only
+(models/tiene_cuenta.py); nothing here reads it.
+
 Who sees it: the daily roles (vendedor, administración, gerencia, cajero,
 Sistemas), never packers nor drivers. The aggregate «Total a cobrar» of
 19.0.1.129.55 is not touched (models/cuentas_app.py ve_total_deuda).
@@ -82,6 +86,7 @@ def deuda_alerta(env, partner, saldo=None):
     """What the screens show of the customer's debt (a dict), or None for
     no customer. `saldo` (already computed) skips the balance query."""
     from .ar_phone import wa_digits
+    from .tiene_cuenta import CUENTA_URL, marca_tiene_cuenta
     cliente = partner.sudo().commercial_partner_id
     if not cliente or cliente.distri_generic_partner:
         return None
@@ -90,7 +95,7 @@ def deuda_alerta(env, partner, saldo=None):
     saldo = round(saldo or 0.0, 2)
     resultado = {"estado": "al_dia", "saldo": saldo, "importe": _money(abs(saldo)),
                  "comprobantes": 0, "desde": "", "detalle": "", "mensaje": "", "wa_url": "",
-                 "sin_whatsapp": False}
+                 "sin_whatsapp": False, "tiene_cuenta": None, "cuenta_url": ""}
     if saldo < -DEBT_EPSILON:
         resultado["estado"] = "a_favor"
     if saldo <= DEBT_EPSILON:
@@ -114,6 +119,8 @@ def deuda_alerta(env, partner, saldo=None):
         "estado": "debe", "comprobantes": n, "desde": desde_txt, "detalle": " · ".join(detalle),
         "mensaje": mensaje, "sin_whatsapp": not digitos,
         "wa_url": "https://wa.me/%s?text=%s" % (digitos, quote(mensaje)) if digitos else "",
+        # 19.0.1.129.81: «Tiene cuenta», record only (models/tiene_cuenta.py)
+        "tiene_cuenta": marca_tiene_cuenta(cliente), "cuenta_url": CUENTA_URL % cliente.id,
     })
     return resultado
 

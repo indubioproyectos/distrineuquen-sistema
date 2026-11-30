@@ -124,3 +124,4 @@ from . import venta_flexible_texto
 from . import origen_precio
 from . import nota_credito_repartidor
 from . import deuda_alerta
+from . import tiene_cuenta

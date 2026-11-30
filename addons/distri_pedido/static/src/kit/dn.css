@@ -320,3 +320,8 @@ body.dn-has-foot #dn-toast{--dn-toast-b:160px}
 @keyframes dn-sirena{50%{box-shadow:0 0 0 7px rgba(180,35,24,.25)}}
 @media (prefers-reduced-motion:reduce){.dn-deuda__ic{animation:none}}
 @media (min-width:700px){.dn-deuda__wa{flex:none}}
+/* 19.0.1.129.81: «Tiene cuenta» (record only), small, under the claim */
+.dn-deuda__cuenta{flex:1 1 100%;display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;margin:0}
+.dn-deuda__chip{white-space:normal}
+.dn-deuda__link{min-height:36px;font-size:14px}
+.dn-deuda__link:disabled{opacity:.5}

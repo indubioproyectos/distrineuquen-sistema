@@ -101,14 +101,29 @@
   };
   // 19.0.1.129.80: the customer's debt («sirena roja»), the markup of
   // views/deuda_alerta.xml dn_deuda; `d` from models/deuda_alerta.py
-  // (null: nothing shown)
-  DN.deuda = function (el, d) {
-    if (!el) { return; }
+  // (null: nothing shown). DN.deudaHtml(d) is the markup alone.
+  // 19.0.1.129.81: «Tiene cuenta» (record only): «Marcar: tiene cuenta» or
+  // the chip with «Quitar», sent by fetch (below) and drawn again.
+  function cuentaHtml(d) {
     var h = DN.h;
-    if (!d) { el.innerHTML = ''; el.hidden = true; return; }
-    var html;
+    if (!d.cuenta_url) { return ''; }
+    var meta = $('meta[name="csrf-token"]');
+    var t = d.tiene_cuenta;
+    return '<form method="post" action="' + h(d.cuenta_url) + '" class="dn-deuda__cuenta" data-dn-cuenta="">' +
+      (meta ? '<input type="hidden" name="csrf_token" value="' + h(meta.content) + '">' : '') +
+      (t
+        ? '<input type="hidden" name="marcar" value="0">' +
+          '<span class="dn-chip dn-chip--neutral dn-deuda__chip" data-dn-tiene-cuenta="">Tiene cuenta · ' +
+          h(t.quien) + ' ' + h(t.cuando) + '</span>' +
+          '<button type="submit" class="dn-link dn-deuda__link">Quitar</button>'
+        : '<input type="hidden" name="marcar" value="1">' +
+          '<button type="submit" class="dn-link dn-deuda__link" data-dn-marcar-cuenta="">Marcar: tiene cuenta</button>') +
+      '</form>';
+  }
+  DN.deudaHtml = function (d) {
+    var h = DN.h;
     if (d.estado === 'debe') {
-      html = '<div class="dn-deuda dn-deuda--debe" role="alert" data-dn-deuda="debe">' +
+      return '<div class="dn-deuda dn-deuda--debe" role="alert" data-dn-deuda="debe">' +
         '<span class="dn-deuda__ic" aria-hidden="true">!</span>' +
         '<div class="dn-deuda__txt"><b class="dn-deuda__monto">Debe ' + h(d.importe) + '</b>' +
         (d.detalle ? '<span class="dn-deuda__meta">' + h(d.detalle) + '</span>' : '') + '</div>' +
@@ -116,15 +131,36 @@
           ? '<a class="dn-btn dn-btn--sm dn-btn--danger dn-deuda__wa" href="' + h(d.wa_url) +
             '" target="_blank" rel="noopener" data-dn-reclamar="">Reclamar por WhatsApp</a>'
           : '<span class="dn-deuda__sinwa">Reclamar por WhatsApp: el cliente no tiene WhatsApp cargado.</span>') +
+        cuentaHtml(d) +
         '</div>';
-    } else {
-      html = '<div class="dn-deuda dn-deuda--ok" data-dn-deuda="' + h(d.estado) + '">' +
-        '<span class="dn-chip dn-chip--ok">' +
-        (d.estado === 'a_favor' ? 'A favor ' + h(d.importe) : 'Al día') + '</span></div>';
     }
-    el.innerHTML = html;
+    return '<div class="dn-deuda dn-deuda--ok" data-dn-deuda="' + h(d.estado) + '">' +
+      '<span class="dn-chip dn-chip--ok">' +
+      (d.estado === 'a_favor' ? 'A favor ' + h(d.importe) : 'Al día') + '</span></div>';
+  };
+  DN.deuda = function (el, d) {
+    if (!el) { return; }
+    if (!d) { el.innerHTML = ''; el.hidden = true; return; }
+    el.innerHTML = DN.deudaHtml(d);
     el.hidden = false;
   };
+  // every alert, drawn here or by the server (/pedidos/<id>, /revisar
+  // cards, whose own submit handler only prevents the default)
+  doc.addEventListener('submit', function (ev) {
+    var form = ev.target;
+    if (!form || !form.hasAttribute || !form.hasAttribute('data-dn-cuenta')) { return; }
+    ev.preventDefault();
+    var box = form.closest('.dn-deuda');
+    var btn = $('button', form);
+    if (btn) { btn.disabled = true; }
+    DN.api(form.getAttribute('action'), {body: new FormData(form)}).then(function (j) {
+      if (box && j.deuda) { box.outerHTML = DN.deudaHtml(j.deuda); }
+      if (j.message) { DN.toast(j.message, 'ok'); }
+    }, function (e) {
+      if (btn) { btn.disabled = false; }
+      DN.fail(e);
+    });
+  });
   window.addEventListener('offline', function () { DN.banner('Sin señal: esperá a que vuelva para guardar.', 'warn'); });
   window.addEventListener('online', function () { DN.banner(''); });
 
