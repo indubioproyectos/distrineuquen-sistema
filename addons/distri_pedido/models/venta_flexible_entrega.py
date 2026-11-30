@@ -63,15 +63,16 @@ class SaleOrderEntrega(models.Model):
             opciones = order.partner_shipping_id | opciones
         return opciones
 
-    def _distri_editar_entrega_plan(self, cambios):
+    def _distri_editar_entrega_plan(self, cambios, nuevo=None):
         """The delivery point to write, or None when the order already has
-        it with its commercial partner as the customer."""
+        it with its commercial partner as the customer. 129.86: with `nuevo`
+        (the new customer) the point is one of its addresses."""
         valor = (cambios or {}).get("entrega")
         if not valor:
             return None
         order = self.sudo()
         partner = self.env["res.partner"].sudo().browse(int(valor)).exists()
-        cliente = order.partner_id.commercial_partner_id
+        cliente = nuevo or order.partner_id.commercial_partner_id
         if not partner:
             raise UserError("Esa dirección de entrega no existe: abrí la venta de nuevo.")
         if partner.commercial_partner_id != cliente:
@@ -108,6 +109,12 @@ class SaleOrderEntrega(models.Model):
             Move = self.env["account.move"]
             with self.env.protecting([Move._fields["fiscal_position_id"]], voucher):
                 voucher.write({"partner_shipping_id": partner.id})
+        return order._distri_editar_entrega_avisos(zona)
+
+    def _distri_editar_entrega_avisos(self, zona):
+        """What the user is told once the sale is delivered elsewhere: the
+        zone it had was `zona`."""
+        order = self.sudo()
         order.invalidate_recordset(["distri_zona_id"])
         avisos = []
         if order.distri_zona_id != zona:

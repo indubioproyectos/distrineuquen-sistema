@@ -73,8 +73,10 @@ what somebody is writing at this moment: an order being packed, or handed
 to another route.
 
 19.0.1.129.85 (owner, 30/11): `entrega`, where the sale is delivered: one of
-the customer's own addresses (models/venta_flexible_entrega.py). The
-customer itself is still not changed here.
+the customer's own addresses (models/venta_flexible_entrega.py).
+
+19.0.1.129.86 (owner, 30/11): `cliente`, the customer of the sale
+(models/venta_flexible_cliente.py). The voucher keeps its number.
 """
 import hashlib
 from contextlib import contextmanager
@@ -121,7 +123,7 @@ def fecha_de_venta_actual():
 # ---------------------------------------------------------------- 19.0.1.129.62
 
 _ESCRIBIENDO = ContextVar("distri_escribiendo_venta", default=False)
-CAMBIOS = ("lineas", "fecha", "cobrado", "anular", "entrega")
+CAMBIOS = ("lineas", "fecha", "cobrado", "anular", "entrega", "cliente")
 FIJO = "El registro de una venta editada no se cambia ni se borra."
 
 
@@ -196,8 +198,9 @@ class SaleOrderVentaFlexible(models.Model):
         """Change this sale: `cambios["lineas"]` is a list of
         {"line_id" or "product_id", "cantidad", "precio"}; a line that is not
         named stays as it is. `cambios["fecha"]` is the day of the sale,
-        `cambios["cobrado"]` what was collected for it and `cambios["entrega"]`
-        the address it is delivered at (129.85). All or nothing.
+        `cambios["cobrado"]` what was collected for it, `cambios["entrega"]`
+        the address it is delivered at (129.85) and `cambios["cliente"]` its
+        customer (129.86). All or nothing.
         "avisos" in the answer: what the user has to be told."""
         cambios = cambios or {}
         self.sudo()._distri_bloquear()
@@ -213,14 +216,17 @@ class SaleOrderVentaFlexible(models.Model):
             # 129.77: «Anular venta», the edit to zero (models/venta_flexible_anular.py)
             return order._distri_editar_anular(motivo)
         plan = order._distri_editar_plan(cambios)
-        cobrar = plan["cobrado"] is not None
+        cobrar, cliente = plan["cobrado"] is not None, plan["cliente"]
         # 129.85: only the delivery point changes: no money is touched
         dinero = bool(plan["lineas"] or plan["fecha"] or cobrar)
-        if not dinero and not plan["entrega"]:
+        if not dinero and not plan["entrega"] and not cliente:
             return {"ok": True, "cambios": 0}
         avisos, pago, lines = order._distri_editar_cobro_fijo() if dinero else [], [], []
         with self.env.cr.savepoint(), escribiendo():
-            if dinero:
+            if cliente:
+                # 129.86: another customer, its own money path
+                lines, avisos = order._distri_editar_cambiar_cliente(cliente, plan)
+            elif dinero:
                 # a payment from before 129.64, found by its memo, now knows its sale
                 order._distri_editar_pagos().filtered(
                     lambda p: not p.distri_sale_order_id).distri_sale_order_id = order
@@ -234,11 +240,12 @@ class SaleOrderVentaFlexible(models.Model):
                     pago = [order._distri_editar_cobrar(plan["cobrado"])]
                 order._distri_editar_imputar(creditos)
                 order._distri_editar_visitas(plan["antes"]["total"])
-            if plan["entrega"]:
+            if plan["entrega"] and not cliente:
                 avisos += order._distri_editar_entregar(plan["entrega"])
             order._distri_editar_aviso(plan["antes"], motivo, avisos + pago)
         return dict({"ok": True, "cambios": len(lines) + bool(plan["fecha"]) + cobrar
-                     + bool(plan["entrega"])}, **({"avisos": avisos} if avisos else {}))
+                     + bool(plan["entrega"]) + bool(cliente)},
+                    **({"avisos": avisos} if avisos else {}))
 
     def _distri_editar_dia(self, cambios):
         """The new day of the sale; None when it stays as it is."""
@@ -263,13 +270,14 @@ class SaleOrderVentaFlexible(models.Model):
     def _distri_editar_plan(self, cambios):
         """{"lineas": [(line, quantity, price)] that change, "cobrado": what
         its payment has to read or None, "fecha": the new day or None,
-        "entrega": the new delivery point or None, "antes": the sale now,
-        "huella": its fingerprint}."""
+        "entrega": the new delivery point or None, "cliente": the new
+        customer or None, "antes": the sale now, "huella": its fingerprint}."""
         antes = self._distri_editar_foto()
+        cliente = self._distri_editar_cliente_plan(cambios)
         return {"lineas": self._distri_editar_lineas_plan(cambios),
                 "cobrado": self._distri_editar_cobro_plan(cambios),
-                "fecha": self._distri_editar_dia(cambios),
-                "entrega": self._distri_editar_entrega_plan(cambios), "antes": antes,
+                "fecha": self._distri_editar_dia(cambios), "cliente": cliente,
+                "entrega": self._distri_editar_entrega_plan(cambios, cliente), "antes": antes,
                 "huella": self._distri_editar_huella(antes)}
 
     @staticmethod
@@ -279,15 +287,14 @@ class SaleOrderVentaFlexible(models.Model):
     def _distri_editar_lineas_plan(self, cambios):
         """Validates `cambios` and returns [(line, quantity, price)] for the
         lines that change; a new product comes as its id instead of a line."""
-        if "partner_id" in cambios or "cliente" in cambios:
-            raise UserError("El cliente de una venta no se cambia: anulá la venta y cargala "
-                            "de nuevo para el otro cliente. El punto de entrega sí se cambia, "
-                            "entre las direcciones del mismo cliente.")
+        if "partner_id" in cambios:
+            raise UserError("El cliente de una venta no se cambia con partner_id: se elige el "
+                            "cliente nuevo en «Editar venta».")
         if cambios.get("anular"):
             raise UserError("Para dejar la venta sin mercadería usá «Anular venta».")
         if set(cambios) - set(CAMBIOS):
-            raise UserError("De una venta se cambian los productos, la fecha, lo cobrado y el "
-                            "punto de entrega.")
+            raise UserError("De una venta se cambian los productos, la fecha, lo cobrado, el "
+                            "cliente y el punto de entrega.")
         from .bloqueo_factura import es_bien  # here: that module's imports reach this one
         lines = self.order_line.filtered(lambda l: not l.display_type)
         final = {line.id: line.product_uom_qty for line in lines if es_bien(line.product_id)}
@@ -364,9 +371,10 @@ class SaleOrderVentaFlexible(models.Model):
         if float_compare(cantidad, move.quantity, precision_rounding=move.product_uom.rounding):
             move.quantity = cantidad
 
-    def _distri_editar_publicar(self, lines, dia):
+    def _distri_editar_publicar(self, lines, dia, extra=None):
         """The same voucher, reopened, brought to the changed `lines` of the
-        order and to `dia`, and posted again (design decision 4)."""
+        order, to `dia` and to the `extra` values (129.86: the customer),
+        and posted again (design decision 4)."""
         voucher = self._distri_editar_comprobante()
         name, commands = voucher.name, []
         for line in lines:
@@ -379,7 +387,7 @@ class SaleOrderVentaFlexible(models.Model):
             else:
                 commands.append(Command.create(
                     line._prepare_invoice_line(quantity=line.product_uom_qty)))
-        vals = {"invoice_line_ids": commands}
+        vals = dict(extra or {}, invoice_line_ids=commands)
         if dia:
             vals["invoice_date"] = dia
             if not voucher.invoice_payment_term_id:
@@ -422,9 +430,14 @@ class SaleOrderVentaFlexible(models.Model):
                                    ("fecha", "Fecha", lambda d: d.strftime("%d/%m/%Y"))):
             a, b = ver(antes[clave]), ver(ahora[clave])
             filas.append("%s: %s" % (nombre, a if a == b else "%s → %s" % (a, b)))
+        Partner = self.env["res.partner"].sudo()
+        clientes = Partner.browse([antes["entrega"][0], ahora["entrega"][0]]).commercial_partner_id
+        if len(clientes) > 1:  # 129.86
+            filas.append("Cliente: %s → %s" % (
+                Partner.browse(antes["entrega"][0]).commercial_partner_id.name,
+                self.partner_id.commercial_partner_id.name))
         if antes["entrega"][1] != ahora["entrega"][1]:
             from .venta_flexible_entrega import entrega_nombre
-            Partner = self.env["res.partner"].sudo()
             filas.append("Entrega en: %s → %s" % (
                 entrega_nombre(Partner.browse(antes["entrega"][1])) or "sin dirección",
                 entrega_nombre(Partner.browse(ahora["entrega"][1]))))
@@ -436,8 +449,8 @@ class SaleOrderVentaFlexible(models.Model):
             self.name, self.env.user.name,
             pytz.utc.localize(fields.Datetime.now()).astimezone(AR_TZ).strftime("%d/%m/%Y %H:%M"),
             voucher.name, Markup("<br/>").join(filas))
-        partner = self.partner_id.commercial_partner_id
-        for record in (self, voucher, partner.filtered(lambda p: not p.distri_generic_partner)):
+        # 129.86: on the customer it had and on the one it has
+        for record in (self, voucher, *clientes.filtered(lambda p: not p.distri_generic_partner)):
             if record:
                 record.with_user(SUPERUSER_ID).message_post(
                     body=body).sudo().distri_venta_editada = True

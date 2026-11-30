@@ -195,3 +195,4 @@ from . import test_v129_80_deuda
 from . import test_v129_81_tiene_cuenta
 from . import test_v129_84_reconfirmar
 from . import test_v129_85_editar_entrega
+from . import test_v129_86_editar_cliente

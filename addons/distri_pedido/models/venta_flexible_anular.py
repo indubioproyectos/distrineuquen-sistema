@@ -62,13 +62,18 @@ class SaleOrderVentaFlexibleAnular(models.Model):
         if stop:
             motivos.append("El pedido %s está en %s y todavía no se visitó: sacalo de la ruta "
                            "antes de anular la venta." % (order.name, stop.route_id.display_name))
-        if order.order_line.distri_return_ids.filtered("quantity") \
-                or order.invoice_ids.filtered(
-                    lambda m: m.move_type == "out_refund" and m.state != "cancel"):
+        if order._distri_tiene_devolucion():
             motivos.append("El pedido %s tiene una devolución o una nota de crédito: lo que "
                            "volvió ya se descontó, y una venta que existió no se anula entera."
                            % order.name)
         return motivos
+
+    def _distri_tiene_devolucion(self):
+        """A return or a credit note (also 129.86: the customer is not changed)."""
+        order = self.sudo()
+        return bool(order.order_line.distri_return_ids.filtered("quantity")
+                    or order.invoice_ids.filtered(
+                        lambda m: m.move_type == "out_refund" and m.state != "cancel"))
 
     def _distri_anular_plan(self):
         if not self._distri_anular_por_edicion():
