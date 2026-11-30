@@ -288,8 +288,9 @@ SCREEN_PARENTS = {
     "/clientes/<id>": ("/revisar", "/cuentas", "/nueva-venta", "/contactos", "/caja", HOME),
     "/pedidos/<id>": ("/revisar", "/agilpedido", "/agilpedido/pedido/<id>",
                       "/agilpedido/creado/<id>", "/deposito/mostrador", "/mis-ventas",
-                      "/clientes/<id>", HOME),
-    "/facturas/<id>": ("/pedidos/<id>", "/clientes/<id>", HOME),
+                      "/clientes/<id>", "/rendiciones/ruta/<id>", HOME),
+    # 19.0.1.129.74: a credit note opened from the route that brought it back
+    "/facturas/<id>": ("/pedidos/<id>", "/clientes/<id>", "/rendiciones/ruta/<id>", HOME),
     # 19.0.1.129.35 (nueva_venta and ui_v2): «Anular venta» of an order
     "/pedidos/<id>/anular": ("/pedidos/<id>",),
     # 19.0.1.129.68 (venta_flexible and ui_v2): «Volver a borrador»

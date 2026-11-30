@@ -48,6 +48,7 @@ from odoo.http import request
 from ..models.agilpedido_wa import cantidad_texto
 from ..models.reparto import _money
 from .kit import HOME, SCREEN_PARENTS, kit_context, page_nav, route_matches, ui_v2_on
+from .rendiciones import can_open as sees_routes
 from .tablero import wants_tablero
 
 DAILY_GROUPS = ("distri_pedido.grupo_vendedor", "distri_pedido.grupo_administracion",
@@ -381,13 +382,23 @@ class Fichas(http.Controller):
             "date": _date(p.date_done or p.scheduled_date),
         } for p in o.picking_ids]
         despacho = self._despacho_visible()
+        # 19.0.1.129.74 (owner: «unidades estancas»): a route that left opens
+        # its visits on «Rendiciones» (controllers/rendiciones_v2.py) for who
+        # sees them; one still loading, the load control as before
+        settle = sees_routes(request.env)
+
+        def route_url(route):
+            if settle and route.kind == "route" and route.state != "draft":
+                return "/rendiciones/ruta/%s" % route.id
+            return "/despacho#ruta/%s" % route.id if despacho else ""
+
         rutas = [{
             "name": s.route_id.display_name,
             "date": _date(s.route_id.date),
             "driver": s.route_id.driver_id.name or "",
             "route_state": _label(s.route_id, "state"),
             "state": _label(s, "delivery_state"),
-            "url": "/despacho#ruta/%s" % s.route_id.id if despacho else "",
+            "url": route_url(s.route_id),
         } for s in o.distri_stop_ids.sorted(lambda s: (s.route_id.date or s.create_date.date(),
                                                          s.id), reverse=True)]
         acts, liberar = self._order_actions(order, commercial)

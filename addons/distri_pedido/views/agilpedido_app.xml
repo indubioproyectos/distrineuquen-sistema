@@ -26,10 +26,12 @@
 
   <!-- One order; `c` is controllers/agilpedido.py tarjeta(). -->
   <template id="agil_tarjeta" name="AgilPedido: tarjeta">
-    <article t-att-class="'ag-card' + (' ag-card--fix' if c['fix'] else '') + (' ag-card--off' if c['cancel'] else '')"
+    <article t-att-class="'ag-card' + (' ag-card--fix' if c['fix'] else '') + (' ag-card--off' if c['cancel'] else ' dn-tap')"
              t-att-data-fix="'1' if c['fix'] else None" t-att-data-total="'1' if c['no_coincide'] else None">
       <div class="ag-card__head">
-        <b class="ag-card__name" t-esc="c['name']"/>
+        <b t-if="c['cancel']" class="ag-card__name" t-esc="c['name']"/>
+        <a t-else="" class="ag-card__name dn-tap__a" t-att-href="c['url']" data-dn="down"
+           t-att-aria-label="'Abrir el pedido %s de %s' % (c['name'], c['cliente'])" t-esc="c['name']"/>
         <span class="ag-mut ag-small" t-esc="c['cuando']"/>
         <span t-att-class="'dn-chip ag-push dn-chip--%s' % c['chip'][1]" t-esc="c['chip'][0]"/>
       </div>

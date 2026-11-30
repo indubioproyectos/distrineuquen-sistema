@@ -125,3 +125,5 @@ a.dp-row:active{background:var(--dn-tint)}
 .dp-rec--late{border-left:4px solid var(--dn-red-text)}
 .dp-rec__up{display:flex;flex-direction:column;gap:8px}
 .dp-rec__up label{position:relative}
+/* 19.0.1.129.74: the customer is the row's stretched link (dn.css .dn-tap) */
+.dp-row__a{color:var(--dn-ink);text-decoration:none}

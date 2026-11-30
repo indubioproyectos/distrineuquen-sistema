@@ -6,12 +6,13 @@
   <!-- One order; `r` is models/mis_ventas.py fila(). The data-* feed the
        search and the totals of the page script. -->
   <template id="mis_ventas_card" name="Mis ventas: pedido">
-    <article t-att-class="'mv-card' + (' mv-card--off' if r['cancelado'] else '')" t-att-id="'mv-%s' % r['id']"
+    <article t-att-class="'mv-card' + (' mv-card--off' if r['cancelado'] else '') + (' dn-tap' if ver and r['id'] in ver else '')" t-att-id="'mv-%s' % r['id']"
              t-att-data-buscar="('%s %s' % (r['name'], r['cliente'])).lower()"
              t-att-data-importe="r['amount_raw']" t-att-data-facturado="r['facturado']"
              t-att-data-acobrar="r['a_cobrar']" t-att-data-cancelado="'1' if r['cancelado'] else None">
       <div class="mv-head">
-        <a t-if="ver and r['id'] in ver" class="mv-name mv-name--link" t-att-href="ver_url(r['id'])" t-esc="r['name']"/>
+        <a t-if="ver and r['id'] in ver" class="mv-name mv-name--link dn-tap__a" t-att-href="ver_url(r['id'])"
+           t-att-aria-label="'Abrir la venta %s de %s' % (r['name'], r['cliente'])" t-esc="r['name']"/>
         <b t-else="" class="mv-name" t-esc="r['name']"/>
         <span t-att-class="'dn-chip dn-chip--%s' % r['estado_kind']" t-esc="r['estado']"/>
         <span t-if="r['retenido']" class="dn-chip dn-chip--warn">Retenido</span>

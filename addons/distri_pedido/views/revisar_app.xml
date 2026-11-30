@@ -8,14 +8,15 @@
   <!-- One card; `c` is controllers/revisar.py card(). Also rendered alone
        for the JSON answer of every action (the page swaps it). -->
   <template id="revisar_card" name="Pedidos para revisar: tarjeta">
-    <article t-att-class="'rv-card rv-card--%s%s' % (c['color'], ' rv-card--compact' if c['compact'] else '')"
+    <article t-att-class="'rv-card dn-tap rv-card--%s%s' % (c['color'], ' rv-card--compact' if c['compact'] else '')"
              t-att-id="'rv-%s' % c['id']" t-att-data-id="c['id']" t-att-data-color="c['color']"
              t-att-data-ret="'1' if c['retenido'] else None" t-att-data-name="c['name']"
              t-att-data-cliente="c['cliente']" t-att-data-generic="'1' if c['generic'] else None"
              t-att-hidden="'hidden' if oculto else None">
       <div class="rv-head">
         <span t-att-class="'dn-chip rv-sem rv-sem--%s' % c['color']"><span class="rv-dot" aria-hidden="true"/><t t-esc="c['color_label']"/></span>
-        <a class="rv-name" t-att-href="c['odoo_url']" t-esc="c['name']"/>
+        <a class="rv-name dn-tap__a" t-att-href="c['odoo_url']" t-esc="c['name']"
+           t-att-aria-label="'Abrir el pedido %s de %s' % (c['name'], c['cliente'])"/>
         <span t-if="c['retenido']" class="dn-chip dn-chip--warn">Retenido</span>
         <span t-if="c['estado']" class="dn-chip dn-chip--neutral" t-esc="c['estado']"/>
         <b class="rv-amount dn-num" t-esc="c['amount']"/>

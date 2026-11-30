@@ -81,8 +81,9 @@
       <input id="dp-q" class="dn-input" type="search" name="q" t-att-value="q" placeholder="Buscar pedido o cliente"
              autocomplete="off" data-dp-buscar=""/>
     </form>
-    <div t-foreach="rows" t-as="r" class="dp-row" data-dp-item="" t-att-data-texto="r['texto']">
-      <span class="dp-row__txt"><b t-esc="r['cliente']"/><span class="dp-meta" t-esc="r['meta']"/>
+    <div t-foreach="rows" t-as="r" class="dp-row dn-tap" data-dp-item="" t-att-data-texto="r['texto']">
+      <span class="dp-row__txt"><a class="dp-row__a dn-tap__a" t-att-href="'/deposito/entrega/%s' % r['id']" data-dn="down"
+          t-att-aria-label="'Entregar el pedido de %s' % r['cliente']"><b t-esc="r['cliente']"/></a><span class="dp-meta" t-esc="r['meta']"/>
         <span t-if="r['chips']" class="dp-chips">
           <span t-foreach="r['chips']" t-as="c" t-att-class="'dn-chip' + (' dn-chip--%s' % c[1] if c[1] else '')" t-esc="c[0]"/>
         </span></span>

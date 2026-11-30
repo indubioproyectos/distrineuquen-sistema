@@ -324,8 +324,9 @@ class TestFichas(HttpCase):
         html = self._get("/pedidos/%s?desde=/clientes/%s" % (self.o_cartera.id,
                                                              self.cartera.id)).text
         self.assertEqual(PARENT_RE.search(html).group(1), "/clientes/%s" % self.cartera.id)
+        # 19.0.1.129.74: a credit note also goes back to the route it came from
         self.assertEqual(screen_parents("/facturas/3"), ("/pedidos/<id>", "/clientes/<id>",
-                                                        "inicio"))
+                                                        "/rendiciones/ruta/<id>", "inicio"))
 
     # ------------------------------------------------------------ links switch
 

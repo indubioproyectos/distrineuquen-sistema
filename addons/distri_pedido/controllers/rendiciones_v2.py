@@ -56,7 +56,7 @@ from ..models.reparto import ROUTE_TO_CASHIER, STOP_STATES, _money
 from ..models.reparto_cliente import today_ar
 from .armado import UTC
 from .caja import _dia, _hora, is_cashier
-from .fichas import sees_odoo
+from .fichas import ficha_url, may_use, sees_odoo
 from .main import HORA_ARGENTINA
 from .kit import HOME, SCREEN_PARENTS, kit_context, page_nav, route_matches, ui_v2_on
 from .rendiciones import CHARGE_KINDS, ROUTE_URL, _backend, can_open, installed, ok_text
@@ -207,7 +207,12 @@ def hub_data(env, vista="para_rendir", repartidor=0, ruta=0):
     settled = Route.search([("kind", "=", "route"), ("state", "=", "settled"),
                             ("company_id", "=", env.company.id), ("settled_at", ">=", since)],
                            order="settled_at desc, id desc", limit=200)
-    every = to_settle | settled
+    # 19.0.1.129.74 (owner): the routes still out (assigned or on the road),
+    # so gerencia follows a route from its start, not only once closed
+    on_road = Route.search([("kind", "=", "route"), ("state", "in", ("draft", "on_route")),
+                            ("company_id", "=", env.company.id)],
+                           order="date desc, id desc", limit=200)
+    every = to_settle | settled | on_road
     Promise = env["distri.promised.transfer"].sudo()
     Case = env["distri.route.case"].sudo()
     receipts = _counts_by(Promise, [("route_id", "in", every.ids), ("state", "in", OPEN_STATES)],
@@ -215,8 +220,9 @@ def hub_data(env, vista="para_rendir", repartidor=0, ruta=0):
     cases = _counts_by(Case, [("route_id", "in", every.ids), ("state", "=", "open")], "route_id")
     drivers = sorted({(r.driver_id.id, r.driver_id.name or "") for r in every if r.driver_id},
                      key=lambda d: d[1].lower())
-    vista = vista if vista in ("para_rendir", "rendidas") else "para_rendir"
-    shown = to_settle if vista == "para_rendir" else settled
+    lists = {"para_rendir": to_settle, "rendidas": settled, "en_calle": on_road}
+    vista = vista if vista in lists else "para_rendir"
+    shown = lists[vista]
     driver_ids = {d[0] for d in drivers}
     repartidor = repartidor if repartidor in driver_ids else 0
     if repartidor:
@@ -232,6 +238,7 @@ def hub_data(env, vista="para_rendir", repartidor=0, ruta=0):
         "selected": selected,
         "n_to_settle": len(to_settle),
         "n_settled": len(settled),
+        "n_on_road": len(on_road),
         "cash_to_settle": _money(sum(pending.mapped("cash_expected"))),
         "expenses_to_settle": _money(sum(pending.mapped("expense_total"))),
         "open_cases": Case.search_count([("state", "=", "open")]),
@@ -265,6 +272,15 @@ def route_view(env, route):
     stops = route.stop_ids.sorted(lambda s: (s.sequence, s.id))
     promises = route.promise_ids
     open_promises = promises.filtered(lambda p: p.state in OPEN_STATES)
+    # 19.0.1.129.74 (owner: «unidades estancas»): each visit, undelivered
+    # order and credit note opens its screen (controllers/fichas.py), for who
+    # may use those screens (ui_v2 on)
+    here = "/rendiciones/ruta/%s" % route.id
+    linked = ui_v2_on(env) and may_use(user)
+
+    def order_url(order):
+        return ficha_url("pedido", order.id, here) if linked and order else ""
+
     visits = []
     for n, stop in enumerate(stops, 1):
         label, tone = _visit_status(stop, open_promises.stop_id)
@@ -274,6 +290,7 @@ def route_view(env, route):
             "cash": _money(stop.cash_amount) if stop.cash_amount else "",
             "transfer": _money(stop.transfer_amount) if stop.transfer_amount else "",
             "pill": label, "tone": tone, "comment": stop.comment or stop.not_delivered_reason or "",
+            "url": order_url(stop.order_id),
         })
     expenses = route.expense_ids.filtered(lambda e: e.state != "cancelled")
     transfers = []
@@ -287,13 +304,16 @@ def route_view(env, route):
                 "product": r.product_id.display_name or "", "qty": "%g" % r.quantity,
                 "reason": r.reason or "", "amount": _money(r.amount),
                 "pill": _label(r, "settlement_state"),
-                "tone": {"received": "ok", "missing": "err"}.get(r.settlement_state, "warn")}
+                "tone": {"received": "ok", "missing": "err"}.get(r.settlement_state, "warn"),
+                "credit_note": r.credit_note_id.name or "",
+                "url": ficha_url("factura", r.credit_note_id.id, here)
+                if linked and r.credit_note_id else ""}
                for r in route.return_ids]
     undelivered = [{"partner": s.partner_id._distri_app_name() if s.partner_id else "",
                     "order": s.order_id.name or "", "reason": s.not_delivered_reason or "",
                     "pill": "Pasó a otra ruta" if s.reassigned_stop_id else (
                         "Volvió al depósito" if s.unloaded else "Sin descargar"),
-                    "tone": "ok" if s.unloaded else "warn"}
+                    "tone": "ok" if s.unloaded else "warn", "url": order_url(s.order_id)}
                    for s in route.undelivered_stop_ids]
     cases = [{"id": c.id, "kind": _label(c, "kind"), "amount": signed(c.amount),
               "pill": _label(c, "state"), "tone": "warn" if c.state == "open" else "ok",

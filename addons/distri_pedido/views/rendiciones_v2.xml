@@ -141,6 +141,7 @@
       <nav class="dn-seg rd-tabs" aria-label="Rutas">
         <a t-att-href="hub_url(vista='para_rendir', ruta='')" t-att-aria-current="'page' if h['vista'] == 'para_rendir' else None">Para rendir · <t t-esc="h['n_to_settle']"/></a>
         <a t-att-href="hub_url(vista='rendidas', ruta='')" t-att-aria-current="'page' if h['vista'] == 'rendidas' else None">Rendidas · <t t-esc="h['n_settled']"/></a>
+        <a t-att-href="hub_url(vista='en_calle', ruta='')" t-att-aria-current="'page' if h['vista'] == 'en_calle' else None">En la calle · <t t-esc="h['n_on_road']"/></a>
       </nav>
       <div t-if="len(h['drivers']) &gt; 1" class="dn-chips" role="group" aria-label="Repartidor">
         <a t-att-class="'dn-fchip' + (' on' if not h['repartidor'] else '')" t-att-href="hub_url(repartidor='', ruta='')">Todos</a>
@@ -152,6 +153,7 @@
     <div t-if="not h['rows']" class="dn-empty">
       <t t-call="distri_pedido.dn_icon"><t t-set="i" t-value="'check'"/></t>
       <p t-if="h['vista'] == 'para_rendir'">No hay rutas esperando la rendición.</p>
+      <p t-elif="h['vista'] == 'en_calle'">No hay rutas asignadas ni en reparto.</p>
       <p t-else="">No se rindió ninguna ruta en los últimos 7 días.</p>
     </div>
 
@@ -305,10 +307,12 @@
         <section class="rd-sec">
           <h2 class="dn-label">Visitas · <t t-esc="len(r['visits'])"/></h2>
           <div t-if="r['visits']" class="dn-list rd-rows rd-phone">
-            <div t-foreach="r['visits']" t-as="v" class="dn-rowi">
+            <div t-foreach="r['visits']" t-as="v" t-att-class="'dn-rowi' + (' dn-tap' if v['url'] else '')">
               <span class="dn-rowi__lead dn-num" t-esc="v['n']"/>
               <span class="dn-rowi__main">
-                <span class="dn-rowi__title" t-esc="v['partner']"/>
+                <a t-if="v['url']" class="dn-rowi__title dn-tap__a" t-att-href="v['url']" data-dn="down"
+                   t-att-aria-label="'Abrir la visita %s: %s, %s' % (v['n'], v['partner'], v['order'])" t-esc="v['partner']"/>
+                <span t-else="" class="dn-rowi__title" t-esc="v['partner']"/>
                 <span class="dn-rowi__sub"><t t-esc="v['order']"/> · saldo <t t-esc="v['balance']"/></span>
                 <span class="rd-sub-extra"><t t-if="v['cash']">Efectivo <t t-esc="v['cash']"/></t><t t-if="v['cash'] and v['transfer']"> · </t><t t-if="v['transfer']">Transferencia <t t-esc="v['transfer']"/></t><t t-if="v['comment']"> · <t t-esc="v['comment']"/></t></span>
               </span>
@@ -320,9 +324,11 @@
               <thead><tr><th>#</th><th>Cliente</th><th>Pedido</th><th class="num">Saldo total</th>
                 <th class="num">Efectivo</th><th class="num">Transferencia</th><th>Estado</th></tr></thead>
               <tbody>
-                <tr t-foreach="r['visits']" t-as="v">
+                <tr t-foreach="r['visits']" t-as="v" t-att-class="'dn-tap' if v['url'] else None">
                   <td class="muted" t-esc="v['n']"/>
-                  <td><b t-esc="v['partner']"/><span t-if="v['comment']" class="rd-sub-extra" t-esc="v['comment']"/></td>
+                  <td><a t-if="v['url']" class="rd-tap-name dn-tap__a" t-att-href="v['url']" data-dn="down"
+                         t-att-aria-label="'Abrir la visita %s: %s, %s' % (v['n'], v['partner'], v['order'])" t-esc="v['partner']"/>
+                    <b t-else="" t-esc="v['partner']"/><span t-if="v['comment']" class="rd-sub-extra" t-esc="v['comment']"/></td>
                   <td class="muted" t-esc="v['order']"/>
                   <td class="num" t-esc="v['balance']"/>
                   <td class="num" t-esc="v['cash'] or '–'"/>
@@ -379,9 +385,12 @@
         <section t-if="r['returns']" class="rd-sec">
           <h2 class="dn-label">Devoluciones · <t t-esc="len(r['returns'])"/></h2>
           <div class="dn-list rd-rows">
-            <div t-foreach="r['returns']" t-as="ret" class="dn-rowi">
-              <span class="dn-rowi__main"><span class="dn-rowi__title" t-esc="ret['partner']"/>
-                <span class="dn-rowi__sub"><t t-esc="ret['qty']"/> × <t t-esc="ret['product']"/><t t-if="ret['reason']"> · <t t-esc="ret['reason']"/></t></span></span>
+            <div t-foreach="r['returns']" t-as="ret" t-att-class="'dn-rowi' + (' dn-tap' if ret['url'] else '')">
+              <span class="dn-rowi__main">
+                <a t-if="ret['url']" class="dn-rowi__title dn-tap__a" t-att-href="ret['url']" data-dn="down"
+                   t-att-aria-label="'Abrir la nota de crédito %s de %s' % (ret['credit_note'], ret['partner'])" t-esc="ret['partner']"/>
+                <span t-else="" class="dn-rowi__title" t-esc="ret['partner']"/>
+                <span class="dn-rowi__sub"><t t-esc="ret['qty']"/> × <t t-esc="ret['product']"/><t t-if="ret['reason']"> · <t t-esc="ret['reason']"/></t><t t-if="ret['credit_note']"> · nota de crédito <t t-esc="ret['credit_note']"/></t></span></span>
               <span class="dn-rowi__end"><span class="dn-rowi__amt" t-esc="ret['amount']"/>
                 <span t-att-class="'dn-chip dn-chip--%s' % ret['tone']" t-esc="ret['pill']"/></span>
             </div>
@@ -391,8 +400,11 @@
         <section t-if="r['undelivered']" class="rd-sec">
           <h2 class="dn-label">Pedidos sin entregar · <t t-esc="len(r['undelivered'])"/></h2>
           <div class="dn-list rd-rows">
-            <div t-foreach="r['undelivered']" t-as="u" class="dn-rowi">
-              <span class="dn-rowi__main"><span class="dn-rowi__title" t-esc="u['partner']"/>
+            <div t-foreach="r['undelivered']" t-as="u" t-att-class="'dn-rowi' + (' dn-tap' if u['url'] else '')">
+              <span class="dn-rowi__main">
+                <a t-if="u['url']" class="dn-rowi__title dn-tap__a" t-att-href="u['url']" data-dn="down"
+                   t-att-aria-label="'Abrir el pedido %s de %s' % (u['order'], u['partner'])" t-esc="u['partner']"/>
+                <span t-else="" class="dn-rowi__title" t-esc="u['partner']"/>
                 <span class="dn-rowi__sub"><t t-esc="u['order']"/><t t-if="u['reason']"> · <t t-esc="u['reason']"/></t></span></span>
               <span class="dn-rowi__end"><span t-att-class="'dn-chip dn-chip--%s' % u['tone']" t-esc="u['pill']"/></span>
             </div>

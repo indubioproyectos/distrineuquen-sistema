@@ -291,3 +291,14 @@ body.dn-has-foot #dn-toast{--dn-toast-b:160px}
   overflow:hidden;font-size:13px;font-weight:700}
 .dn-status li{padding:6px 12px;color:var(--dn-muted);background:var(--dn-card)}
 .dn-status li.on{background:var(--dn-navy);color:#fff}
+/* 19.0.1.129.74 (owner: «los módulos se sienten como unidades estancas»):
+   the whole card opens its detail, not only its number. The card is
+   .dn-tap; its title link .dn-tap__a stretches over it (::after). Other
+   links, buttons and fields of the card sit above (z-index 1) and work. */
+.dn-tap{position:relative}
+.dn-tap__a::after{content:"";position:absolute;inset:0;z-index:0;border-radius:var(--dn-r);cursor:pointer}
+.dn-tap__a:focus-visible{outline:0}
+.dn-tap__a:focus-visible::after{outline:3px solid var(--dn-focus);outline-offset:-3px}
+.dn-tap :where(a,button,input,select,textarea,label,summary,form,[tabindex]):not(.dn-tap__a){position:relative;z-index:1}
+@media (hover:hover){.dn-tap:has(.dn-tap__a:hover){box-shadow:var(--dn-shadow-pop)}}
+.dn-tap:has(.dn-tap__a:active){background-color:var(--dn-tint)}
