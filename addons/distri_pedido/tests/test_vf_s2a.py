@@ -276,23 +276,26 @@ class TestVfS2aRemito(VfS2aCommon):
 
 @tagged("post_install", "-at_install", "distri_vf_s2a")
 class TestVfS2aBloqueo(VfS2aCommon):
-    """Task 3.5: outside the writer the 129.49 lock answers as before, with
-    the flag OFF and ON; the writer works from a backend route."""
+    """Task 3.5: outside the writer the lock answers, with the flag OFF and
+    ON; the writer works from a backend route. 129.76: with the flag ON the
+    answer is the guard's (test_vf_s5a.py), which no key passes."""
 
     def test_the_129_49_lock_is_as_before_outside_the_writer(self):
-        for flag in ("0", "1"):
+        for flag, lineas, factura in (("0", LINEAS_MSG, FACTURA_MSG),
+                                      ("1", "Editar venta", "Editar venta")):
             self._flag(flag)
             order = self._packed()
             line = self._line(order, self.p1).with_user(self.editor)
             voucher = order.invoice_ids.with_user(self.editor)
             with patch.object(bloqueo_factura, "desde_el_sistema", lambda: True):
                 for vals in ({"product_uom_qty": 12}, {"price_unit": 900.0}):
-                    with self.assertRaisesRegex(UserError, LINEAS_MSG):
+                    with self.assertRaisesRegex(UserError, lineas):
                         line.write(vals)
-                with self.assertRaisesRegex(UserError, LINEAS_MSG):
+                with self.assertRaisesRegex(UserError, lineas):
                     line.unlink()
-                line.with_context(**{LINEAS_OK: True}).write({"price_unit": 900.0})
-                self.assertEqual(line.price_unit, 900)
+                if flag == "0":
+                    line.with_context(**{LINEAS_OK: True}).write({"price_unit": 900.0})
+                    self.assertEqual(line.price_unit, 900)
                 if flag == "1":
                     self._edit(order, [{"line_id": line.id, "cantidad": 12}])
                     self.assertEqual(self._move(order, self.p1).quantity, 12)
@@ -303,10 +306,11 @@ class TestVfS2aBloqueo(VfS2aCommon):
             self.assertEqual(flag == "1" and voucher.button_draft()["res_model"],
                              flag == "1" and "distri.venta.editar.wizard")
             for action in ("button_cancel",) + ("button_draft",) * (flag == "0"):
-                with self.assertRaisesRegex(UserError, FACTURA_MSG):
+                with self.assertRaisesRegex(UserError, factura):
                     getattr(voucher, action)()
             self.assertEqual(voucher.state, "posted")
-            with self.assertRaisesRegex(UserError, FACTURA_MSG):
+            with self.assertRaisesRegex(UserError, factura):
                 voucher.write({"state": "draft"})
-            voucher.with_context(**{REABRIR_OK: True}).button_draft()
-            self.assertEqual((voucher.state, voucher.name[:5]), ("draft", "0001/"))
+            if flag == "0":
+                voucher.with_context(**{REABRIR_OK: True}).button_draft()
+                self.assertEqual((voucher.state, voucher.name[:5]), ("draft", "0001/"))

@@ -77,7 +77,9 @@ class TestVfS4Aplicar(VfS4Common):
         mine, self.cliente = self.cliente, self.cliente.copy({"name": "Otro VF S4"})
         other, self.cliente = self._packed(), mine
         void = self._packed().invoice_ids
+        self._flag("0")  # 129.76: with the flag ON nobody cancels it outside the writer
         void.sudo().with_context(distri_skip_cancel_notice=True).button_cancel()
+        self._flag()
         self.assertEqual(void.state, "cancel")
         pago = self._pago(12500)
         pago._distri_aplicar(self.cliente, propios=new.invoice_ids)  # S3: exact

@@ -103,6 +103,9 @@ class TestV129491Bloqueo(PedidoAbiertoMixin, RepartoMixin, AccountTestInvoicingH
         Param.set_param(PARAM_NUEVA_VENTA, "1")
         Param.set_param(PARAM_UI_V2, "1")
         Param.set_param(PARAM_REQUIRE, "0")
+        # 19.0.1.129.76: this is the lock of the flag OFF; with it ON the
+        # guard of models/venta_flexible_guard.py answers (test_vf_s5a.py)
+        Param.set_param("distri_pedido.venta_flexible", "0")
 
     def _ledger(self):
         self.env.flush_all()

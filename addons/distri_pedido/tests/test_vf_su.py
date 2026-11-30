@@ -53,15 +53,16 @@ class TestVfSuBoton(VfSuCommon):
         with self.assertRaisesRegex(UserError, "lo están armando"):
             busy.invoice_ids.with_user(self.duena).button_draft()
         self.assertEqual(busy.invoice_ids.state, "posted")
-        # «Rearmar» and the superuser reset it as in 129.60
-        for other in (voucher.with_context(**{REABRIR_OK: True}), self._packed().invoice_ids.sudo()):
-            self.assertNotIsInstance(other.button_draft(), dict)
-            self.assertEqual(other.state, "draft")
-        # outside the group, and with the flag OFF: the 129.60 refusal
+        # 129.76: the old key is the screen too and the superuser resets nothing
+        self.assertIsInstance(voucher.with_context(**{REABRIR_OK: True}).button_draft(), dict)
+        with self.assertRaisesRegex(UserError, "Editar venta"):
+            voucher.sudo().with_user(self.env.ref("base.user_root")).button_draft()
+        self.assertEqual(voucher.state, "posted")
+        # outside the group: the guard; with the flag OFF: the 129.60 refusal
         order = self._packed()
         cashier, hers = order.invoice_ids.with_user(self.cajera), order.with_user(self.cajera)
         self.assertFalse(cashier.distri_volver_a_borrador or hers.distri_volver_a_borrador)
-        with self.assertRaisesRegex(UserError, FACTURA_MSG):
+        with self.assertRaisesRegex(UserError, "Editar venta"):
             cashier.button_draft()
         with self.assertRaisesRegex(UserError, "Solo quienes están en"):
             hers.action_distri_editar_venta()

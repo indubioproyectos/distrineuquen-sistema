@@ -69,6 +69,9 @@ class VfS0Common(PedidoAbiertoMixin, CajaMixin, AccountTestInvoicingCommon):
         Param = self.env["ir.config_parameter"].sudo()
         Param.set_param(PARAM_NUEVA_VENTA, "1")
         Param.set_param(PARAM_REQUIRE, "0")
+        # OFF unless a test turns it on (`_flag`): a production clone has it
+        # ON, and since 129.76 the guard then refuses what S0 does to core
+        Param.set_param("distri_pedido.venta_flexible", "0")
         Param.set_param(PARAMETRO, "0001/%s/08468" % fields.Date.context_today(self.env.user).year)
         self.hoy = fields.Date.context_today(self.env.user)
 
