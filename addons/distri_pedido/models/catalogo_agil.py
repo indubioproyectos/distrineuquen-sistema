@@ -52,7 +52,7 @@ RESUMEN_INCIDENTE = "Se frenó la sincronización con AgilPedido"
 GRUPOS_ALERTA = ("distri_pedido.grupo_administracion", "distri_pedido.grupo_gerencia")
 # what a run counts as a change (sin_imagen is only a count)
 CAMBIOS = ("creados", "precios", "renombrados", "despublicados", "republicados", "fallidos",
-           "imagenes", "imagenes_fallidas", "ajustes")
+           "imagenes", "imagenes_fallidas", "ajustes", "may_general")
 
 
 class AgilAbortado(UserError):
@@ -288,7 +288,7 @@ class AgilSincronizacion(models.Model):
         categorias = {}
         detalle = {"creados": [], "precios": [], "renombrados": [], "republicados": [],
                    "despublicados": [], "imagenes": [], "imagenes_fallidas": [],
-                   "sin_imagen": [], "ajustes": [],
+                   "sin_imagen": [], "ajustes": [], "may_general": [], "may_sin_base": [],
                    "fallidos": ["%s: %s" % r for r in rechazados]}
         con_foto = []
 
@@ -322,6 +322,13 @@ class AgilSincronizacion(models.Model):
                 detalle["despublicados"].append(producto.name)
 
         self._distri_imagenes(con_foto, detalle)
+        try:
+            # 19.0.1.129.91: «May general» from the «May …» rows (may_general_agil.py)
+            with self.env.cr.savepoint():
+                self._distri_may_general(filas, detalle)
+        except Exception as exc:  # noqa: BLE001 (never stops the catalog sync)
+            _logger.exception("AgilPedido May general sync failed")
+            detalle["fallidos"].append("«May general»: %s" % exc)
         return self._distri_registrar(origen, len(filas), detalle)
 
     @api.model
@@ -449,7 +456,9 @@ class AgilSincronizacion(models.Model):
                    ("republicados", "Vueltos a mostrar"), ("fallidos", "Con error"),
                    ("imagenes", "Fotos bajadas"), ("imagenes_fallidas", "Fotos con error"),
                    ("sin_imagen", "Sin foto en AgilPedido"),
-                   ("ajustes", "Otros ajustes (sección u orden)"))
+                   ("ajustes", "Otros ajustes (sección u orden)"),
+                   ("may_general", "Precios en «May general»"),
+                   ("may_sin_base", "May sin producto base"))
         # long lists that only need their count
         solo_cuenta = {"imagenes", "sin_imagen", "ajustes"}
         partes = ["Productos en AgilPedido: %s" % leidos]
