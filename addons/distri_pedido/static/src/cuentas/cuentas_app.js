@@ -1525,6 +1525,13 @@
       body = '<div class="cargando">Cargando…</div>';
     } else {
       var parts = [];
+      // 19.0.1.129.68 (venta_flexible): the control bar of the voucher of a
+      // sale, as a form of the system: «Volver a borrador» on the left, the
+      // state on the right (models/cuentas_app.py app_line `venta`)
+      if (L.venta) {
+        parts.push('<div class="formbar"><a class="btn" href="' + h(L.venta.editar_url) + '">Volver a borrador</a>' +
+          '<span class="pill ok">' + h(L.venta.estado) + "</span></div>");
+      }
       parts.push(kv([
         ["Fecha", day(L.date)],
         ["Tipo", h(L.doc_type)],

@@ -43,6 +43,12 @@ The summary only reads.
   edited (models/bloqueo_factura.py);
 - the summary says where the sale stands (`pasos`), what the invoice still
   owes, and carries the remito to print or share.
+
+19.0.1.129.68 (venta-flexible, flag distri_pedido.venta_flexible): the
+summary carries the sale's control bar (`barra`: «Volver a borrador»,
+«Cancelar venta», «Nuevo», and its state), and for the members of «Ventas:
+edición total» «Corregir la venta» cancels nothing: it opens the edit screen
+of that same sale (controllers/editar_venta.py). Flag OFF: as 129.56.
 """
 from werkzeug.exceptions import NotFound
 
@@ -56,10 +62,12 @@ from ..models.cobrar import CREDIT_OK, MAX_TRANSFERS, QUESTIONS, can_collect, qu
 from ..models.cobro_efectivo import RouteCashWarning
 from ..models.comprobante_subir import MAX_FILE_BYTES
 from ..models.reparto import _money
+from .editar_venta import editar_url
 from .kit import ui_v2_on
 from .nueva_venta import NuevaVenta
 
 TEMPLATE = "distri_pedido.nueva_venta_planilla"
+PLANILLA = "/nueva-venta/planilla"
 REMITO_PDF = "/report/pdf/distri_pedido.remito_pedido_documento/%s"
 # 19.0.1.129.56: the reason «Corregir la venta» leaves on the cancelled sale
 MOTIVO_CORREGIR = "Corrección antes de entregar («Nueva venta», mostrador)"
@@ -229,7 +237,7 @@ class NuevaVentaPlanilla(http.Controller):
                       "max": MAX_TRANSFERS}
         entrega = None if entregado else self._entrega(order)
         residual = round(sum(facturas.mapped("amount_residual")), 2)
-        return {
+        resumen = {
             "id": o.id, "nombre": o.name, "cliente": o.partner_id.name or "",
             "cliente_id": o.partner_id.id,
             "total": o.amount_total, "total_texto": _money(o.amount_total),
@@ -252,6 +260,14 @@ class NuevaVentaPlanilla(http.Controller):
                        "archivo": "Remito %s.pdf" % remitos.replace("/", "-")} if remitos else None,
             "corregir": self._corregir(order) if entrega else None,
         }
+        # 19.0.1.129.68 (venta_flexible): the control bar of the summary
+        from .editar_venta import barra, estado
+        bar = barra(order, PLANILLA)
+        if bar is not None:
+            urls = {a["key"]: a["url"] for a in bar["acts"]}
+            resumen["barra"] = {"editar": urls.get("editar", ""), "anular": urls.get("anular", ""),
+                                "estado": estado(o)}
+        return resumen
 
     # ---------------------------------------------------------------- «Corregir la venta»
 
@@ -278,6 +294,10 @@ class NuevaVentaPlanilla(http.Controller):
         """What «Corregir la venta» would do with a counter sale not
         delivered yet, for whoever may cancel a sale: the steps of «Anular
         venta» (models/anular_venta.py), or why it cannot be corrected."""
+        editar = editar_url(order, PLANILLA)
+        if editar:
+            # 19.0.1.129.68: the editors change the sale itself
+            return {"editar": editar, "pasos": [], "motivo": ""}
         if not puede_anular(request.env.user):
             return None
         plan = order.sudo()._distri_anular_plan()
@@ -294,6 +314,11 @@ class NuevaVentaPlanilla(http.Controller):
         payments)."""
         user = self._check_pc()
         order = self._venta(order_id)
+        editar = editar_url(order, PLANILLA)
+        if editar:
+            # 19.0.1.129.68 (venta_flexible): nothing is cancelled; the
+            # screen goes to «Volver a borrador» of this same sale
+            return self._json({"ok": True, "editar": editar})
         if not puede_anular(user):
             return self._json({"ok": False, "error": "Solo administración y gerencia corrigen "
                                                      "una venta ya cargada."}, status=403)

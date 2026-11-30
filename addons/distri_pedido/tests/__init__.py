@@ -174,3 +174,4 @@ from . import test_vf_s4
 from . import test_vf_s4b
 from . import test_vf_s4c
 from . import test_vf_su
+from . import test_vf_su2

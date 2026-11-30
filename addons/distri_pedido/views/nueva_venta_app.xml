@@ -343,6 +343,8 @@
     <t t-set="titulo" t-value="titulo"/>
     <t t-set="sub" t-value="texto"/>
   </t>
+  <!-- 19.0.1.129.68 (venta_flexible): the sale's control bar -->
+  <t t-call="distri_pedido.ficha_barra"/>
   <main class="dn-main nv-main">
     <section class="dn-card nv-hecho">
       <p class="nv-hecho__name"><b t-esc="order.name"/> · <span t-esc="order.partner_id.name"/></p>

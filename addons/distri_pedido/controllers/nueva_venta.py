@@ -167,6 +167,7 @@ class NuevaVenta(http.Controller):
             # field, rows, options), with distri_pedido.ui_v2 only
             "v2": ui_v2_on(request.env),
             "money": _money,
+            "barra": None,
             "error": "",
             "ok": "",
         }
@@ -894,7 +895,14 @@ class NuevaVenta(http.Controller):
             "mis_ventas": "/mis-ventas?" + urlencode({"q": o.name}),
             # 19.0.1.129.42 (ui_v2): the next steps of a counter sale
             "pasos": pasos,
+            # 19.0.1.129.68 (venta_flexible): the control bar («Volver a
+            # borrador», «Cancelar venta», «Nuevo») and the sale's state
+            "barra": self._barra(order),
         })
+
+    def _barra(self, order):
+        from .editar_venta import barra
+        return barra(order, "/nueva-venta/hecho/%s" % order.id)
 
     @staticmethod
     def _titulo_texto(o):

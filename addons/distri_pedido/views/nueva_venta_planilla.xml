@@ -342,6 +342,16 @@
 
       <!-- 5. the summary, and «Cobrar» (/cobro's engine) while it owes -->
       <section class="dn-card pl-card pl-hecho" aria-labelledby="pl-t-hecho" id="pl-card-hecho" hidden="hidden">
+        <!-- 19.0.1.129.68 (venta_flexible): the sale's control bar, as a form
+             of the system: its buttons on the left, its state on the right -->
+        <div class="dn-formbar dn-formbar--card" id="pl-barra" hidden="hidden">
+          <div class="dn-formbar__acts">
+            <a class="dn-btn dn-btn--sm dn-btn--auto" id="pl-b-editar" href="#" hidden="hidden">Volver a borrador</a>
+            <a class="dn-btn dn-btn--ghost dn-btn--sm dn-btn--auto" id="pl-b-anular" href="#" hidden="hidden">Cancelar venta</a>
+            <button type="button" class="dn-btn dn-btn--ghost dn-btn--sm dn-btn--auto" id="pl-b-nuevo">Nuevo</button>
+          </div>
+          <ol class="dn-status" aria-label="Estado de la venta"><li class="on" aria-current="step" id="pl-b-estado"></li></ol>
+        </div>
         <h2 class="pl-t" id="pl-t-hecho"></h2>
         <p class="nv-meta" id="pl-h-texto"></p>
         <p class="pl-h-venta"><b id="pl-h-nombre"></b> · <span id="pl-h-cliente"></span> · <b class="dn-num" id="pl-h-total"></b></p>

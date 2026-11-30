@@ -997,6 +997,12 @@ class DistriAccountApp(models.AbstractModel):
             detail["journal"] = move.journal_id.name or ""
             detail["journal_type"] = move.journal_id.type or ""
             detail["ref"] = move.ref or ""
+            # 19.0.1.129.68 (venta-flexible): «Volver a borrador» on the
+            # voucher of a sale, for whoever may edit it
+            order = move.invoice_line_ids.sale_line_ids.order_id
+            url = len(order) == 1 and order._distri_editar_url("/cuentas")
+            if url:
+                detail["venta"] = {"editar_url": url, "estado": "Confirmada"}
             if row.get("card_id"):
                 detail["card"] = self._app_card(partner, row["card_id"])
             elif row["credit"] and move.journal_id.type == "cash":

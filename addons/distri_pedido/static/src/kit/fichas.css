@@ -28,3 +28,15 @@ a.fi-name{color:var(--dn-primary);text-decoration:none}
 .fi-kv dd{text-align:right;overflow-wrap:anywhere}
 .fi-saldo--err{color:var(--dn-red-text)}
 .fi-saldo--ok{color:var(--dn-green-text)}
+/* 19.0.1.129.68: «Volver a borrador» (views/fichas.xml ficha_editar) */
+.fi-edit{margin:0}
+.fi-edit__rows,.fi-edit__found{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.fi-edit__row{display:grid;grid-template-columns:minmax(0,1fr) 96px 120px auto;gap:6px 8px;align-items:end;
+  padding:10px 0;border-bottom:1px solid var(--dn-line)}
+.fi-edit__name{align-self:center;overflow-wrap:anywhere}
+.fi-edit__f{display:flex;flex-direction:column;gap:2px;font-size:12px;font-weight:700;color:var(--dn-muted)}
+.fi-edit__f .dn-input{min-height:44px;text-align:right}
+.fi-edit__row--out .fi-edit__name{text-decoration:line-through;color:var(--dn-muted)}
+.fi-edit__found button{display:flex;justify-content:space-between;gap:8px;width:100%;min-height:44px;padding:8px 4px;
+  border:0;border-bottom:1px solid var(--dn-line);background:none;font:inherit;text-align:left;color:var(--dn-ink)}
+@media (max-width:520px){.fi-edit__row{grid-template-columns:1fr 1fr auto}.fi-edit__name{grid-column:1/-1}}

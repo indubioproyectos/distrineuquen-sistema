@@ -1,0 +1,222 @@
+"""19.0.1.129.68 (venta-flexible, slice SU2): «Volver a borrador» on the kit
+screens, where the staff work. Behind distri_pedido.venta_flexible and
+distri_pedido.ui_v2 (404 with either off) and for the members of «Ventas:
+edición total» (403 for the rest).
+
+    /pedidos/<id>/editar            GET   the sale as it is, to change:
+                                          products, quantities, prices, day,
+                                          what was collected; or why it
+                                          cannot be edited now
+                                    POST  «Confirmar»
+    /pedidos/<id>/editar/productos  GET   JSON: «Agregar producto», the
+                                          products on sale with the price of
+                                          the sale's list
+
+Nothing of the sale is decided here. The page is the kit face of the
+backend dialog (`distri.venta.editar.wizard`, models/
+venta_flexible_pantalla.py): GET opens that wizard and draws it, POST loads
+what was typed on a new one and presses its «Confirmar», which is one call
+to the writer `sale.order.distri_editar_venta`. «Descartar» is a link: until
+«Confirmar» nothing of the sale is written.
+
+The control bar (owner, 29/11: «como un formulario del sistema»): the
+buttons that control the sale at the top left, its state at the top right.
+`barra()` is that bar for the screens that show a sale (the order, the
+voucher, the done page of «Nueva venta»): «Volver a borrador», «Cancelar
+venta» (the existing «Anular venta», with its own permission) and «Nuevo»
+(«Nueva venta»). With the flag OFF there is no bar: the pages are those of
+19.0.1.129.60.
+"""
+from werkzeug.exceptions import Forbidden, NotFound
+
+from odoo import fields, http
+from odoo.exceptions import AccessError, UserError, ValidationError
+from odoo.http import request
+
+from ..models.venta_flexible import puede_editar_ventas, venta_flexible_on
+from .kit import kit_context, ui_v2_on
+
+# where «Descartar» and «Confirmar» may go back to (?desde=): the screens
+# that carry the button
+DESDE = ("/pedidos/", "/facturas/", "/nueva-venta/hecho/", "/nueva-venta/planilla", "/cuentas",
+         "/mis-ventas")
+ESTADOS = (("draft", "Borrador"), ("sale", "Confirmada"))
+NO_NUMEROS = "Revisá las cantidades, los precios y lo cobrado: tienen que ser números."
+EDITADA = "Listo: la venta quedó editada."
+MAX_PRODUCTOS = 20
+
+
+def _error_text(exc):
+    return exc.args[0] if exc.args else str(exc)
+
+
+def _desde(value):
+    """A local path of one of the screens of DESDE, or ""."""
+    value = (value or "").strip()
+    if not value.startswith("/") or value.startswith("//") or "\\" in value:
+        return ""
+    return value if any(value == p or value.startswith(p) for p in DESDE) else ""
+
+
+def editar_url(order, desde=""):
+    """«Volver a borrador» of this sale for this user, or "" (models/
+    venta_flexible_pantalla.py `_distri_editar_url`)."""
+    return order._distri_editar_url(desde)
+
+
+def estado(order):
+    return "Anulada" if order.state == "cancel" else dict(ESTADOS).get(
+        "sale" if order.state == "sale" else "draft")
+
+
+def barra(order, desde=""):
+    """The control bar of a screen that shows this sale: {acts, estados},
+    or None with the flag OFF."""
+    from ..models import nueva_venta as nv
+    from ..models.anular_venta import puede_anular
+    env = request.env
+    if not venta_flexible_on(env):
+        return None
+    o, user, acts = order.sudo(), env.user, []
+    url = editar_url(order, desde)
+    if url:
+        acts.append({"key": "editar", "label": "Volver a borrador", "url": url, "kind": ""})
+    if nv.nueva_venta_on(env) and ui_v2_on(env) and puede_anular(user) and o.state != "cancel":
+        acts.append({"key": "anular", "label": "Cancelar venta", "kind": "ghost",
+                     "url": "/pedidos/%s/anular" % o.id})
+    if nv.nueva_venta_on(env) and nv.puede_nueva_venta(user):
+        acts.append({"key": "nuevo", "label": "Nuevo", "url": "/nueva-venta", "kind": "ghost"})
+    actual = estado(o)
+    estados = [label for _key, label in ESTADOS] + (["Anulada"] if actual == "Anulada" else [])
+    return {"acts": acts, "estados": [(label, label == actual) for label in estados]}
+
+
+def _numero(value, decimales=2):
+    """A quantity or an amount as an <input type="number"> takes it."""
+    return ("%.*f" % (decimales, value or 0.0)).rstrip("0").rstrip(".") or "0"
+
+
+def _leer(text):
+    text = (text or "").strip().replace(",", ".")
+    return float(text) if text else 0.0
+
+
+class EditarVenta(http.Controller):
+
+    def _check(self):
+        env = request.env
+        if not (ui_v2_on(env) and venta_flexible_on(env)):
+            raise NotFound()
+        if not puede_editar_ventas(env.user):
+            raise Forbidden()
+        return env.user
+
+    def _order(self, order_id):
+        """As the order screen: 404 for an order the user cannot read or reach."""
+        from .fichas import Fichas
+        return Fichas()._get("sale.order", order_id)
+
+    def _page(self, order, wizard=None, desde="", error="", status=200):
+        """The screen: the wizard as it is (just opened, or with what was
+        typed), or why the sale cannot be edited."""
+        from ..models.reparto import _money
+        from .fichas import Fichas
+        o, motivos = order.sudo(), []
+        if wizard is None:
+            try:
+                wizard = order._distri_editar_abrir()
+            except UserError as exc:
+                motivos = [_error_text(exc)]
+        here = "/pedidos/%s" % o.id
+        volver = desde or here
+        acts = [{"key": "descartar", "label": "Descartar" if wizard else "Volver",
+                 "url": volver, "kind": "ghost"}]
+        if wizard:
+            acts.insert(0, {"key": "confirmar", "label": "Confirmar", "kind": "", "submit": True})
+        values = {
+            "dn": kit_context("deposito.css", "fichas.css", "editar_venta.js"),
+            "o": o,
+            "cliente": o.partner_id.commercial_partner_id.name or o.partner_id.name or "",
+            "barra": {"acts": acts, "estados": [("Borrador", bool(wizard)),
+                                                ("Confirmada", not wizard)]},
+            "motivos": motivos,
+            "w": wizard,
+            "filas": [{
+                "line_id": line.sale_line_id.id or "", "product_id": line.product_id.id,
+                "nombre": line.product_id.sudo().display_name,
+                "cantidad": _numero(line.cantidad, 3), "precio": _numero(line.precio),
+            } for line in wizard.line_ids] if wizard else [],
+            "cobrado": _numero(wizard.cobrado) if wizard else "",
+            "total": _money(wizard.total) if wizard else "",
+            "productos_url": here + "/editar/productos",
+            "action": here + "/editar",
+            "desde": desde,
+            "error": error,
+            "volver": volver,
+            "parent": here,
+        }
+        return Fichas()._render("distri_pedido.ficha_editar", "pedido", o, "", values,
+                                status=status)
+
+    def _filas(self, form):
+        """The rows of the form: [{line_id | product_id, cantidad, precio}]."""
+        columnas = [form.getlist(name) for name in ("line_id", "product_id", "cantidad", "precio")]
+        if len({len(c) for c in columnas}) != 1:
+            raise ValueError("rows")
+        filas = []
+        for line_id, product_id, cantidad, precio in zip(*columnas):
+            fila = {"cantidad": _leer(cantidad), "precio": _leer(precio)}
+            if line_id.strip():
+                fila["line_id"] = int(line_id)
+            else:
+                fila["product_id"] = int(product_id)
+            filas.append(fila)
+        return filas
+
+    @http.route("/pedidos/<int:order_id>/editar", type="http", auth="user",
+                methods=["GET", "POST"], sitemap=False)
+    def editar(self, order_id, desde="", **kw):
+        from .fichas import Fichas
+        self._check()
+        order = self._order(order_id)
+        desde = _desde(desde)
+        if request.httprequest.method != "POST":
+            return self._page(order, desde=desde)
+        form = request.httprequest.form
+        try:
+            wizard = order._distri_editar_abrir()
+        except UserError as exc:
+            return self._page(order, desde=desde, error=_error_text(exc), status=400)
+        try:
+            filas = self._filas(form)
+            fecha = fields.Date.to_date(form.get("fecha") or "") or wizard.fecha
+            cobrado = _leer(form.get("cobrado"))
+        except (ValueError, TypeError):
+            return self._page(order, wizard, desde, error=NO_NUMEROS, status=400)
+        try:
+            # what was typed stays on the wizard, so a refusal shows it again
+            wizard._distri_cargar(filas, fecha, cobrado, form.get("sigue") == "1",
+                                  " ".join((form.get("motivo") or "").split())[:250],
+                                  form.get("huella") or "")
+            with request.env.cr.savepoint():
+                res = wizard.action_confirmar()
+        except (UserError, AccessError, ValidationError) as exc:
+            return self._page(order, wizard, desde, error=_error_text(exc), status=400)
+        avisos = (res.get("params") or {}).get("message") or ""
+        if avisos:
+            # what the writer has to tell (e.g. settled money left as it was)
+            return Fichas()._pedido_page(order.id, ok="%s %s" % (EDITADA, avisos))
+        return request.redirect(desde or "/pedidos/%s?hecho=editada" % order.id, 303)
+
+    @http.route("/pedidos/<int:order_id>/editar/productos", type="http", auth="user",
+                methods=["GET"], sitemap=False)
+    def productos(self, order_id, q="", **kw):
+        self._check()
+        order = self._order(order_id)
+        q = " ".join((q or "").split())[:60]
+        found = request.env["product.product"].sudo().search(
+            [("sale_ok", "=", True), "|", ("name", "ilike", q), ("default_code", "ilike", q)],
+            limit=MAX_PRODUCTOS) if len(q) >= 2 else []
+        return request.make_json_response({"ok": True, "productos": [{
+            "id": p.id, "nombre": p.display_name, "precio": order._distri_editar_precio(p),
+        } for p in found]}, headers=[("Cache-Control", "no-store")])

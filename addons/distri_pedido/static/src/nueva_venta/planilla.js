@@ -1179,6 +1179,16 @@
     }
     $('pl-h-remito').hidden = !v.remito || v.estado === 'cancel';
     avisoRemito('');
+    // 19.0.1.129.68 (venta_flexible): the control bar of the sale
+    var barra = v.barra;
+    $('pl-barra').hidden = !barra;
+    if (barra) {
+      $('pl-b-editar').hidden = !barra.editar;
+      $('pl-b-editar').href = barra.editar || '#';
+      $('pl-b-anular').hidden = !barra.anular;
+      $('pl-b-anular').href = barra.anular || '#';
+      $('pl-b-estado').textContent = barra.estado;
+    }
     // «Corregir la venta» while the counter sale waits for its delivery
     var corr = v.entrega && v.corregir;
     $('pl-corregir').hidden = !corr;
@@ -1187,8 +1197,11 @@
       $('pl-corregir-btn').disabled = !!v.corregir.motivo;
       $('pl-corregir-txt').textContent = v.corregir.motivo
         ? 'Esta venta no se puede corregir desde acá: ' + v.corregir.motivo
-        : '¿Agrega o saca algo? La venta ya está facturada, así que no se le cambian los renglones: se anula ' +
-          'con su nota de crédito y la cargás de nuevo con los cambios.';
+        : v.corregir.editar
+          ? '¿Agrega o saca algo? Tocá «Corregir la venta» y cambiá los productos, los precios o lo cobrado ' +
+            'en esta misma venta.'
+          : '¿Agrega o saca algo? La venta ya está facturada, así que no se le cambian los renglones: se anula ' +
+            'con su nota de crédito y la cargás de nuevo con los cambios.';
     }
     // the delivery (Mostrador)
     var entrega = !!v.entrega;
@@ -1551,6 +1564,8 @@
 
   function pedirCorregir() {
     if (!venta || !venta.entrega || !venta.corregir || venta.corregir.motivo) { return; }
+    // 129.68: the editors change this same sale («Volver a borrador»)
+    if (venta.corregir.editar) { location.href = venta.corregir.editar; return; }
     $('pl-corregir-nombre').textContent = venta.nombre;
     $('pl-corregir-pasos').innerHTML = (venta.corregir.pasos || []).map(function (p) { return '<li>' + h(p) + '</li>'; }).join('');
     $('pl-corregir-pregunta').hidden = false;
@@ -1574,6 +1589,7 @@
         $('pl-err-corregir').hidden = false;
         return;
       }
+      if (r.data.editar) { location.href = r.data.editar; return; }
       reabrir(r.data.renglones || [], r.data.texto || '');
     });
   }
@@ -1670,6 +1686,7 @@
   $('pl-compartir').addEventListener('click', compartirRemito);
 
   $('pl-nueva').addEventListener('click', function () { reiniciar(false); });
+  $('pl-b-nuevo').addEventListener('click', function () { reiniciar(false); });
   $('pl-otra').addEventListener('click', function () { reiniciar(true); });
 
   // ------------------------------------------------------------ shortcuts

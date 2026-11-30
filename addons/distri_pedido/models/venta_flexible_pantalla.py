@@ -19,7 +19,14 @@ No preview, no confirmation question, no mandatory reason (owner, 29/11).
   until the user types another amount (owner, 29/11: «paid 100, adds 20»).
 - A refusal of the writer is shown as it is and the screen stays open; what
   the writer has to tell («avisos») comes back as a notice.
+
+19.0.1.129.68 (slice SU2): the same screen on the kit, where the staff work
+(controllers/editar_venta.py, /pedidos/<id>/editar). The kit page opens this
+wizard (`_distri_editar_abrir`), loads what was typed on it
+(`_distri_cargar`) and presses its «Confirmar»: no rule lives there.
 """
+from urllib.parse import quote
+
 from odoo import Command, api, fields, models
 from odoo.exceptions import UserError
 
@@ -76,9 +83,22 @@ class SaleOrderVolverABorrador(models.Model):
                 "tiene más de un cobro" if pagos else "no tiene un cobro propio")
         return ""
 
-    def action_distri_editar_venta(self):
-        """«Volver a borrador»: the one screen, loaded with the sale as it
-        is. Nothing of the sale is written here."""
+    def _distri_editar_url(self, desde=""):
+        """129.68: «Volver a borrador» on the kit screens: the edit screen
+        of this sale (controllers/editar_venta.py) for this user, or ""
+        (flag or kit off, not an editor, not a confirmed sale with its
+        posted circuit voucher). `desde`: the screen to come back to."""
+        from ..controllers.kit import ui_v2_on
+        order = self.sudo(False)
+        if len(order) != 1 or not ui_v2_on(order.env) or not order.distri_volver_a_borrador:
+            return ""
+        return "/pedidos/%s/editar%s" % (
+            order.id, "?desde=%s" % quote(desde, safe="/") if desde else "")
+
+    def _distri_editar_abrir(self):
+        """The one screen, loaded with the sale as it is: the wizard, for
+        the backend dialog and for the kit page (controllers/
+        editar_venta.py). Nothing of the sale is written here."""
         self.ensure_one()
         motivos = self._distri_editar_motivos()
         if motivos:
@@ -94,8 +114,19 @@ class SaleOrderVolverABorrador(models.Model):
                 "cantidad": line.product_uom_qty, "precio": line.price_unit})
                 for line in order._distri_editar_lineas_vivas()]})
         wizard.cobrado_sigue = not wizard.cobrado_fijo and wizard._cobrado_es_el_total()
-        return {"type": "ir.actions.act_window", "name": "Volver a borrador · %s" % order.name,
+        return wizard
+
+    def action_distri_editar_venta(self):
+        """«Volver a borrador» in the backend: the screen as a dialog."""
+        wizard = self._distri_editar_abrir()
+        return {"type": "ir.actions.act_window",
+                "name": "Volver a borrador · %s" % wizard.order_id.name,
                 "res_model": WIZARD, "res_id": wizard.id, "view_mode": "form", "target": "new"}
+
+    def _distri_editar_precio(self, product, cantidad=1.0):
+        """The price a product added on the screen starts at: the one of
+        the sale's list."""
+        return self.sudo().pricelist_id._get_product_price(product.sudo(), cantidad or 1.0)
 
     def _distri_editar_lineas_vivas(self):
         return self.order_line.filtered(lambda l: not l.display_type and l.product_uom_qty)
@@ -144,6 +175,42 @@ class VentaEditarWizard(models.TransientModel):
         if not self._cobrado_es_el_total():
             self.cobrado_sigue = False
 
+    def _distri_cargar(self, filas, fecha, cobrado, sigue, motivo, huella):
+        """129.68: what the kit page posted, on this wizard as the form
+        would have left it. `filas`: [{line_id | product_id, cantidad,
+        precio}]; a line of the sale that did not come back leaves it.
+        `huella` is the one of the screen the user was looking at.
+        «Cobrado» follows the total while the screen said so (`sigue`) and
+        the amount is still the one it opened with or the new total; any
+        other amount is what the user typed."""
+        self.ensure_one()
+        propias = {line.sale_line_id.id: line for line in self.line_ids}
+        nuevos = self.env["product.product"].sudo().browse(
+            [f["product_id"] for f in filas if f.get("line_id") not in propias]).exists()
+        if any(not p.sale_ok for p in nuevos) or len(nuevos) != len(
+                [f for f in filas if f.get("line_id") not in propias]):
+            raise UserError("Ese producto no está a la venta: elegí otro.")
+        vistas, comandos = self.env[WIZARD + ".line"], []
+        for fila in filas:
+            valores = {"cantidad": fila["cantidad"], "precio": fila["precio"]}
+            line = propias.get(fila.get("line_id"))
+            if line:
+                vistas |= line
+                comandos.append(Command.update(line.id, valores))
+            else:
+                comandos.append(Command.create(dict(valores, product_id=fila["product_id"])))
+        comandos += [Command.delete(line.id) for line in self.line_ids - vistas]
+        abierto = self.cobrado
+        self.write({"line_ids": comandos, "fecha": fecha, "motivo": motivo or False,
+                    "huella": huella})
+        if self.cobrado_fijo:
+            return
+        compare = self.currency_id.compare_amounts
+        if not (self.cobrado_sigue and sigue
+                and (not compare(cobrado, abierto) or not compare(cobrado, self.total))):
+            self.cobrado_sigue = False
+        self.cobrado = self.total if self.cobrado_sigue else cobrado
+
     def action_confirmar(self):
         """«Confirmar»: everything on the screen, in one call to the writer."""
         self.ensure_one()
@@ -188,5 +255,5 @@ class VentaEditarWizardLine(models.TransientModel):
     def _onchange_product_id(self):
         """A product added on the screen starts at the price of the sale's list."""
         if self.product_id and not self.sale_line_id:
-            self.precio = self.wizard_id.order_id.sudo().pricelist_id._get_product_price(
-                self.product_id.sudo(), self.cantidad or 1.0)
+            self.precio = self.wizard_id.order_id._distri_editar_precio(
+                self.product_id, self.cantidad)

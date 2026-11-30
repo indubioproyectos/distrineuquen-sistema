@@ -279,3 +279,15 @@ body.dn-has-foot #dn-toast{--dn-toast-b:160px}
   border-radius:10px;padding:12px 14px;font-size:15px;font-weight:600;text-align:center;
   box-shadow:0 6px 20px rgba(0,0,0,.2);background:var(--dn-navy);color:#fff}
 #toast.err{background:var(--dn-red)}
+/* 19.0.1.129.68 (venta-flexible; owner: «como un formulario del sistema»):
+   the control bar of a sale. The buttons that control it at the top left,
+   its state at the top right (views/fichas.xml ficha_barra). */
+.dn-formbar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 12px;
+  max-width:760px;margin:0 auto;padding:10px 16px;background:var(--dn-card);border-bottom:1px solid var(--dn-line)}
+.dn-formbar--card{max-width:none;margin:0 0 4px;padding:0 0 10px}
+.dn-formbar__acts{display:flex;flex-wrap:wrap;gap:8px}
+.dn-formbar .dn-btn{min-height:44px}
+.dn-status{display:flex;list-style:none;margin:0 0 0 auto;padding:0;border:1px solid var(--dn-line);border-radius:999px;
+  overflow:hidden;font-size:13px;font-weight:700}
+.dn-status li{padding:6px 12px;color:var(--dn-muted);background:var(--dn-card)}
+.dn-status li.on{background:var(--dn-navy);color:#fff}

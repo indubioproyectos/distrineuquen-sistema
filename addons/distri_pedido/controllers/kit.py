@@ -137,6 +137,8 @@ FILES = {
     # (controllers/nueva_venta_pc.py, nueva_venta and ui_v2 only)
     "planilla.css": ("nueva_venta/planilla.css", "text/css; charset=utf-8"),
     "planilla.js": ("nueva_venta/planilla.js", "text/javascript; charset=utf-8"),
+    # 19.0.1.129.68: «Volver a borrador» on the kit (controllers/editar_venta.py)
+    "editar_venta.js": ("kit/editar_venta.js", "text/javascript; charset=utf-8"),
 }
 # served without comments and indentation (budget: < 3 KB gzip); the file
 # on disk keeps its documentation
@@ -290,6 +292,8 @@ SCREEN_PARENTS = {
     "/facturas/<id>": ("/pedidos/<id>", "/clientes/<id>", HOME),
     # 19.0.1.129.35 (nueva_venta and ui_v2): «Anular venta» of an order
     "/pedidos/<id>/anular": ("/pedidos/<id>",),
+    # 19.0.1.129.68 (venta_flexible and ui_v2): «Volver a borrador»
+    "/pedidos/<id>/editar": ("/pedidos/<id>",),
     # 19.0.1.129.41 (ui_v2 only): «Contactos» (controllers/contactos.py)
     "/contactos": (HOME,),
     "/contactos/nuevo": ("/contactos",),

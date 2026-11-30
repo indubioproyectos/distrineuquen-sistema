@@ -77,6 +77,8 @@ OPEN_INVOICES = 20
 HECHO = {
     "aprobado": "Listo: el pedido quedó aprobado.",
     "anulada": "Listo: la venta quedó anulada.",
+    # 19.0.1.129.68: after «Volver a borrador» → «Confirmar»
+    "editada": "Listo: la venta quedó editada.",
 }
 
 
@@ -264,6 +266,7 @@ class Fichas(http.Controller):
             "nav": page_nav(request.env, ""),
             "odoo_url": ODOO_FORMS[kind] % record.id if sees_odoo(user) else "",
             "csrf_token": request.csrf_token(),
+            "barra": None,
             "ok": "",
             "error": "",
         }
@@ -401,6 +404,8 @@ class Fichas(http.Controller):
             # «Anular venta» (controllers/anular_venta.py)
             "aprobar": aprobar,
             "anular_url": self._anular_url(order),
+            # 19.0.1.129.68 (venta_flexible): the control bar at the top
+            "barra": self._barra(order),
             # 129.49 hotfix: «Agregar a este cliente» (a new sale, a new invoice)
             "agregar_url": self._agregar_url(order),
             "anulada": (o.distri_anulada_motivo or "") if o.state == "cancel" else "",
@@ -443,6 +448,10 @@ class Fichas(http.Controller):
         new order with its own invoice: a confirmed order and its invoice
         are never edited (models/bloqueo_factura.py)."""
         return agregar_url(order)
+
+    def _barra(self, order, desde=""):
+        from .editar_venta import barra
+        return barra(order, desde)
 
     def _anular_url(self, order):
         from ..models.anular_venta import puede_anular
@@ -519,6 +528,8 @@ class Fichas(http.Controller):
             "pagos": pagos,
             "pedidos": pedidos,
             "acts": acts,
+            # 19.0.1.129.68: the control bar of its sale («Volver a borrador»)
+            "barra": self._barra(orders, here) if len(orders) == 1 else None,
         })
 
     # ------------------------------------------------------------ /clientes/<id>
