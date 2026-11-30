@@ -60,7 +60,8 @@ from ..models.comprobante_subir import MAX_FILE_BYTES
 from ..models.comprobantes_mostrador import (
     ANSWER_LATER, ANSWER_UPLOAD, CTX_UPLOAD, LATER_ANSWER, bad_files_text, check_receipt_files,
     upload_summary)
-from ..models.deposito import ADMIN_GROUP, COUNTER_REASON
+from ..models.deposito import (
+    ADMIN_GROUP, CASH_MODES, COUNTER_REASON, depot_cash_status, depot_cash_warning)
 from ..models.deposito_acreditar import depot_credit_text
 from ..models.reparto import DEPOT_RECEIPT_ANSWERS, DEPOT_TO_CASHIER, _money
 from ..models.reparto_cliente import today_ar
@@ -333,9 +334,19 @@ class Deposito(http.Controller):
         }
         if v137 and form.get("comprobante") not in (ANSWER_UPLOAD, ANSWER_LATER):
             form = dict(form, comprobante=ANSWER_UPLOAD)
+        order_amount = values.get("order_amount") or 0.0
+        saldo = order_amount + (values.get("previous_debt") or 0.0)
+        # 19.0.1.129.95: the warning and the box as the page will paint them
+        # (deposito.js does it live; this is the page sent back with an error)
+        paid, transfer = self._typed_paid(form)
+        mode = form.get("modo_efectivo") if form.get("modo_efectivo") in dict(CASH_MODES) else False
         return self._render("distri_pedido.deposito_entrega", {
             "order": order, "mostrador": bool(mostrador), "v": values,
-            "saldo": (values.get("order_amount") or 0.0) + (values.get("previous_debt") or 0.0),
+            "saldo": saldo,
+            "cash_warning": depot_cash_warning(order_amount, saldo, paid, mode,
+                                               no_payment=form.get("no_pago") == "1",
+                                               transfer=transfer),
+            "cash_status": depot_cash_status(saldo, paid, mode),
             "lineas": [{
                 "id": l.id, "name": l.product_id.display_name, "qty": l.product_uom_qty,
                 "uom": l.product_uom_id.name or "", "total": l.price_total,
@@ -353,6 +364,17 @@ class Deposito(http.Controller):
             # 129.49 hotfix: «Agregar a este cliente» at the counter
             "agregar_url": agregar_url(order, mostrador=True) if mostrador else "",
         }, status=status)
+
+    def _typed_paid(self, form):
+        """(cash + transfer typed on the page, with transfer); 0 for what does
+        not read as an amount (the save says why)."""
+        def read(name):
+            try:
+                return parse_amount(request.env, form.get(name), allow_zero=True) or 0.0
+            except (UserError, ValueError):
+                return 0.0
+        transfer = form.get("transferencia") == "yes"
+        return read("efectivo") + (read("importe_transf") if transfer else 0.0), transfer
 
     @http.route("/deposito/entrega/<int:order_id>", type="http", auth="user", methods=["GET"],
                 sitemap=False)
@@ -380,6 +402,9 @@ class Deposito(http.Controller):
             "code_option": "without_code" if form.get("codigo_op") == "without_code" else "code",
             "code": (form.get("codigo") or "").strip()[:4],
             "cash": parse_amount(request.env, form.get("efectivo"), allow_zero=True),
+            # 19.0.1.129.95: «Pagó el pedido de hoy» / «Pagó todo el saldo» / «Otro importe»
+            "cash_mode": (form.get("modo_efectivo")
+                          if form.get("modo_efectivo") in dict(CASH_MODES) else False),
             "transfer": transfer,
             "no_payment": form.get("no_pago") == "1",
             "comment": " ".join((form.get("comentario") or "").split())[:250] or False,

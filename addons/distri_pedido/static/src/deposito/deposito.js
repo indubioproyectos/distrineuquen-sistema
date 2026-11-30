@@ -11,6 +11,12 @@
  * - form[data-dp-entrega]: «Devolución», «Saldo total» and «Queda debiendo»
  *   live; «Importe transferido» proposed like the backend wizard (the order
  *   minus the returns minus the cash) when «Sí» is chosen.
+ * - 19.0.1.129.95: «Pagó el pedido de hoy» / «Pagó todo el saldo» (radios
+ *   modo_efectivo) fill «Efectivo», which stays editable; «Otro importe»
+ *   clears it and puts the cursor there. Any difference with today's order
+ *   shows the amber [data-dp-cashwarn] (cashWarning, the same text as
+ *   models/deposito.py depot_cash_warning); it never blocks the save.
+ *   «Queda al día» (green) only in «Pagó todo el saldo».
  * - form[data-dp-cierre]: the difference live and «Abrir caso por la
  *   diferencia» only when there is one.
  * - [data-dp-tab]: the tabs of the box (panels [data-dp-panel]).
@@ -40,6 +46,37 @@
     return (neg ? '− ' : '') + '$ ' + t;
   }
   function round(n) { return Math.round(n * 100) / 100; }
+  function typed(n) { return String(round(n)).replace('.', ','); }
+
+  // 19.0.1.129.95: models/deposito.py depot_cash_warning / depot_cash_status
+  function cashWarning(orderDue, balance, paid, mode, noPayment, transfer) {
+    orderDue = Math.max(round(orderDue), 0);
+    balance = round(balance);
+    paid = round(paid);
+    if (mode === 'all' && paid === balance) { return ''; }
+    if (paid === orderDue) { return ''; }
+    if (!paid) {
+      if (!noPayment) { return ''; }
+      return 'No cobrás nada y el pedido es ' + money(orderDue) + ': quedan ' + money(orderDue) + ' sin pagar.';
+    }
+    var what = 'Cobrás ' + money(paid) + (transfer ? ' entre efectivo y transferencia' : '') +
+      ' y el pedido es ' + money(orderDue);
+    if (paid < orderDue) { return what + ': quedan ' + money(round(orderDue - paid)) + ' sin pagar.'; }
+    var excess = round(paid - orderDue);
+    var toDebt = Math.min(excess, Math.max(round(balance - orderDue), 0));
+    var extra = round(excess - toDebt);
+    var parts = [];
+    if (toDebt) { parts.push(money(toDebt) + ' van a la deuda anterior'); }
+    if (extra) { parts.push(money(extra) + ' quedan a favor del cliente'); }
+    return what + ': ' + parts.join(' y ') + '.';
+  }
+  function cashStatus(balance, paid, mode) {
+    var owes = round(round(balance) - round(paid));
+    if (owes > 0) { return ['Queda debiendo', owes, false]; }
+    if (mode === 'all' && owes === 0) { return ['Queda al día', 0, true]; }
+    if (owes < 0) { return ['Queda a favor', -owes, false]; }
+    return ['Queda debiendo', 0, false];
+  }
 
   // ------------------------------------------------------------ show / hide
   function value(form, name) {
@@ -65,6 +102,12 @@
     var debt = parseFloat(form.getAttribute('data-deuda')) || 0;
     var transfer = DN.$('[name=importe_transf]', form);
     var cash = DN.$('[name=efectivo]', form);
+    var filled = null;  // what a quick answer last put in «Efectivo»
+    function quick(mode, ret) {
+      if (mode === 'order') { return Math.max(round(order - ret), 0); }
+      if (mode === 'all') { return Math.max(round(order + debt - ret), 0); }
+      return null;
+    }
     function returns() {
       if (value(form, 'devolvio') !== 'yes') { return 0; }
       return DN.$$('[data-dp-unit]', form).reduce(function (s, input) {
@@ -77,13 +120,31 @@
       var total = round(order + debt - ret);
       DN.$$('[data-dp-devolucion]', form).forEach(function (el) { el.textContent = money(ret); });
       DN.$$('[data-dp-saldo]', form).forEach(function (el) { el.textContent = money(total); });
-      var paid = amount(cash.value) + (value(form, 'transferencia') === 'yes' ? amount(transfer.value) : 0);
-      var owes = round(total - paid);
+      var mode = value(form, 'modo_efectivo');
+      DN.$$('[data-dp-modo-monto]', form).forEach(function (el) {
+        el.textContent = '(' + money(quick(el.getAttribute('data-dp-modo-monto'), ret)) + ')';
+      });
+      // a quick answer follows the returns while the cash is still what it put
+      var want = quick(mode, ret);
+      if (want !== null && filled !== null && amount(cash.value) === filled && want !== filled) {
+        cash.value = typed(want);
+        filled = want;
+      }
+      var transferOn = value(form, 'transferencia') === 'yes';
+      var paid = amount(cash.value) + (transferOn ? amount(transfer.value) : 0);
+      var noneBox = DN.$('[data-dp-nopago] input', form);
+      var warn = DN.$('[data-dp-cashwarn]', form);
+      if (warn) {
+        var text = cashWarning(order - ret, total, paid, mode, !!(noneBox && noneBox.checked), transferOn);
+        warn.textContent = text;
+        warn.hidden = !text;
+      }
       var box = DN.$('[data-dp-debe]', form);
       if (box) {
-        box.className = 'dp-debe' + (owes > 0 ? '' : ' ok');
-        DN.$('span', box).textContent = owes > 0 ? 'Queda debiendo' : (owes < 0 ? 'Queda a favor' : 'Queda al día');
-        DN.$('b', box).textContent = money(Math.abs(owes));
+        var st = cashStatus(total, paid, mode);
+        box.className = 'dp-debe' + (st[2] ? ' ok' : (st[0] !== 'Queda debiendo' || !st[1] ? ' dp-debe--neutral' : ''));
+        DN.$('span', box).textContent = st[0];
+        DN.$('b', box).textContent = money(st[1]);
       }
       var none = DN.$('[data-dp-nopago]', form);
       if (none) {
@@ -92,6 +153,17 @@
       }
     }
     form.addEventListener('change', function (ev) {
+      if (ev.target.name === 'modo_efectivo') {
+        var want = quick(ev.target.value, returns());
+        if (want === null) {
+          cash.value = '';
+          filled = null;
+          cash.focus();
+        } else {
+          cash.value = typed(want);
+          filled = want;
+        }
+      }
       if (ev.target.name === 'transferencia' && ev.target.value === 'yes' && !transfer.value.trim()) {
         var proposed = round(Math.max(order - returns() - amount(cash.value), 0));
         if (proposed) { transfer.value = String(proposed).replace('.', ','); }

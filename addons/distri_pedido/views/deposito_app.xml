@@ -163,7 +163,7 @@
         <h2>Saldo</h2>
         <dl class="dp-kv">
           <dt>Pedido de hoy</dt><dd t-esc="money(v.get('order_amount') or 0)"/>
-          <dt>Deuda anterior</dt><dd t-esc="money(v.get('previous_debt') or 0)"/>
+          <dt>Deuda anterior (no es de este pedido)</dt><dd t-esc="money(v.get('previous_debt') or 0)"/>
           <dt>Devolución</dt><dd data-dp-devolucion="">$ 0</dd>
         </dl>
         <div class="dp-hr"/>
@@ -232,11 +232,23 @@
 
       <section class="dn-card dp-card">
         <h2>¿Cómo pagó?</h2>
+        <!-- 19.0.1.129.95: quick answers that fill «Efectivo» (still editable) -->
+        <div class="dp-seg dp-modos" role="radiogroup" aria-label="¿Cuánto pagó?" data-dp-modos="">
+          <label><input type="radio" name="modo_efectivo" value="order"
+                 t-att-checked="'checked' if form.get('modo_efectivo') == 'order' else None"/><span>Pagó el pedido de hoy
+              <b class="dn-num" data-dp-modo-monto="order" t-esc="'(%s)' % money(v.get('order_amount') or 0)"/></span></label>
+          <label><input type="radio" name="modo_efectivo" value="all"
+                 t-att-checked="'checked' if form.get('modo_efectivo') == 'all' else None"/><span>Pagó todo el saldo
+              <b class="dn-num" data-dp-modo-monto="all" t-esc="'(%s)' % money(saldo)"/></span></label>
+          <label><input type="radio" name="modo_efectivo" value="other"
+                 t-att-checked="'checked' if form.get('modo_efectivo') == 'other' else None"/><span>Otro importe</span></label>
+        </div>
         <div class="dn-field">
           <label for="dp-efectivo">Efectivo</label>
           <input id="dp-efectivo" class="dn-input dn-input--big dn-num" type="text" inputmode="decimal" name="efectivo"
                  placeholder="$ 0" autocomplete="off" t-att-value="form.get('efectivo')"/>
         </div>
+        <p class="dp-cashwarn" data-dp-cashwarn="" role="status" aria-live="polite" t-att-hidden="None if cash_warning else 'hidden'" t-esc="cash_warning"/>
         <span class="dp-fl" id="dp-transf-l">¿Paga con transferencia?</span>
         <div class="dp-seg" role="radiogroup" aria-labelledby="dp-transf-l">
           <label><input type="radio" name="transferencia" value="no" t-att-checked="'checked' if form.get('transferencia') != 'yes' else None"/><span>No</span></label>
@@ -283,7 +295,7 @@
           <input id="dp-comentario" class="dn-input" type="text" name="comentario" maxlength="250"
                  placeholder="Ej.: paga el resto el viernes" t-att-value="form.get('comentario')"/>
         </div>
-        <div class="dp-debe" data-dp-debe="" aria-live="polite"><span>Queda debiendo</span><b t-esc="money(saldo)"/></div>
+        <div t-attf-class="dp-debe#{' ok' if cash_status[2] else (' dp-debe--neutral' if cash_status[0] != 'Queda debiendo' or not cash_status[1] else '')}" data-dp-debe="" aria-live="polite"><span t-esc="cash_status[0]"/><b t-esc="money(cash_status[1])"/></div>
         <p class="dp-hint">El efectivo entra en «Caja depósito» y se aplica a las facturas del cliente, la más vieja
           primero. Una transferencia queda como comprobante pendiente: nunca crea un pago.</p>
       </section>

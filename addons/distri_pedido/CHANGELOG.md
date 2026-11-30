@@ -1807,3 +1807,37 @@ bottom edge of the screen.
 - Edit/new contact form (contactos.css): the WhatsApp «código de área» and
   «Número» inputs line up at the bottom when the long label wraps.
 - Tests: tests/test_v129_94_contactos_busqueda.py (tag distri_v129_94).
+
+## 19.0.1.129.95
+
+feat(distri_pedido): depot delivery cash quick answers and difference warning (version 19.0.1.129.95)
+
+S00582: at «Entrega en depósito» the cashier typed the customer's whole balance
+(«Saldo total») in «Efectivo» instead of the cash received, and the page
+answered with a green «Queda al día». «Efectivo» was free text and nothing
+compared it with the order.
+
+- Three quick answers above «Efectivo» (page /deposito/entrega and backend
+  wizard distri.depot.delivery): «Pagó el pedido de hoy ($ X)» fills today's
+  order minus the returns, «Pagó todo el saldo ($ Y)» fills the whole balance,
+  «Otro importe» clears the field (and focuses it on the page). The field stays
+  editable. New wizard field `cash_mode` (order / all / other); the page posts
+  it as `modo_efectivo`.
+- Any difference between what is paid (cash, plus the transfer when there is
+  one) and today's order shows an amber warning that explains it: «Cobrás $ C
+  y el pedido es $ X: $ D van a la deuda anterior», «… quedan $ D sin pagar»,
+  «… $ D quedan a favor del cliente». Only «Pagó todo el saldo» paying exactly
+  the balance has no warning. It never blocks: any amount is saved.
+  Shared text: models/deposito.py `depot_cash_warning` (server, backend
+  `cash_warning`, page re-rendered after an error) and deposito.js
+  `cashWarning` (live).
+- The order's chatter line of the delivery adds «Cobro: «<modo>».» (no mode
+  chosen counts as «Otro importe») and «Aviso: <warning>» when there was one.
+- «Queda al día» (green) only with «Pagó todo el saldo» (`depot_cash_status`);
+  otherwise the box is neutral or amber («Queda debiendo» / «Queda a favor»).
+- «Deuda anterior» reads «Deuda anterior (no es de este pedido)» on the page
+  and in the backend wizard.
+- deposito.css: new separate rules only (`.dp-modos`, `.dp-cashwarn`,
+  `.dp-debe--neutral`); `.dp-kv` untouched. The driver's app (/reparto) is
+  unchanged.
+- Tests: tests/test_v129_95_entrega_deposito.py (tag distri_v129_95).

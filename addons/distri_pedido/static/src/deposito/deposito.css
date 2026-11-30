@@ -127,3 +127,13 @@ a.dp-row:active{background:var(--dn-tint)}
 .dp-rec__up label{position:relative}
 /* 19.0.1.129.74: the customer is the row's stretched link (dn.css .dn-tap) */
 .dp-row__a{color:var(--dn-ink);text-decoration:none}
+/* 19.0.1.129.95: the quick answers above «Efectivo», one per row, and the
+   amber warning of a difference with today's order */
+.dp-seg.dp-modos{grid-auto-flow:row;grid-auto-columns:auto}
+.dp-seg.dp-modos label+label{border-left:0;border-top:1px solid var(--dn-input)}
+.dp-modos span{justify-content:flex-start;flex-wrap:wrap;gap:4px 6px;text-align:left;padding:8px 14px}
+.dp-modos span b{font-variant-numeric:tabular-nums;white-space:nowrap}
+.dp-cashwarn{margin:0;font-size:15px;font-weight:700;line-height:1.35;border-radius:10px;padding:10px 12px;
+  background:var(--dn-amber-bg);color:var(--dn-amber-text);border:1px solid var(--dn-amber-line)}
+.dp-cashwarn[hidden]{display:none}
+.dp-debe.dp-debe--neutral{background:var(--dn-tint);color:var(--dn-ink)}
