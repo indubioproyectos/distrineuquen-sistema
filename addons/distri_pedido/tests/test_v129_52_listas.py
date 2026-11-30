@@ -28,7 +28,7 @@ from odoo.addons.distri_pedido.controllers.main import (
 from odoo.addons.distri_pedido.controllers.listas import ListasAccesos
 from odoo.addons.distri_pedido.controllers.tablero import staff_tiles
 from odoo.addons.distri_pedido.models.listas_distri import (
-    GRUPO_LISTAS, MENSAJE_SIN_PERMISO, puede_listas,
+    A_REVISAR, GENERAL, GRUPO_LISTAS, OTRA, MENSAJE_SIN_PERMISO, puede_listas,
 )
 from odoo.addons.distri_pedido.models.notificaciones import poner_bandeja
 from odoo.addons.distri_pedido.tests.common_pedido import PedidoAbiertoMixin
@@ -101,6 +101,8 @@ class TestV12952Listas(PedidoAbiertoMixin, HttpCase):
                                          "base": "pricelist", "base_pricelist_id": cls.may.id})]})
         cls.listas, cls.hecho = env["distri.listas"]._asegurar_estructura()
         cls.lista2 = cls.listas["lista2"]
+        # 19.0.1.129.69: the customer list «Sarandí 2 + May general»
+        cls.combo2 = cls.listas["c_s2_1"]
 
         def user(login, groups, **kw):
             return new_test_user(env, login=login, name=login.replace("_", " ").title(),
@@ -219,40 +221,40 @@ class TestV12952Listas(PedidoAbiertoMixin, HttpCase):
                                                               "product_uom_qty": 1})]})
         armado.sudo().write({"distri_armado": "armado"})
         self.assertEqual(abierto.amount_untaxed, 2 * P_LISTA_FARMACIA)
-        previa = self._listas()._vista_previa(self.cliente, "3")
-        self.assertEqual(previa["categoria_antes"], "1")
-        self.assertEqual(previa["lista"], self.lista2.name)
+        previa = self._listas()._vista_previa(self.cliente, "s2_1")
+        self.assertEqual(previa["categoria_antes"], GENERAL)
+        self.assertEqual(previa["lista"], self.combo2.name)
         self.assertTrue(previa["oculta"] and previa["cambia"])
         self.assertEqual({p["id"] for p in previa["pedidos"]}, {abierto.id, otro.id})
         self.assertEqual(self.cliente.property_product_pricelist, self.general, "preview writes nothing")
-        resultado = self._listas()._aplicar_categoria(self.cliente, "3",
+        resultado = self._listas()._aplicar_categoria(self.cliente, "s2_1",
                                                       pedido_ids=[abierto.id, armado.id])
         self.assertTrue(resultado["cambio"])
-        self.assertEqual(self.cliente.property_product_pricelist, self.lista2)
+        self.assertEqual(self.cliente.property_product_pricelist, self.combo2)
         self.assertTrue(self.cliente.distri_lista_oculta)
-        self.assertEqual(self.env["distri.listas"]._categoria(self.cliente)[0], "3")
-        self.assertEqual(abierto.pricelist_id, self.lista2)
+        self.assertEqual(self.env["distri.listas"]._categoria(self.cliente)[0], "s2_1")
+        self.assertEqual(abierto.pricelist_id, self.combo2)
         self.assertEqual(abierto.amount_untaxed, 2 * P_MAY_FARMACIA)
         self.assertEqual(otro.pricelist_id, self.general, "not opted in")
         self.assertEqual(otro.amount_untaxed, P_LISTA_FARMACIA)
         self.assertEqual(armado.pricelist_id, self.general, "packed orders are never touched")
         mensaje = self.cliente.message_ids[:1]
-        self.assertIn("Lista 2 + May farmacia", mensaje.body)
+        self.assertIn("Sarandí 2 + May general", mensaje.body)
         self.assertIn("General", mensaje.body)
         self.assertIn(self.gonzalo.name, mensaje.body)
         self.assertEqual(mensaje.author_id, self.gonzalo.partner_id)
         self.assertIn(abierto.name, mensaje.body)
-        # back to category 1: General, not hidden
-        self._listas()._aplicar_categoria(self.cliente, "1")
+        # back to «General», not hidden
+        self._listas()._aplicar_categoria(self.cliente, GENERAL)
         self.assertEqual(self.cliente.property_product_pricelist, self.general)
         self.assertFalse(self.cliente.distri_lista_oculta)
-        # category 6 needs a hidden list that is not a system one
+        # «Otra lista» needs a hidden list that is not a system one
         with self.assertRaises(UserError):
-            self._listas()._aplicar_categoria(self.cliente, "6", self.general.id)
+            self._listas()._aplicar_categoria(self.cliente, OTRA, self.general.id)
         with self.assertRaises(UserError):
-            self._listas()._aplicar_categoria(self.cliente, "6", self.lista3.id)
-        self._listas()._aplicar_categoria(self.cliente, "6", self.revendedor.id)
-        self.assertEqual(self.env["distri.listas"]._categoria(self.cliente)[0], "6")
+            self._listas()._aplicar_categoria(self.cliente, OTRA, self.lista3.id)
+        self._listas()._aplicar_categoria(self.cliente, OTRA, self.revendedor.id)
+        self.assertEqual(self.env["distri.listas"]._categoria(self.cliente)[0], OTRA)
         with self.assertRaises(UserError):
             self._listas()._aplicar_categoria(self.cliente, "9")
         self.assertEqual(self._ledger(), ledger)
@@ -261,7 +263,7 @@ class TestV12952Listas(PedidoAbiertoMixin, HttpCase):
         socio = self.env["res.partner"].create({
             "name": "Legado Prueba152", "company_type": "company", "distri_lista_oculta": True,
             "property_product_pricelist": self.general.id})
-        self.assertEqual(self.env["distri.listas"]._categoria(socio)[0], "0")
+        self.assertEqual(self.env["distri.listas"]._categoria(socio)[0], A_REVISAR)
 
     # ------------------------------------------------------------ cigarette grid
 
@@ -331,13 +333,14 @@ class TestV12952Listas(PedidoAbiertoMixin, HttpCase):
         # 19.0.1.129.55: nothing per list, so only under «Ver todos»
         html = self.url_open("/listas/cigarrillos?todos=1").text
         self.assertIn('name="f_%s"' % filtro.id, html)
-        self.assertIn("Sin precio en la lista: precio General", html)
+        # 19.0.1.129.69: no «a presupuestar» any more, General in every case
+        self.assertIn("Sin precio en las listas del cliente: precio General", html)
         token = re.search(r'name="csrf_token"[^>]*? value="([^"]+)"', html).group(1)
         res = self.url_open("/listas/cigarrillos", data={
             "csrf_token": token, "fo_%s" % filtro.id: "0", "f_%s" % filtro.id: "1"})
         self.assertEqual(res.status_code, 200)
         self.assertTrue(filtro.distri_precio_por_lista)
-        self.assertEqual(self._precio(self.lista2, filtro), 0.0)
+        self.assertEqual(self._precio(self.lista2, filtro), 700.0)
         res = self.url_open("/listas/cigarrillos", data={
             "csrf_token": token, "fo_%s" % filtro.id: "1"})
         self.assertFalse(filtro.distri_precio_por_lista)
@@ -525,17 +528,19 @@ class TestV12952Listas(PedidoAbiertoMixin, HttpCase):
         self.assertEqual(res.status_code, 200)
         self.assertEqual(suelto.distri_cigarrillo_ids, self.cig_sin)
         self.assertEqual(self._items(), antes)
-        # the grid: «May» column first, then Lista 4, Lista 3, Lista 2
+        # the grid: «May» column first, then Sarandí 4, 3, 2 and (19.0.1.129.69)
+        # «May cigarrillos»
         html = self.url_open("/listas/cigarrillos").text
         cabecera = re.search(r"<thead>(.*?)</thead>", html, re.S).group(1)
         columnas = re.findall(r"<th[^>]*>([^<]*)</th>", cabecera)
-        self.assertEqual(columnas, ["Cigarrillo", "May", "Lista 4", "Lista 3", "Lista 2"])
+        self.assertEqual(columnas, ["Cigarrillo", "May", "Sarandí 4", "Sarandí 3", "Sarandí 2",
+                                    "May cigarrillos"])
         fila = re.search(r'<tr data-cig="%s">(.*?)</tr>' % self.cig_sin.id, html, re.S).group(1)
         self.assertIn("$ 7.300", fila)
         self.assertIn(suelto.name, fila)
         fila = re.search(r'<tr data-cig="%s">(.*?)</tr>' % self.cig.id, html, re.S).group(1)
         self.assertIn("sin producto May", fila)
-        self.assertIn('data-label="Lista 4"', fila)
+        self.assertIn('data-label="Sarandí 4"', fila)
 
     def test_grid_lists_only_per_list_rows_unless_todos(self):
         """19.0.1.129.55 (owner): the grid hides what takes the General price
@@ -619,8 +624,8 @@ class TestV12952Listas(PedidoAbiertoMixin, HttpCase):
                 with self.assertRaises(AccessError, msg="%s %s" % (usuario.login, metodo)):
                     getattr(socio.with_user(usuario), metodo)()
             Listas = self.env["distri.listas"].with_user(usuario)
-            for llamada in (lambda: Listas._aplicar_categoria(socio, "2"),
-                            lambda: Listas._vista_previa(socio, "2"),
+            for llamada in (lambda: Listas._aplicar_categoria(socio, "ninguno_1"),
+                            lambda: Listas._vista_previa(socio, "ninguno_1"),
                             lambda: Listas._grilla(),
                             lambda: Listas._guardar_precios({("lista2", self.cig.id): 1.0}),
                             lambda: Listas._accesos(),
@@ -651,7 +656,7 @@ class TestV12952Listas(PedidoAbiertoMixin, HttpCase):
             respuesta = self._call_kw("res.partner", "_distri_crear_acceso", [[self.cliente.id]])
             self.assertIn("error", respuesta)
             respuesta = self._call_kw("distri.listas", "_aplicar_categoria",
-                                      [self.cliente.id, "2"])
+                                      [self.cliente.id, "ninguno_1"])
             self.assertIn("error", respuesta)
         self.authenticate("gerente_152", "gerente_152")
         gerente_err = self._call_kw("res.partner", "action_crear_acceso_web", [[self.cliente.id]])
@@ -667,7 +672,7 @@ class TestV12952Listas(PedidoAbiertoMixin, HttpCase):
 
     def test_listas_pages_200_for_the_group_403_for_others(self):
         paginas = ("/listas", "/listas/cliente/%s" % self.cliente.id,
-                   "/listas/cliente/%s?categoria=2" % self.cliente.id, "/listas/cigarrillos",
+                   "/listas/cliente/%s?categoria=ninguno_1" % self.cliente.id, "/listas/cigarrillos",
                    "/listas/cigarrillos/vincular", "/listas/accesos", "/listas/carga")
         self.authenticate("gonzalo_152", "gonzalo_152")
         for url in paginas:
@@ -679,7 +684,7 @@ class TestV12952Listas(PedidoAbiertoMixin, HttpCase):
         html = self.url_open("/listas/cigarrillos").text
         self.assertIn(self.cig.name, html)
         self.assertNotIn(self.farmacia.name, html)
-        self.assertIn("a presupuestar", html)
+        self.assertIn("precio General", html)
         self.assertIn("listas", [t["key"] for t in staff_tiles(self.env(user=self.gonzalo))])
         for login in ("gerente_152", "admin_152", "vendedor_152"):
             self.authenticate(login, login)
@@ -689,20 +694,20 @@ class TestV12952Listas(PedidoAbiertoMixin, HttpCase):
             self.assertNotIn("listas", [t["key"] for t in staff_tiles(self.env(user=user))])
         self.authenticate("gerente_152", "gerente_152")
         res = self.url_open("/listas/cliente/%s" % self.cliente.id,
-                            data={"categoria": "2", "csrf_token": http_csrf(self)})
+                            data={"categoria": "ninguno_1", "csrf_token": http_csrf(self)})
         self.assertEqual(res.status_code, 403)
         self.assertFalse(self.cliente.distri_lista_oculta)
 
     def test_apply_from_the_screen(self):
         self.authenticate("gonzalo_152", "gonzalo_152")
-        html = self.url_open("/listas/cliente/%s?categoria=4" % self.cliente.id).text
-        self.assertIn("Lista 3", html)
+        html = self.url_open("/listas/cliente/%s?cig=s3&mg=1" % self.cliente.id).text
+        self.assertIn("Sarandí 3 + May general", html)
         token = re.search(r'name="csrf_token"[^>]*? value="([^"]+)"', html).group(1)
         res = self.url_open("/listas/cliente/%s" % self.cliente.id,
-                            data={"categoria": "4", "lista": "", "csrf_token": token})
+                            data={"categoria": "s3_1", "lista": "", "csrf_token": token})
         self.assertEqual(res.status_code, 200)
-        self.assertIn("categoría aplicada", res.text)
-        self.assertEqual(self.cliente.property_product_pricelist, self.lista3)
+        self.assertIn("lista aplicada", res.text)
+        self.assertEqual(self.cliente.property_product_pricelist, self.listas["c_s3_1"])
         self.assertTrue(self.cliente.distri_lista_oculta)
         # the access screen creates the user and shows the password once
         res = self.url_open("/listas/accesos/%s" % self.cliente.id,
@@ -719,12 +724,12 @@ class TestV12952Listas(PedidoAbiertoMixin, HttpCase):
                                                     "active": False})
         contenido = "\n".join([
             "id;categoria;lista",
-            "%s;2;" % self.cliente.id,
-            "%s;6;%s" % (self.cliente_l3.id, self.revendedor.name),
-            "999999;2;",
+            "%s;May general;" % self.cliente.id,
+            "%s;Otra lista;%s" % (self.cliente_l3.id, self.revendedor.name),
+            "999999;May general;",
             "%s;7;" % self.cliente.id,
-            "%s;3;" % self.cliente.id,
-            "%s;2;" % archivado.id,
+            "%s;Sarandí 2 + May general;" % self.cliente.id,
+            "%s;May general;" % archivado.id,
             "abc;1;",
         ]).encode()
         filas = self._listas()._leer_csv(contenido)
@@ -744,7 +749,7 @@ class TestV12952Listas(PedidoAbiertoMixin, HttpCase):
         aplicadas, filas = self._listas()._aplicar_csv(contenido)
         self.assertEqual(aplicadas, 0)
         self.assertEqual(filas[0]["estado"], "igual")
-        bad = self._listas()._leer_csv(b"%s,6,No existe" % str(self.cliente.id).encode())
+        bad = self._listas()._leer_csv(("%s,Otra lista,No existe" % self.cliente.id).encode())
         self.assertIn("Lista desconocida", bad[0]["mensaje"])
         self.assertEqual(self._ledger(), ledger)
 

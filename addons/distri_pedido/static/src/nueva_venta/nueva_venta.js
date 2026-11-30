@@ -117,7 +117,8 @@
     CAMPOS.forEach(function (n) { var el = form.elements[n]; if (el) { campos[n] = el.value; } });
     var data = {t: Date.now(), cliente: cliente, carrito: carrito, salida: salida(), campos: campos,
       precios: PRECIOS ? precios : {}, extras: PRECIOS ? extras : {},
-      encomienda: $('nv-encomienda').checked, sin_wa: !!($('nv-sin-wa') && $('nv-sin-wa').checked)};
+      encomienda: $('nv-encomienda').checked, sin_wa: !!($('nv-sin-wa') && $('nv-sin-wa').checked),
+      lista: paramsLista()};
     try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) { /* full or private */ }
   }
 
@@ -204,7 +205,8 @@
 
   function elegirCliente(f, borrador) {
     error('');
-    DN.api('/nueva-venta/catalogo?cliente_id=' + f.id).then(function (data) {
+    var lista = (borrador && borrador.lista) || '';
+    DN.api('/nueva-venta/catalogo?cliente_id=' + f.id + lista).then(function (data) {
       var c = data.cliente;
       if (cliente && cliente.id !== c.id) {
         // another customer: his answers are not the previous one's
@@ -234,6 +236,7 @@
       // what is not in this customer's catalog leaves the cart
       Object.keys(carrito).forEach(function (id) { if (!porId[id]) { delete carrito[id]; } });
       pintarAnteriores(data.anteriores || []);
+      pintarListaVenta(data.lista_venta, lista);
       $('nv-paso-carrito').hidden = false;
       $('nv-paso-salida').hidden = false;
       if (borrador) { restaurar(borrador); }
@@ -257,8 +260,62 @@
     $('nv-cliente-acc').hidden = false;
     $('nv-ficha').hidden = !c.ficha;
     if (c.ficha) { $('nv-ficha').href = c.ficha; }
-    $('nv-elegir').href = '/nueva-venta/productos?cliente_id=' + encodeURIComponent(c.id);
+    $('nv-elegir').href = '/nueva-venta/productos?cliente_id=' + encodeURIComponent(c.id) + paramsLista();
     listo();
+  }
+
+  // 19.0.1.129.69 (administración only): the list of this sale, the two
+  // settings of «Listas y accesos»; the server checks who may again
+  function paramsLista() {
+    var box = $('nv-lista-venta');
+    if (!box || box.hidden || !$('nv-lv-cig').value) { return ''; }
+    return '&lista_cig=' + encodeURIComponent($('nv-lv-cig').value) +
+      '&lista_mg=' + encodeURIComponent($('nv-lv-mg').value);
+  }
+  function pintarListaVenta(lv, elegida) {
+    var box = $('nv-lista-venta');
+    if (!box) { return; }
+    box.hidden = !lv;
+    if (!lv) { return; }
+    var cig = $('nv-lv-cig');
+    cig.innerHTML = (lv.cig ? '' : '<option value="">La de su ficha (' + h(lv.lista) + ')</option>') +
+      lv.opciones.map(function (o) {
+        return '<option value="' + h(o.valor) + '">' + h(o.nombre) + '</option>';
+      }).join('');
+    cig.value = lv.cig || '';
+    $('nv-lv-mg').value = lv.mg ? '1' : '0';
+    // the draft's choice (coming back from «Elegir productos»)
+    var c = /lista_cig=([^&]*)/.exec(elegida || ''), m = /lista_mg=([^&]*)/.exec(elegida || '');
+    if (c && DN.$('option[value="' + decodeURIComponent(c[1]) + '"]', cig)) {
+      cig.value = decodeURIComponent(c[1]);
+      $('nv-lv-mg').value = m && m[1] === '1' ? '1' : '0';
+    }
+    $('nv-lv-mg').disabled = !cig.value;
+    if (cliente) {
+      $('nv-elegir').href = '/nueva-venta/productos?cliente_id=' + encodeURIComponent(cliente.id) +
+        paramsLista();
+    }
+  }
+  function cambiarListaVenta() {
+    if (!cliente) { return; }
+    $('nv-lv-mg').disabled = !$('nv-lv-cig').value;
+    DN.api('/nueva-venta/catalogo?cliente_id=' + cliente.id + paramsLista()).then(function (data) {
+      productos = data.productos;
+      porId = {};
+      productos.forEach(function (p) { porId[p.id] = p; });
+      if (PRECIOS) { sumarExtras(); }
+      Object.keys(carrito).forEach(function (id) { if (!porId[id]) { delete carrito[id]; } });
+      $('nv-lista').textContent = data.cliente.lista ? '· precios de ' + data.cliente.lista : '';
+      $('nv-elegir').href = '/nueva-venta/productos?cliente_id=' + encodeURIComponent(cliente.id) +
+        paramsLista();
+      pintarProductos();
+      pintarCarrito();
+      guardarBorrador();
+    }).catch(function (e) { error(e.message); });
+  }
+  if ($('nv-lista-venta')) {
+    $('nv-lv-cig').addEventListener('change', cambiarListaVenta);
+    $('nv-lv-mg').addEventListener('change', cambiarListaVenta);
   }
 
   // #59 «Repetir»: the lines of one of his last orders replace the cart

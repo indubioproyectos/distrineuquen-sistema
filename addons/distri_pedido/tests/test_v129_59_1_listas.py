@@ -9,7 +9,7 @@ Same categories as before. Synthetic data only."""
 from odoo.tests import TransactionCase, new_test_user, tagged
 
 from odoo.addons.distri_pedido.controllers.main import LISTA_GENERAL
-from odoo.addons.distri_pedido.models.listas_distri import A_REVISAR, GRUPO_LISTAS
+from odoo.addons.distri_pedido.models.listas_distri import A_REVISAR, GENERAL, GRUPO_LISTAS, OTRA
 
 
 @tagged("post_install", "-at_install", "distri_v129_59_1")
@@ -26,7 +26,8 @@ class TestV129591Listas(TransactionCase):
             Pl.create({"name": LISTA_GENERAL, "currency_id": currency})
         cls.listas, _hecho = env["distri.listas"]._asegurar_estructura()
         cls.general = env["distri.listas"]._lista("general") or cls.general
-        cls.lista2 = cls.listas["lista2"]
+        # 19.0.1.129.69: a customer list is a combination («Sarandí 2 + May general»)
+        cls.lista2 = cls.listas["c_s2_1"]
         cls.revendedor = Pl.create({"name": "Revendedor Prueba1591", "currency_id": currency,
                                     "distri_mayorista": True})
         cls.propia = Pl.create({"name": "Propia Prueba1591", "currency_id": currency})
@@ -54,12 +55,12 @@ class TestV129591Listas(TransactionCase):
         cls.socios = (cls.c_general | cls.c_propia | cls.c_lista2 | cls.c_revendedor
                       | cls.c_oculta_general)
         cls.esperado = {
-            cls.c_general.id: ("1", cls.general),
+            cls.c_general.id: (GENERAL, cls.general),
             cls.c_propia.id: (A_REVISAR, cls.propia),
-            cls.c_lista2.id: ("3", cls.lista2),
-            cls.c_revendedor.id: ("6", cls.revendedor),
+            cls.c_lista2.id: ("s2_1", cls.lista2),
+            cls.c_revendedor.id: (OTRA, cls.revendedor),
             cls.c_oculta_general.id: (A_REVISAR, cls.general),
-            cls.contacto.id: ("3", cls.lista2),
+            cls.contacto.id: ("s2_1", cls.lista2),
         }
 
     def _listas(self):
@@ -79,7 +80,7 @@ class TestV129591Listas(TransactionCase):
             cat, lista = self.esperado[fila["socio"].id]
             self.assertEqual(fila["categoria"], cat)
             self.assertEqual(fila["lista"], lista.name or "General")
-        solo2 = self._listas()._clientes("Prueba1591", "3")
+        solo2 = self._listas()._clientes("Prueba1591", "s2_1")
         self.assertEqual([f["socio"] for f in solo2], [self.c_lista2])
 
     def _queries(self, texto):

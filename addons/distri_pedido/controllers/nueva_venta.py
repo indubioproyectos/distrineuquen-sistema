@@ -301,6 +301,39 @@ class NuevaVenta(http.Controller):
         """The customer's price list: what the order ends up priced with."""
         return cliente.property_product_pricelist or self._pedido()._lista_general()
 
+    # 19.0.1.129.69: the list of one sale, picked by administración
+
+    @staticmethod
+    def _puede_elegir_lista(user):
+        """Gonzalo, Denis and Ale: who may already change a line's price
+        (administración, gerencia, system; nv.puede_cambiar_precios). The
+        group «Listas y accesos» would leave Denis out."""
+        return nv.puede_cambiar_precios(user)
+
+    def _lista_elegida(self, user, valores):
+        """The combination list of `lista_cig` / `lista_mg` (the two
+        settings of «Listas y accesos»), or None: not allowed, not sent or
+        not valid. Never anything else than one of the 8 customer lists."""
+        if not self._puede_elegir_lista(user):
+            return None
+        from ..models.listas_distri import CLAVE_POR_CATEGORIA, categoria_de
+        categoria = categoria_de(valores.get("lista_cig"), valores.get("lista_mg"))
+        if not categoria:
+            return None
+        return request.env["distri.listas"].sudo()._lista(CLAVE_POR_CATEGORIA[categoria]) or None
+
+    def _lista_venta(self, user, cliente):
+        """What the screen needs for the chooser, or None for everybody else
+        (they see nothing new): the customer's two settings ("" when his list
+        is none of the 8, e.g. «Revendedor 01») and the options."""
+        if not self._puede_elegir_lista(user):
+            return None
+        from ..models.listas_distri import CIGARRILLOS, ajustes_de
+        categoria, lista = request.env["distri.listas"].sudo()._categoria(cliente)
+        cig, mg = ajustes_de(categoria)
+        return {"cig": cig, "mg": mg, "lista": lista.name or "General",
+                "opciones": [{"valor": v, "nombre": n} for v, n in CIGARRILLOS]}
+
     # ---------------------------------------------------------------- screen
 
     def _page(self, error="", status=200):
@@ -337,7 +370,8 @@ class NuevaVenta(http.Controller):
         cliente, error = self._cliente(cliente_id)
         if error:
             return self._json({"ok": False, "error": error}, status=403 if cliente_id else 400)
-        lista = self._lista(cliente)
+        user = request.env.user
+        lista = self._lista_elegida(user, kw) or self._lista(cliente)
         secciones, vendibles = self._catalogo_del_cliente(lista)
         productos = []
         for seccion, filas in secciones:
@@ -355,6 +389,8 @@ class NuevaVenta(http.Controller):
             "cliente": self._cliente_json(cliente, lista),
             "productos": productos,
             "anteriores": self._anteriores(cliente, vendibles),
+            # 19.0.1.129.69: the per-sale list chooser (None: not shown)
+            "lista_venta": self._lista_venta(user, cliente),
         })
 
     def _catalogo_del_cliente(self, lista, secciones=None):
@@ -397,7 +433,7 @@ class NuevaVenta(http.Controller):
         if error:
             return request.redirect("/nueva-venta", 303)
         pedido = self._pedido()
-        lista = self._lista(cliente)
+        lista = self._lista_elegida(user, kw) or self._lista(cliente)
         values = pedido._contexto_pantalla()
         secciones, _vendibles = self._catalogo_del_cliente(lista, values["secciones"])
         from .kit import kit_url
@@ -646,7 +682,7 @@ class NuevaVenta(http.Controller):
         text = SPACES_RE.sub(" ", TAG_RE.sub(" ", body or "")).replace(" Volver", "").strip()
         return text[:400] or "No se pudo cargar la venta."
 
-    def _por_pedido(self, form, cliente, renglones, precios=None, nuevos=()):
+    def _por_pedido(self, form, cliente, renglones, precios=None, nuevos=(), lista_venta=None):
         """«A armar» and «Presupuesto»: the order of «Tomar un pedido»,
         through /pedido's own code with what its page would post for this
         customer. Returns (order, error). 19.0.1.129.59: the prices typed by
@@ -691,6 +727,8 @@ class NuevaVenta(http.Controller):
         if not order:
             return None, self._texto_de_respuesta(response)
         order = request.env["sale.order"].browse(order.id)
+        if lista_venta and not previo:
+            order._distri_nueva_venta_lista(lista_venta)
         if (precios or nuevos) and not previo:
             order._distri_nueva_venta_precios(precios or {}, nuevos)
         return order, ""
@@ -742,6 +780,7 @@ class NuevaVenta(http.Controller):
         if error:
             return self._refuse(error, status=status)
         _extra, nuevos = self._fuera_del_catalogo(precios)
+        lista_venta = self._lista_elegida(user, form)
         respuesta, error = self._respuesta_whatsapp(form, cliente, salida)
         if error:
             return self._refuse(error)
@@ -752,7 +791,8 @@ class NuevaVenta(http.Controller):
                     nv.guardar_whatsapp_nueva_venta(request.env, cliente, form.get("wa_area"),
                                                     form.get("wa_numero"), None)
                 if salida in (nv.ARMAR, nv.PRESUPUESTO):
-                    order, error = self._por_pedido(form, cliente, renglones, precios, nuevos)
+                    order, error = self._por_pedido(form, cliente, renglones, precios, nuevos,
+                                                    lista_venta)
                     if error:
                         raise UserError(error)
                     self._extras(order, form)
@@ -764,7 +804,7 @@ class NuevaVenta(http.Controller):
                     order_id = order.id
                 else:
                     url, order, order_id = self._crear_admin(form, cliente, renglones, salida,
-                                                             precios, nuevos)
+                                                             precios, nuevos, lista_venta)
                 if (respuesta == "sin" and order and order.state == "sale"
                         and self._sin_whatsapp(cliente)):
                     order.message_post(body="Confirmado sin WhatsApp del cliente por %s "
@@ -806,7 +846,8 @@ class NuevaVenta(http.Controller):
         for aviso in avisos:
             order.message_post(body="«Nueva venta»: %s" % aviso)
 
-    def _crear_admin(self, form, cliente, renglones, salida, precios=None, nuevos=()):
+    def _crear_admin(self, form, cliente, renglones, salida, precios=None, nuevos=(),
+                     lista_venta=None):
         """«Mostrador» and «Ya entregado»: a backend quotation and the
         existing step. Returns (the URL to go to, the order made now, the id
         of the sale: the one made now or, on a double tap, the first one).
@@ -843,6 +884,8 @@ class NuevaVenta(http.Controller):
                 order.sudo().unlink()
                 raise UserError(DOBLE_TOQUE) from None
         self._extras(order, form)
+        if lista_venta:
+            order._distri_nueva_venta_lista(lista_venta)
         if precios or nuevos:
             order._distri_nueva_venta_precios(precios or {}, nuevos)
         if salida == nv.MOSTRADOR:

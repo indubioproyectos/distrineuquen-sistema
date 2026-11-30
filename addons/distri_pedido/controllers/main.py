@@ -196,11 +196,14 @@ MENSAJE_DISTRIBUIDORA = "Pedido de distribuidora: lo gestiona Administración."
 # 19.0.1.129.20: an external seller only takes orders for his customers
 MENSAJE_CLIENTE_AJENO = ("Ese cliente no es tuyo: solo podés tomar pedidos de tus clientes. Si "
                          "es nuevo, cargá el pedido sin elegir cliente.")
-LISTA_OCULTA = "May farmacia y varios"
+# 19.0.1.129.69 (owner, price lists v2): «May general» (same record; it was
+# «May farmacia y varios» from 19.0.1.129.52 and «Distribuidoras» before)
+LISTA_OCULTA = "May general"
 # 19.0.1.129.52: the name it had until then, still accepted when the list has
 # no key yet
 LISTA_OCULTA_ANTERIOR = "Distribuidoras"
-NOMBRES_LISTA_OCULTA = (LISTA_OCULTA, LISTA_OCULTA_ANTERIOR)
+LISTA_OCULTA_129_52 = "May farmacia y varios"
+NOMBRES_LISTA_OCULTA = (LISTA_OCULTA, LISTA_OCULTA_129_52, LISTA_OCULTA_ANTERIOR)
 
 # Cigarrillos y tabaco no tienen precio publico: cada revendedor tiene el suyo
 # negociado. En la lista General el renglon entra sin precio y el vendedor lo

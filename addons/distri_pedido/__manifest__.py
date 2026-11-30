@@ -1,7 +1,7 @@
 {
     "name": "Distri Neuquen - Toma de pedidos",
     "summary": "Carga de pedidos en una sola pantalla, sin login",
-    "version": "19.0.1.129.68",
+    "version": "19.0.1.129.69",
     "license": "LGPL-3",
     # website_sale aporta `is_published` en product.template, que es el
     # interruptor visible/oculto del catalogo. Sin declararlo, al instalar
@@ -1132,6 +1132,23 @@
     # of an order goes to a customer without one on assignment and on
     # confirmation (never over a number, a staff number or another
     # customer's). No model column, no migration, no data change.
+    # 19.0.1.129.69 (owner, price lists v2). Base lists, each price loaded
+    # once: «Sarandí Lista 2/3/4» (the former Lista 2/3/4 records, only the
+    # Tabacalera Sarandí cigarettes), «May cigarrillos» (new: single wholesale
+    # price cigarettes, papers, filters, tobacco), «May general» (the former
+    # «May farmacia y varios») and «General», chained Sarandí N -> May
+    # cigarrillos -> May general -> General: a cigarette without a price in
+    # the customer's lists takes General, «Cigarrillos a presupuestar» leaves
+    # the chain. A customer has two settings, «Cigarrillos» (Ninguno / Sarandí
+    # 2, 3 or 4 + May cigarrillos) and «May general» (no / sí): 8 lists,
+    # General, «May general» and six combination lists «Sarandí N» / «Sarandí
+    # N + May general» made of rules «based on» the base lists, kept in sync by
+    # distri.listas (models/listas_distri.py). New product.pricelist.distri_clave
+    # values (no column). /listas shows the two settings, the cigarette grid
+    # gets a «May cigarrillos» column and «Nueva venta» lets administración
+    # pick the two settings per sale. Migration 19.0.1.129.69 moves the
+    # single-price rules of Lista 2/3/4 to «May cigarrillos» and the Lista 2/3/4
+    # customers to «Sarandí N + May general», same prices.
     "depends": ["sale_management", "sale_stock", "website", "website_sale", "purchase",
                 "auth_signup", "auth_oauth", "mail_bot", "digest"],
     "data": ["security/grupos.xml", "security/listas.xml", "security/ir.model.access.csv", "security/reglas.xml", "views/sitio.xml", "views/producto.xml", "views/templates.xml", "views/portal.xml", "views/partner.xml", "views/cuenta.xml", "views/estado_cuenta.xml", "views/importar.xml", "views/categoria.xml", "views/roles.xml", "views/presentacion.xml", "views/presentacion_cobranza.xml", "views/presentacion_reparto.xml", "views/proyecto_paginas.xml", "views/presentacion_migracion.xml", "views/presentacion_presupuesto.xml", "views/proyecto.xml", "views/mercado_pago.xml", "views/whatsapp.xml", "views/factura.xml", "data/whatsapp_cron.xml", "views/privacidad.xml", "views/kit.xml", "views/armado.xml", "views/reparto.xml", "views/deudas_empleados.xml", "views/etiquetas.xml", "views/reparto_gps.xml", "views/reparto_app.xml", "views/deposito.xml", "views/despacho.xml", "views/socio_generico.xml", "views/cobros.xml", "views/pedido_whatsapp.xml", "views/whatsapp_cliente.xml", "views/revisar.xml", "views/comprobante_app.xml", "views/pedido_link.xml", "views/gastos_encomiendas.xml", "views/agilpedido_wa.xml", "views/agil_equivalencia.xml", "views/puesta_al_dia.xml", "views/revision_cliente.xml", "views/ajuste_cuenta.xml", "views/tarjeta_confirmacion.xml", "views/migracion.xml", "views/visor_chat.xml", "views/deudores.xml", "views/cuentas.xml", "views/cash_sheet.xml", "views/tablero.xml", "views/login.xml", "data/cobros_cron.xml", "data/zonas.xml", "data/parametros.xml", "data/proyecto.xml", "data/zona_horaria.xml", "data/encomiendas.xml", "data/ventas_sin_registrar.xml", "data/ajuste_cuenta.xml", "data/iconos.xml", "views/whatsapp_numero.xml", "views/catalogo_agil.xml", "data/catalogo_agil.xml", "views/respaldo.xml", "views/cobro.xml", "views/alta_revendedor.xml", "data/caja.xml", "views/caja.xml", "views/caja_backend.xml", "views/factura_sin_armar.xml",

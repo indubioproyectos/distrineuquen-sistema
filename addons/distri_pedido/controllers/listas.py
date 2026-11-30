@@ -3,10 +3,12 @@ the group «Listas y accesos de distribuidores» (Gonzalo and Ale). Everybody
 else gets 403, whatever his role; the model methods check the group again
 (models/listas_distri.py check_listas), so the screen is not the only lock.
 
-- /listas: the customers, with search and a filter by category; each one
-  opens /listas/cliente/<id>, where the category (1-6) is chosen, the change
-  and the open orders are previewed, and «Aplicar» sets it (opt-in «Actualizar
-  precios» per open order).
+- /listas: the customers, with search and a filter by list; each one opens
+  /listas/cliente/<id>, where the two settings are chosen (19.0.1.129.69:
+  «Cigarrillos» Ninguno / Sarandí N + May cigarrillos and «May general» no /
+  sí, or «Otra lista»), the change and the open orders are previewed, and
+  «Aplicar» sets it (opt-in «Actualizar precios» per open order). Names are
+  never numbered (owner, 29/11/2026).
 - /listas/cigarrillos: the cigarettes × May / Lista 2 / Lista 3 / Lista 4
   grid; for Lista 3/4 the «May X - lista N» product price next to it and
   «Usar precio May» per row or for all. Empty = «a presupuestar». The «May»
@@ -27,17 +29,19 @@ from odoo.exceptions import AccessError, UserError
 from odoo.http import request
 
 from ..models.listas_distri import (
-    CATEGORIAS, LISTAS_CIGARRILLOS, NOMBRE_CATEGORIA, PERSONAL_POR_CLAVE, plata, puede_listas,
+    A_REVISAR, CATEGORIAS, CIGARRILLOS, GENERAL, LISTAS_CIGARRILLOS, NOMBRE_CATEGORIA, OTRA,
+    PERSONAL_POR_CLAVE, ajustes_de, categoria_de, plata, puede_listas,
 )
 from .kit import kit_context, page_nav
 
 PESTANAS = (("clientes", "Clientes", "/listas"), ("cigarrillos", "Cigarrillos", "/listas/cigarrillos"),
             ("accesos", "Accesos web", "/listas/accesos"), ("carga", "Carga inicial", "/listas/carga"))
-NOMBRE_LISTA_GRILLA = {"lista2": "Lista 2", "lista3": "Lista 3", "lista4": "Lista 4"}
+NOMBRE_LISTA_GRILLA = {"lista2": "Sarandí 2", "lista3": "Sarandí 3", "lista4": "Sarandí 4",
+                       "maycig": "May cigarrillos"}
 # 19.0.1.129.55 (owner): display order of the grid columns, highest price
 # first (the read-only «May» column goes before them). Display only: the form
 # fields and LISTAS_CIGARRILLOS keep their meaning.
-ORDEN_GRILLA = ("lista4", "lista3", "lista2")
+ORDEN_GRILLA = ("lista4", "lista3", "lista2", "maycig")
 
 
 def _precio(texto):
@@ -91,6 +95,9 @@ class ListasAccesos(http.Controller):
             "num": _num,
             "categorias": CATEGORIAS,
             "nombre_categoria": NOMBRE_CATEGORIA,
+            # 19.0.1.129.69: the two settings of a customer
+            "cigarrillos": CIGARRILLOS,
+            "a_revisar": A_REVISAR, "general": GENERAL, "otra": OTRA,
         }
         base.update(values)
         html = request.env["ir.qweb"]._render(template, base)
@@ -115,15 +122,28 @@ class ListasAccesos(http.Controller):
             raise NotFound()
         return socio
 
+    @staticmethod
+    def _categoria_pedida(categoria="", cig="", mg="", lista=""):
+        """19.0.1.129.69: the category the form asks for: «Otra lista» when
+        one is picked, else the two settings (Cigarrillos, May general); a
+        posted `categoria` key (the preview's hidden field) as it is."""
+        if lista:
+            return OTRA
+        if cig:
+            return categoria_de(cig, mg)
+        return categoria if categoria in NOMBRE_CATEGORIA else ""
+
     @http.route("/listas/cliente/<int:socio_id>", type="http", auth="user", methods=["GET"],
                 sitemap=False)
-    def cliente(self, socio_id, categoria="", lista="", hecho="", **kw):
+    def cliente(self, socio_id, categoria="", lista="", hecho="", cig="", mg="", **kw):
         self._check()
+        categoria = self._categoria_pedida(categoria, cig, mg, lista)
         return self._cliente_page(self._socio(socio_id), categoria, lista, hecho)
 
     def _cliente_page(self, socio, categoria="", lista="", hecho="", error_msg=""):
         Listas = request.env["distri.listas"]
         cat_actual, lista_actual = Listas._categoria(socio)
+        cig_elegido, mg_elegido = ajustes_de(categoria or cat_actual)
         previa, error = None, error_msg
         if categoria and not error:
             try:
@@ -135,13 +155,15 @@ class ListasAccesos(http.Controller):
             "otras": Listas._listas_otra(), "previa": previa, "error": error,
             "categoria": categoria, "lista_elegida": lista,
             "pedidos_abiertos": Listas._pedidos_abiertos(socio),
-            "ok": "Listo: categoría aplicada." if hecho else ""})
+            "cig_elegido": cig_elegido or "ninguno", "mg_elegido": mg_elegido,
+            "ok": "Listo: lista aplicada." if hecho else ""})
 
     @http.route("/listas/cliente/<int:socio_id>", type="http", auth="user", methods=["POST"],
                 sitemap=False)
-    def cliente_aplicar(self, socio_id, categoria="", lista="", **kw):
+    def cliente_aplicar(self, socio_id, categoria="", lista="", cig="", mg="", **kw):
         Listas = self._check()
         socio = self._socio(socio_id)
+        categoria = self._categoria_pedida(categoria, cig, mg, lista)
         pedidos = request.httprequest.form.getlist("pedido")
         try:
             Listas._aplicar_categoria(socio, categoria, lista or None, pedidos,

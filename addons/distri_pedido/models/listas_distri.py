@@ -3,26 +3,33 @@ customers with a hidden list, managed from «Listas y accesos» (/listas,
 controllers/listas.py) by the group «Listas y accesos de distribuidores»
 (security/listas.xml: Gonzalo and Ale only).
 
-Price lists, chained so a «May» or General price is loaded once:
+19.0.1.129.69 (owner, price lists v2). Base lists, each price loaded once:
 
-- General (distri_clave «general»): public; cigarettes «a presupuestar».
-- May farmacia y varios («may», it was «Distribuidoras», same record): the
-  hidden «May» prices, with a global rule based on «Cigarrillos a
-  presupuestar» («presupuestar»), which has a 0 rule per product with
-  distri_precio_por_lista («Precio por lista obligatorio», the cigarette
-  packs) and a global rule based on General. So anything without a «May»
-  price takes the General price, except those products: 0 = «a presupuestar».
-  Papers, filters and rolling tobacco (same AgilPedido category as the
-  cigarettes, owner 26/11/2026) take General unless a list prices them.
-- Lista 2 + May farmacia / Lista 3 / Lista 4 («lista2/3/4»): one fixed rule
-  per product the gerente prices, and a global rule based on «May farmacia y
-  varios». The «Revendedor NN» lists are already based on the May list, so
-  the same fallback holds for them.
+- «Sarandí Lista 2/3/4» (distri_clave lista2/3/4, the former «Lista 2/3/4»
+  records): the Tabacalera Sarandí cigarettes.
+- «May cigarrillos» («maycig»): single wholesale price cigarettes, papers,
+  filters, rolling tobacco.
+- «May general» («may», the former «May farmacia y varios» /
+  «Distribuidoras»): pharmacy and misc.
+- «General» («general»): public, ir.default.
 
-Customer categories (one per customer, derived from its price list and
-res.partner.distri_lista_oculta, never stored apart): 1 General (not hidden),
-2 General + May farmacia, 3 Lista 2, 4 Lista 3, 5 Lista 4, 6 another hidden
-list. 2–6 are hidden: the prices show only to the customer logged in.
+They chain Sarandí N -> May cigarrillos -> May general -> General (one
+global «based on» rule each, BASE_SIGUIENTE): a product without a price in a
+customer's lists takes the General price; «Cigarrillos a presupuestar»
+(«presupuestar», its 0 rules still kept in sync) is in no chain any more.
+
+A customer has two settings: «Cigarrillos» (Ninguno, Sarandí 2/3/4 + May
+cigarrillos) and «May general» (no / sí): 8 categories, each one list
+(CLAVE_POR_CATEGORIA): «General», «May general» (the base lists themselves)
+and six combination lists «Sarandí N» / «Sarandí N + May general»
+(COMBINACIONES). A combination list copies no price: per item of the base
+lists it mirrors it has a rule «based on» that base list, plus a global rule
+on its next layer, rebuilt by _sincronizar_combinaciones whenever an item of
+a base list is added, removed or moved (product.pricelist.item hooks). Odoo
+forbids pricelist cycles, so no base list points to a combination. «Otra
+lista» is any other hidden list (Revendedor NN). Every hidden category sets
+res.partner.distri_lista_oculta: the prices show only to the customer logged
+in. Names are never numbered (owner, 29/11/2026).
 
 Every public method checks the group (check_listas), so nobody else can call
 it through RPC; private helpers (_*) cannot be called through RPC at all.
@@ -42,7 +49,8 @@ from odoo import SUPERUSER_ID, api, fields, models
 from odoo.exceptions import AccessError, UserError
 
 from ..controllers.main import (
-    CATEGORIAS_CIGARRILLOS_LISTAS, LISTA_GENERAL, LISTA_OCULTA, LISTA_OCULTA_ANTERIOR,
+    CATEGORIAS_CIGARRILLOS_LISTAS, LISTA_GENERAL, LISTA_OCULTA, LISTA_OCULTA_129_52,
+    LISTA_OCULTA_ANTERIOR,
 )
 
 GRUPO_LISTAS = "distri_pedido.grupo_listas_accesos"
@@ -51,27 +59,66 @@ LOGINS_GRUPO_LISTAS = ("gonzalo", "admin")
 MENSAJE_SIN_PERMISO = ("Las listas y los accesos de distribuidores los manejan solo Gonzalo y "
                        "Ale (Sistemas).")
 
-LISTA_2 = "Lista 2 + May farmacia"
+LISTA_2 = "Sarandí Lista 2"
+LISTA_MAY_CIGARRILLOS = "May cigarrillos"
+# 19.0.1.129.69 (owner, price lists v2). Base lists, each price loaded once:
+# «Sarandí Lista 2/3/4» (the Tabacalera Sarandí cigarettes; keys lista2/3/4,
+# the same records as «Lista 2/3/4» before), «May cigarrillos» (single
+# wholesale price cigarettes, papers, filters, tobacco), «May general»
+# (pharmacy and misc, the former «May farmacia y varios») and «General».
+# Combination lists (c_*), the customers' lists: see COMBINACIONES.
 CLAVES_LISTA = [
     ("general", "General"),
-    ("may", "May farmacia y varios"),
-    ("lista2", "Lista 2 + May farmacia"),
-    ("lista3", "Lista 3 + May farmacia"),
-    ("lista4", "Lista 4 + May farmacia"),
-    # between May and General: the 0 («a presupuestar») of the products with
-    # distri_precio_por_lista, one rule per product
+    ("may", "May general"),
+    ("lista2", "Sarandí Lista 2"),
+    ("lista3", "Sarandí Lista 3"),
+    ("lista4", "Sarandí Lista 4"),
+    # 19.0.1.129.52, kept for its 0 rules but in no chain since 129.69
     ("presupuestar", "Cigarrillos a presupuestar"),
+    ("maycig", LISTA_MAY_CIGARRILLOS),
+    ("c_s2_0", "Sarandí 2"),
+    ("c_s2_1", "Sarandí 2 + May general"),
+    ("c_s3_0", "Sarandí 3"),
+    ("c_s3_1", "Sarandí 3 + May general"),
+    ("c_s4_0", "Sarandí 4"),
+    ("c_s4_1", "Sarandí 4 + May general"),
 ]
-# names used to find (and create) each list on a database without the key
-NOMBRES_POR_CLAVE = {
+NOMBRE_CLAVE = dict(CLAVES_LISTA)
+# names used to find (and create) each list on a database without the key;
+# the first one is the current name, the others are renamed to it
+NOMBRES_POR_CLAVE = dict({clave: (nombre,) for clave, nombre in CLAVES_LISTA}, **{
     "general": (LISTA_GENERAL,),
-    "may": (LISTA_OCULTA, LISTA_OCULTA_ANTERIOR),
-    "lista2": (LISTA_2,),
-    "lista3": ("Lista 3",),
-    "lista4": ("Lista 4",),
-    "presupuestar": ("Cigarrillos a presupuestar",),
+    "may": (LISTA_OCULTA, LISTA_OCULTA_129_52, LISTA_OCULTA_ANTERIOR),
+    "lista2": (LISTA_2, "Lista 2 + May farmacia"),
+    "lista3": ("Sarandí Lista 3", "Lista 3"),
+    "lista4": ("Sarandí Lista 4", "Lista 4"),
+})
+LISTAS_SARANDI = ("lista2", "lista3", "lista4")
+# the editable columns of /listas/cigarrillos
+LISTAS_CIGARRILLOS = LISTAS_SARANDI + ("maycig",)
+# the base lists the combinations mirror (an item there changes the combos)
+LISTAS_BASE = LISTAS_CIGARRILLOS
+# Combination lists, built and kept in sync by _sincronizar_combinaciones.
+# No price is copied: each combination has, per item of the mirrored base
+# list, a rule «based on» that base list (so the price stays loaded once and
+# a change there is seen at once), plus one global rule based on the next
+# layer. The base lists chain Sarandí N -> May cigarrillos -> May general ->
+# General, so the lookup is Sarandí N, May cigarrillos, May general, General.
+# Without «May general» the combination mirrors May cigarrillos too and falls
+# back to General directly. Odoo refuses pricelist cycles
+# (product.pricelist.item._check_pricelist_recursion): no base list ever
+# points to a combination.
+COMBINACIONES = {
+    "c_s2_0": (("lista2", "maycig"), "general"),
+    "c_s2_1": (("lista2",), "maycig"),
+    "c_s3_0": (("lista3", "maycig"), "general"),
+    "c_s3_1": (("lista3",), "maycig"),
+    "c_s4_0": (("lista4", "maycig"), "general"),
+    "c_s4_1": (("lista4",), "maycig"),
 }
-LISTAS_CIGARRILLOS = ("lista2", "lista3", "lista4")
+# the global rule of each base list
+BASE_SIGUIENTE = {"lista2": "maycig", "lista3": "maycig", "lista4": "maycig",
+                  "maycig": "may", "may": "general", "presupuestar": "general"}
 # 19.0.1.129.55 (owner): the key of a plain «May …» product (wholesale
 # pharmacy and misc price, no distri_lista_personal) in the «one product per
 # cigarette and list» rule of the links. Informational only: no price list
@@ -80,21 +127,61 @@ CLAVE_MAY_SUELTO = "may"
 # the «May X - lista N» products (models/lista_personal.py) of each list
 PERSONAL_POR_CLAVE = {"lista3": "lista_3", "lista4": "lista_4"}
 
-CATEGORIAS = [
-    ("1", "General"),
-    ("2", "General + May farmacia"),
-    ("3", "Lista 2 + May farmacia"),
-    ("4", "Lista 3 + May farmacia"),
-    ("5", "Lista 4 + May farmacia"),
-    ("6", "Otra lista"),
+# 19.0.1.129.69: the two settings of a customer. «Cigarrillos» (the Sarandí
+# list, which always brings «May cigarrillos» along) and «May general».
+CIGARRILLOS = [
+    ("ninguno", "Ninguno"),
+    ("s2", "Sarandí 2 + May cigarrillos"),
+    ("s3", "Sarandí 3 + May cigarrillos"),
+    ("s4", "Sarandí 4 + May cigarrillos"),
 ]
-NOMBRE_CATEGORIA = dict(CATEGORIAS)
-CLAVE_POR_CATEGORIA = {"1": "general", "2": "may", "3": "lista2", "4": "lista3", "5": "lista4"}
+NOMBRE_CIGARRILLOS = dict(CIGARRILLOS)
+# category key "<cigarrillos>_<0|1>" -> list key
+CLAVE_POR_CATEGORIA = {
+    "ninguno_0": "general", "ninguno_1": "may",
+    "s2_0": "c_s2_0", "s2_1": "c_s2_1",
+    "s3_0": "c_s3_0", "s3_1": "c_s3_1",
+    "s4_0": "c_s4_0", "s4_1": "c_s4_1",
+}
 CATEGORIA_POR_CLAVE = {v: k for k, v in CLAVE_POR_CATEGORIA.items()}
+GENERAL = "ninguno_0"
+OTRA = "otra"
+# plain names, never numbered (owner, 29/11/2026)
+CATEGORIAS = [(cat, NOMBRE_CLAVE[clave]) for cat, clave in CLAVE_POR_CATEGORIA.items()]
+CATEGORIAS.append((OTRA, "Otra lista"))
+NOMBRE_CATEGORIA = dict(CATEGORIAS)
 # list and flag that match no category (e.g. General with the hidden flag,
-# the way the hidden «May» section was given before 129.52)
-A_REVISAR = "0"
+# the way the hidden «May» section was given before 129.52, or a base list)
+A_REVISAR = "revisar"
 NOMBRE_CATEGORIA[A_REVISAR] = "A revisar"
+
+
+def categoria_de(cigarrillos, may_general):
+    """The category key of the two settings, or "" when they are not valid."""
+    cigarrillos = cigarrillos or ""
+    if cigarrillos not in NOMBRE_CIGARRILLOS:
+        return ""
+    return "%s_%s" % (cigarrillos, "1" if may_general in (True, 1, "1", "si", "sí", "on")
+                      else "0")
+
+
+def ajustes_de(categoria):
+    """(cigarrillos, may general) of a category key, or ("", False)."""
+    if categoria not in CLAVE_POR_CATEGORIA:
+        return "", False
+    cigarrillos, _sep, may = categoria.rpartition("_")
+    return cigarrillos, may == "1"
+
+
+# Tabacalera Sarandí cigarettes (owner, 29/11/2026): Kiel, Master, Red Point
+# (not the «MIX», single wholesale price) and West. Used only by the 129.69
+# migration to split the former Lista 3/4 rules.
+ES_SARANDI = re.compile(r"^\s*(kiel|master|west|red\s*point)\b", re.IGNORECASE)
+NO_SARANDI = re.compile(r"\bmix\b", re.IGNORECASE)
+
+
+def es_sarandi(nombre):
+    return bool(ES_SARANDI.search(nombre or "") and not NO_SARANDI.search(nombre or ""))
 
 CSV_MAX_BYTES = 2 * 1024 * 1024
 CSV_MAX_FILAS = 5000
@@ -124,6 +211,12 @@ def cuit_digitos(vat):
     """The CUIT of a partner as 11 digits, or "" when the VAT is not one."""
     digitos = re.sub(r"\D", "", vat or "")
     return digitos if len(digitos) == 11 else ""
+
+
+def _normalizar_texto(texto):
+    """Lowercase, no accents, single spaces: to read a category typed in a CSV."""
+    texto = unicodedata.normalize("NFKD", (texto or "").lower())
+    return " ".join("".join(c for c in texto if not unicodedata.combining(c)).split())
 
 
 # Words that mean the same cigarette within a brand (owner, 26/11/2026:
@@ -182,6 +275,48 @@ class ProductPricelistClave(models.Model):
                 [("distri_clave", "=", lista.distri_clave), ("id", "!=", lista.id)])
             if otras:
                 raise UserError("Ya hay otra lista «%s»." % dict(CLAVES_LISTA)[lista.distri_clave])
+
+
+SOLO_PRECIO = {"fixed_price", "percent_price", "price_discount", "price_surcharge",
+               "price_round", "price_min_margin", "price_max_margin", "price_markup"}
+
+
+class ProductPricelistItemCombinar(models.Model):
+    """19.0.1.129.69: an item added, changed or removed in a base list
+    (LISTAS_BASE) brings the combination lists along at once
+    (distri.listas._sincronizar_combinaciones). Only which products each
+    base list prices is mirrored, never a price."""
+    _inherit = "product.pricelist.item"
+
+    def _distri_toca_base(self):
+        return any(item.applied_on != "3_global"
+                   and item.pricelist_id.sudo().distri_clave in LISTAS_BASE for item in self)
+
+    def _distri_combinar(self, tocadas):
+        if tocadas and not self.env.context.get("distri_sin_combinar"):
+            self.env["distri.listas"].sudo()._sincronizar_combinaciones()
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        items = super().create(vals_list)
+        items._distri_combinar(items._distri_toca_base())
+        return items
+
+    def write(self, vals):
+        if set(vals) <= SOLO_PRECIO:
+            # a price changed, not which products the list has: the
+            # combinations read it through their «based on» rule
+            return super().write(vals)
+        antes = self._distri_toca_base()
+        resultado = super().write(vals)
+        self._distri_combinar(antes or self._distri_toca_base())
+        return resultado
+
+    def unlink(self):
+        tocadas = self._distri_toca_base()
+        resultado = super().unlink()
+        self.env["product.pricelist.item"]._distri_combinar(tocadas)
+        return resultado
 
 
 class ProductTemplateCigarrilloMay(models.Model):
@@ -261,21 +396,29 @@ class DistriListas(models.AbstractModel):
         return True
 
     @api.model
+    def _renombrar(self, lista, nombre):
+        """`nombre` in every installed language (name is translatable: a
+        plain write would leave the other languages with the old name)."""
+        lista.name = nombre
+        idiomas = [codigo for codigo, _nombre in self.env["res.lang"].get_installed()]
+        lista.update_field_translations("name", {codigo: nombre for codigo in idiomas})
+
+    @api.model
     def _asegurar_estructura(self):
         """Idempotent: the keyed lists and their rules as described in the
-        module docstring. Returns {clave: pricelist} and a list of what it
-        changed (for the migration log)."""
+        module docstring and COMBINACIONES. Returns {clave: pricelist} and a
+        list of what it changed (for the migration log)."""
         env = self.env(su=True)
         Pl = env["product.pricelist"].with_context(active_test=False)
-        Item = env["product.pricelist.item"]
         moneda = env.company.currency_id
         hecho = []
         listas = {}
-        for clave in ("general", "may", "lista2", "lista3", "lista4", "presupuestar"):
+        for clave, _nombre in CLAVES_LISTA:
             lista = self.sudo()._buscar_para_clave(clave)
             valores = {}
+            nombre = NOMBRES_POR_CLAVE[clave][0]
             if not lista:
-                lista = Pl.create({"name": NOMBRES_POR_CLAVE[clave][0], "currency_id": moneda.id,
+                lista = Pl.create({"name": nombre, "currency_id": moneda.id,
                                    "selectable": clave == "general", "sequence": 16})
                 hecho.append("creada la lista «%s» (id %s)" % (lista.name, lista.id))
             if lista.distri_clave != clave:
@@ -283,22 +426,20 @@ class DistriListas(models.AbstractModel):
             if not lista.active:
                 valores["active"] = True
                 hecho.append("reactivada la lista «%s» (id %s)" % (lista.name, lista.id))
-            if clave == "may" and lista.name == LISTA_OCULTA_ANTERIOR:
-                valores["name"] = LISTA_OCULTA
-                hecho.append("«%s» (id %s) renombrada «%s»" % (LISTA_OCULTA_ANTERIOR, lista.id,
-                                                              LISTA_OCULTA))
             if clave != "general" and not lista.distri_mayorista:
                 valores["distri_mayorista"] = True
             if valores:
                 lista.write(valores)
+            if lista.name in NOMBRES_POR_CLAVE[clave][1:]:
+                hecho.append("«%s» (id %s) renombrada «%s»" % (lista.name, lista.id, nombre))
+                self._renombrar(lista, nombre)
             listas[clave] = lista
-        general, may, presupuestar = listas["general"], listas["may"], listas["presupuestar"]
-        # May -> «Cigarrillos a presupuestar» -> General
-        if self._asegurar_regla_base(presupuestar, general):
-            hecho.append("«%s» basada en «%s»" % (presupuestar.name, general.name))
-        if self._asegurar_regla_base(may, presupuestar):
-            hecho.append("«%s»: lo que no tiene precio May toma el de General (los cigarrillos "
-                         "sin precio, a presupuestar)" % may.name)
+        # the base chain: Sarandí N -> May cigarrillos -> May general -> General
+        for clave, siguiente in BASE_SIGUIENTE.items():
+            if self._asegurar_regla_base(listas[clave], listas[siguiente]):
+                hecho.append("«%s» basada en «%s»" % (listas[clave].name,
+                                                       listas[siguiente].name))
+        may = listas["may"]
         # the per-category 0 rules of the first 129.52 builds give way to the
         # per-product ones
         viejas = may.item_ids.filtered(lambda i: i.applied_on == "2_product_category"
@@ -311,11 +452,177 @@ class DistriListas(models.AbstractModel):
             env["product.template"].with_context(active_test=False).search(
                 [("distri_precio_por_lista", "=", True)]))
         if n:
-            hecho.append("«%s»: %s producto(s) a presupuestar" % (presupuestar.name, n))
-        for clave in LISTAS_CIGARRILLOS:
-            if self._asegurar_regla_base(listas[clave], may):
-                hecho.append("«%s» basada en «%s»" % (listas[clave].name, may.name))
+            hecho.append("«%s»: %s producto(s) a presupuestar" % (listas["presupuestar"].name, n))
+        hecho += self._sincronizar_combinaciones(listas)
         return listas, hecho
+
+    @api.model
+    def _sincronizar_combinaciones(self, listas=None):
+        """19.0.1.129.69: each combination list (COMBINACIONES) holds one
+        rule «based on» a base list per item of the base lists it mirrors
+        (the first one wins), and one global rule based on its next layer;
+        nothing else. Idempotent; returns what it changed."""
+        Item = self.env["product.pricelist.item"].sudo().with_context(distri_sin_combinar=True)
+        if listas is None:
+            listas = {clave: self._lista(clave) for clave, _n in CLAVES_LISTA}
+        hecho = []
+        for clave, (bases, siguiente) in COMBINACIONES.items():
+            combo = listas.get(clave)
+            if not combo or not listas.get(siguiente) or not all(listas.get(b) for b in bases):
+                continue
+            deseadas = {}
+            for base_clave in bases:
+                base = listas[base_clave]
+                for item in base.item_ids.filtered(lambda i: i.applied_on != "3_global"):
+                    llave = (item.applied_on, item.product_tmpl_id.id, item.product_id.id,
+                             item.categ_id.id)
+                    deseadas.setdefault(llave, base)
+            actuales = {}
+            sobran = Item.browse()
+            for item in combo.item_ids:
+                if item.applied_on == "3_global":
+                    continue
+                llave = (item.applied_on, item.product_tmpl_id.id, item.product_id.id,
+                         item.categ_id.id)
+                if llave in actuales or llave not in deseadas:
+                    sobran |= item
+                else:
+                    actuales[llave] = item
+            if sobran:
+                sobran.unlink()
+            crear = []
+            for llave, base in deseadas.items():
+                valores = {"compute_price": "formula", "base": "pricelist",
+                           "base_pricelist_id": base.id, "price_discount": 0.0,
+                           "price_surcharge": 0.0, "price_round": 0.0, "min_quantity": 0.0,
+                           "date_start": False, "date_end": False}
+                item = actuales.get(llave)
+                if item:
+                    if (item.compute_price, item.base, item.base_pricelist_id) != (
+                            "formula", "pricelist", base) or item.price_discount \
+                            or item.price_surcharge or item.min_quantity \
+                            or item.date_start or item.date_end:
+                        item.write(valores)
+                    continue
+                applied_on, tmpl_id, variante_id, categ_id = llave
+                crear.append(dict(valores, pricelist_id=combo.id, applied_on=applied_on,
+                                  product_tmpl_id=tmpl_id or False,
+                                  product_id=variante_id or False, categ_id=categ_id or False))
+            if crear:
+                Item.create(crear)
+            if sobran or crear:
+                hecho.append("«%s»: %s regla(s) nuevas, %s quitadas" % (
+                    combo.name, len(crear), len(sobran)))
+            if self.with_context(distri_sin_combinar=True)._asegurar_regla_base(
+                    combo, listas[siguiente]):
+                hecho.append("«%s» basada en «%s»" % (combo.name, listas[siguiente].name))
+            sobra_global = combo.item_ids.filtered(lambda i: i.applied_on == "3_global")[1:]
+            if sobra_global:
+                sobra_global.with_context(distri_sin_combinar=True).unlink()
+        return hecho
+
+    @api.model
+    def _migrar_listas_v2(self):
+        """19.0.1.129.69 (owner), idempotent: the price list v2 data.
+
+        1. The single wholesale price items of the former Lista 2/3/4 (every
+           rule whose product is not a Tabacalera Sarandí cigarette, es_sarandi)
+           move to «May cigarrillos» at the same price; when Lista 3 and 4
+           disagree, Lista 3's price wins (reported). A rule on an archived
+           product goes to the active product with the same name, when there
+           is exactly one.
+        2. The customers of Lista 2/3/4 go to «Sarandí N + May general»
+           (hidden flag on). «May general» and General customers stay.
+        Returns the lines of the report."""
+        env = self.env(su=True)
+        listas, hecho = self._asegurar_estructura()
+        Item = env["product.pricelist.item"]
+        Tmpl = env["product.template"].with_context(active_test=False)
+        maycig = listas["maycig"]
+        moneda = maycig.currency_id
+        # 1. single-price items -> May cigarrillos
+        precios = {}  # active template -> [(list key, price, rule)]
+        reglas_sarandi = Item.browse()
+        for clave in ("lista3", "lista4", "lista2"):
+            # searched: the list's item_ids leave out archived products
+            for item in Item.search([("pricelist_id", "=", listas[clave].id),
+                                     ("applied_on", "=", "1_product"),
+                                     ("compute_price", "=", "fixed")], order="id"):
+                plantilla = item.product_tmpl_id
+                activa = plantilla if plantilla.active else self._plantilla_activa(plantilla)
+                if activa != plantilla:
+                    hecho.append("«%s»: regla de «%s» (id %s, archivado) pasa al producto activo "
+                                 "id %s" % (listas[clave].name, plantilla.name, plantilla.id,
+                                            activa.id) if activa else
+                                 "«%s»: «%s» (id %s) está archivado y no tiene un único producto "
+                                 "activo con ese nombre: queda como está" % (
+                                     listas[clave].name, plantilla.name, plantilla.id))
+                if es_sarandi(plantilla.name):
+                    if activa and activa != plantilla and not listas[clave].item_ids.filtered(
+                            lambda i, a=activa: i.product_tmpl_id == a):
+                        item.product_tmpl_id = activa
+                    reglas_sarandi |= item
+                    continue
+                precios.setdefault(activa or plantilla, []).append((clave, item.fixed_price, item))
+        propias = {i.product_tmpl_id: i for i in maycig.item_ids.filtered(
+            lambda i: i.applied_on == "1_product")}
+        crear = []
+        for plantilla, valores in precios.items():
+            elegido = valores[0][1]
+            distintos = {round(p, 2) for _c, p, _i in valores}
+            if len(distintos) > 1:
+                hecho.append("«%s» (id %s): precios distintos (%s): queda el de %s, %s" % (
+                    plantilla.name, plantilla.id, ", ".join(
+                        "%s %s" % (listas[c].name, plata(p)) for c, p, _i in valores),
+                    listas[valores[0][0]].name, plata(elegido)))
+            if plantilla not in propias:
+                crear.append({"pricelist_id": maycig.id, "applied_on": "1_product",
+                              "product_tmpl_id": plantilla.id, "compute_price": "fixed",
+                              "fixed_price": elegido, "min_quantity": 0.0})
+                hecho.append("«%s» (id %s) a «%s» a %s" % (plantilla.name, plantilla.id,
+                                                          maycig.name, plata(elegido)))
+            elif moneda.compare_amounts(propias[plantilla].fixed_price, elegido):
+                hecho.append("«%s» (id %s) ya estaba en «%s» a %s: queda ese precio" % (
+                    plantilla.name, plantilla.id, maycig.name,
+                    plata(propias[plantilla].fixed_price)))
+        if crear:
+            Item.create(crear)
+        movidas = Item.browse()
+        for valores in precios.values():
+            for _c, _p, item in valores:
+                movidas |= item
+        if movidas:
+            movidas.unlink()
+        hecho += self._sincronizar_combinaciones(listas)
+        # 2. customers
+        destino = {"lista2": "c_s2_1", "lista3": "c_s3_1", "lista4": "c_s4_1"}
+        Partner = env["res.partner"].with_context(active_test=False)
+        socios = Partner.search([("parent_id", "=", False)]).filtered(
+            lambda p: p.property_product_pricelist.distri_clave in destino)
+        for socio in socios:
+            antes = socio.property_product_pricelist
+            nueva = listas[destino[antes.distri_clave]]
+            socio.write({"property_product_pricelist": nueva.id, "distri_lista_oculta": True})
+            socio.message_post(body=Markup(
+                "<b>Lista cambiada</b> por la actualización de listas de precios: %s → <b>%s</b> "
+                "(los mismos precios).") % (antes.name, nueva.name))
+            hecho.append("cliente «%s» (id %s): %s → %s" % (socio.name, socio.id, antes.name,
+                                                            nueva.name))
+        return hecho
+
+    @api.model
+    def _plantilla_activa(self, plantilla):
+        """The only active template with the same (normalized) name, or an
+        empty recordset."""
+        Tmpl = self.env["product.template"].sudo()
+        nombre = " ".join((plantilla.name or "").lower().split())
+        palabras = nombre.split()
+        if not palabras:
+            return Tmpl.browse()
+        candidatas = Tmpl.search([("name", "ilike", palabra) for palabra in palabras])
+        candidatas = candidatas.filtered(
+            lambda t: " ".join((t.name or "").lower().split()) == nombre)
+        return candidatas if len(candidatas) == 1 else Tmpl.browse()
 
     @api.model
     def _sincronizar_presupuestar(self, plantillas):
@@ -388,7 +695,7 @@ class DistriListas(models.AbstractModel):
 
     @api.model
     def _listas_otra(self):
-        """The hidden lists a gerente may pick for category 6: active, hidden
+        """The hidden lists a gerente may pick for «Otra lista»: active, hidden
         (Revendedor NN and the like), not one of the keyed ones."""
         Pl = self.env["product.pricelist"].sudo()
         return Pl.search([("distri_clave", "=", False)]).filtered(
@@ -428,20 +735,21 @@ class DistriListas(models.AbstractModel):
         if not socio.distri_lista_oculta:
             es_general = not lista or lista == general or (
                 not general and lista.name == LISTA_GENERAL)
-            return ("1" if es_general else A_REVISAR), lista
+            return (GENERAL if es_general else A_REVISAR), lista
         clave = lista.distri_clave
-        if clave and clave != "general":
+        if clave in CATEGORIA_POR_CLAVE and clave != "general":
             return CATEGORIA_POR_CLAVE[clave], lista
-        if lista and lista._distri_es_oculta():
-            return "6", lista
+        if not clave and lista and lista._distri_es_oculta():
+            return OTRA, lista
+        # a base list (Sarandí Lista N, May cigarrillos...) is no customer's list
         return A_REVISAR, lista
 
     @api.model
     def _lista_destino(self, categoria, lista_id=None):
         categoria = str(categoria or "")
-        if categoria not in CLAVE_POR_CATEGORIA and categoria != "6":
-            raise UserError("Elegí una categoría del 1 al 6.")
-        if categoria != "6":
+        if categoria not in CLAVE_POR_CATEGORIA and categoria != OTRA:
+            raise UserError("Elegí los cigarrillos y si lleva May general.")
+        if categoria != OTRA:
             lista = self._lista(CLAVE_POR_CATEGORIA[categoria])
             if not lista:
                 raise UserError("Falta la lista «%s»: hay que actualizar el sistema."
@@ -496,7 +804,7 @@ class DistriListas(models.AbstractModel):
                 "total_nuevo": plata(self._total_con_lista(pedido, destino)),
                 "estado": "Confirmado" if pedido.state == "sale" else "Presupuesto",
             })
-        oculta = str(categoria) != "1"
+        oculta = str(categoria) != GENERAL
         return {
             "categoria_antes": cat_antes, "categoria_antes_nombre": NOMBRE_CATEGORIA[cat_antes],
             "lista_antes": lista_antes.name or "General",
@@ -519,7 +827,7 @@ class DistriListas(models.AbstractModel):
         destino = self._lista_destino(categoria, lista_id)
         cat_antes, lista_antes = self._categoria(socio)
         oculta_antes = bool(socio.distri_lista_oculta)
-        oculta = str(categoria) != "1"
+        oculta = str(categoria) != GENERAL
         cambios = {}
         if lista_antes != destino:
             cambios["property_product_pricelist"] = destino.id
@@ -547,9 +855,7 @@ class DistriListas(models.AbstractModel):
             renglones = []
             if cambios:
                 renglones.append(Markup("Categoría: %s → <b>%s</b>") % (
-                    "%s · %s" % (cat_antes, NOMBRE_CATEGORIA[cat_antes]) if cat_antes != A_REVISAR
-                    else NOMBRE_CATEGORIA[A_REVISAR],
-                    "%s · %s" % (categoria, NOMBRE_CATEGORIA[str(categoria)])))
+                    NOMBRE_CATEGORIA[cat_antes], NOMBRE_CATEGORIA[str(categoria)]))
                 renglones.append(Markup("Lista de precios: %s → <b>%s</b>") % (
                     lista_antes.name or "General", destino.name))
                 renglones.append(Markup("Lista oculta: %s → <b>%s</b>") % (
@@ -757,8 +1063,8 @@ class DistriListas(models.AbstractModel):
                              "product_tmpl_id": tmpl_id, "compute_price": "fixed",
                              "fixed_price": nuevo, "min_quantity": 0.0})
             hechos.setdefault(lista, []).append("%s: %s → %s" % (
-                Tmpl.browse(tmpl_id).name, plata(antes) if antes is not None else "a presupuestar",
-                plata(nuevo) if nuevo is not None else "a presupuestar"))
+                Tmpl.browse(tmpl_id).name, plata(antes) if antes is not None else "sin precio",
+                plata(nuevo) if nuevo is not None else "sin precio"))
         for lista, renglones in hechos.items():
             lista.message_post(body=Markup("Precios de cigarrillos cambiados por %s:<br/>%s") % (
                 self.env.user.name, Markup("<br/>").join(renglones)))
@@ -914,8 +1220,9 @@ class DistriListas(models.AbstractModel):
 
     @api.model
     def _leer_csv(self, contenido):
-        """The rows of an initial-load CSV (partner id, category 1-6, list
-        name for 6), checked. Nothing is written."""
+        """The rows of an initial-load CSV (partner id, category: its name
+        or key, e.g. «Sarandí 3 + May general» / s3_1, or «Otra lista» and
+        the list name), checked. Nothing is written."""
         check_listas(self.env)
         if isinstance(contenido, str):
             contenido = contenido.encode("utf-8")
@@ -932,6 +1239,10 @@ class DistriListas(models.AbstractModel):
         lectores = list(csv.reader(io.StringIO(texto), delimiter=separador))
         Partner = self.env["res.partner"].sudo().with_context(active_test=False)
         otras = {l.name.strip().lower(): l for l in self._listas_otra()}
+        por_texto = {}
+        for cat, nombre in CATEGORIAS:
+            por_texto[cat] = cat
+            por_texto[_normalizar_texto(nombre)] = cat
         vistos = set()
         filas = []
         for n, columnas in enumerate(lectores, start=1):
@@ -967,26 +1278,29 @@ class DistriListas(models.AbstractModel):
                 fila["mensaje"] = "El cliente está repetido en el archivo."
                 continue
             vistos.add(socio.id)
-            categoria = fila["categoria"]
-            if categoria not in NOMBRE_CATEGORIA or categoria == A_REVISAR:
-                fila["mensaje"] = "Categoría inválida «%s»: tiene que ser del 1 al 6." % categoria
+            categoria = por_texto.get(fila["categoria"]) or por_texto.get(
+                _normalizar_texto(fila["categoria"]))
+            if not categoria:
+                fila["mensaje"] = ("Categoría inválida «%s»: escribí una de estas: %s."
+                                   % (fila["categoria"], ", ".join(n for _c, n in CATEGORIAS)))
                 continue
-            if categoria == "6":
+            fila["categoria"] = categoria
+            if categoria == OTRA:
                 lista = otras.get(fila["lista_nombre"].lower())
                 if not lista:
-                    fila["mensaje"] = ("Lista desconocida «%s»: para la categoría 6 escribí el "
+                    fila["mensaje"] = ("Lista desconocida «%s»: para «Otra lista» escribí el "
                                        "nombre de una lista oculta (por ejemplo Revendedor 01)."
                                        % fila["lista_nombre"])
                     continue
                 fila["lista_id"] = lista.id
             elif fila["lista_nombre"]:
-                fila["avisos"].append("La lista «%s» se ignora: solo cuenta para la categoría 6."
+                fila["avisos"].append("La lista «%s» se ignora: solo cuenta para «Otra lista»."
                                       % fila["lista_nombre"])
             destino = self._lista_destino(categoria, fila["lista_id"])
             cat_antes, lista_antes = self._categoria(socio)
             fila["antes"] = "%s · %s" % (NOMBRE_CATEGORIA[cat_antes], lista_antes.name or "General")
             fila["despues"] = "%s · %s" % (NOMBRE_CATEGORIA[categoria], destino.name)
-            oculta = categoria != "1"
+            oculta = categoria != GENERAL
             if lista_antes == destino and bool(socio.distri_lista_oculta) == oculta:
                 fila["estado"] = "igual"
                 fila["mensaje"] = "Sin cambios."
@@ -1003,7 +1317,7 @@ class DistriListas(models.AbstractModel):
             if pedidos and fila["estado"] == "ok":
                 fila["avisos"].append(
                     "%s pedido(s) abierto(s): la carga no les cambia el precio; para "
-                    "actualizarlos, cambiá la categoría desde «Clientes»." % pedidos)
+                    "actualizarlos, cambiá la lista desde «Clientes»." % pedidos)
         return filas
 
     @api.model

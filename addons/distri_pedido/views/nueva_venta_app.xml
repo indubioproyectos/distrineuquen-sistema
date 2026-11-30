@@ -126,6 +126,18 @@
     <section class="dn-card nv-step" aria-labelledby="nv-t2" id="nv-paso-carrito" hidden="hidden">
       <h2 class="nv-step__t" id="nv-t2"><span class="nv-n">2</span> Productos
         <small class="nv-meta" id="nv-lista"></small></h2>
+      <!-- 19.0.1.129.69: administración picks the list of this sale (the two
+           settings of «Listas y accesos»); filled by nueva_venta.js from
+           /nueva-venta/catalogo's «lista_venta», the server checks it again -->
+      <div t-if="precios" class="nv-lista-venta" id="nv-lista-venta" hidden="hidden">
+        <label class="nv-meta" for="nv-lv-cig">Lista de esta venta · Cigarrillos</label>
+        <select class="dn-input" id="nv-lv-cig" name="lista_cig"></select>
+        <label class="nv-meta" for="nv-lv-mg">May general</label>
+        <select class="dn-input" id="nv-lv-mg" name="lista_mg">
+          <option value="0">No</option>
+          <option value="1">Sí</option>
+        </select>
+      </div>
       <!-- 19.0.1.129.40: /pedido's catalog on the whole screen, the main way on a phone -->
       <a t-if="v2" class="dn-btn dn-btn--secondary dn-btn--lg nv-elegir" id="nv-elegir" href="/nueva-venta/productos">
         <t t-call="distri_pedido.dn_icon"><t t-set="i" t-value="'list'"/></t>Elegir productos</a>

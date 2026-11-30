@@ -213,6 +213,23 @@ class SaleOrderNuevaVenta(models.Model):
         is recomputed («Actualizar precios», a customer or list change)."""
         return super()._get_update_prices_lines().filtered(lambda l: not l.distri_precio_manual)
 
+    def _distri_nueva_venta_lista(self, lista):
+        """19.0.1.129.69: the price list administración picked for this sale
+        in «Nueva venta» (the two settings of «Listas y accesos»): the order
+        takes it and its lines are repriced, before anything confirms it and
+        before the typed prices. The customer's own list is not changed."""
+        self.ensure_one()
+        antes = self.pricelist_id
+        if not lista or lista == antes:
+            return False
+        order = self.sudo().with_context(distri_armado=True)
+        order.write({"pricelist_id": lista.id})
+        order._recompute_prices()
+        self.message_post(body=Markup(
+            "Lista de esta venta: <b>%s</b> (la del cliente es %s), elegida por %s en «Nueva "
+            "venta».") % (lista.name, antes.name or "-", self.env.user.name))
+        return True
+
     def _distri_nueva_venta_precios(self, precios, nuevos=()):
         """19.0.1.129.59: the prices administración typed in «Nueva venta»
         ({product.template id: unit price in the unit of sale}) on this

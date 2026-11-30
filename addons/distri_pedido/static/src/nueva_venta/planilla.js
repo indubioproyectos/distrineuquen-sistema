@@ -504,7 +504,7 @@
     guardar(KEY, JSON.stringify({t: Date.now(), cliente: {id: cliente.id, nombre: cliente.nombre},
       renglones: lineas.renglones(), salida: salidaActual(), campos: campos, envio: envio,
       encomienda: $('pl-encomienda').checked, venta_id: venta ? venta.id : pendiente,
-      extras: PRECIOS ? lineas.extras : {}}));
+      extras: PRECIOS ? lineas.extras : {}, lista: paramsLista()}));
   }
   function leerBorrador() {
     try {
@@ -580,7 +580,8 @@
   function elegirCliente(f, borrador) {
     limpiarErrores();
     $('pl-q-cliente').disabled = true;
-    return pedir('/nueva-venta/catalogo?cliente_id=' + encodeURIComponent(f.id)).then(function (r) {
+    var lista = (borrador && borrador.lista) || '';
+    return pedir('/nueva-venta/catalogo?cliente_id=' + encodeURIComponent(f.id) + lista).then(function (r) {
       $('pl-q-cliente').disabled = false;
       if (!r.data.ok) {
         mostrarError(r.data.error || 'No se pudo abrir el cliente.', 'pl-err-cliente');
@@ -599,6 +600,7 @@
           'pl-err-lineas');
       }
       pintarCliente();
+      pintarListaVenta(r.data.lista_venta, lista);
       pintarAnteriores(r.data.anteriores || []);
       if (borrador) { restaurar(borrador); }
       pintarFilas();
@@ -607,6 +609,54 @@
       if (!borrador || !borrador.venta_id) { enfocarProducto(lineas.filas.length - 1); }
       return true;
     });
+  }
+
+  // 19.0.1.129.69 (administración only): the list of this sale, the two
+  // settings of «Listas y accesos»; the server checks who may again
+  function paramsLista() {
+    var box = $('pl-lista-venta');
+    if (!box || box.hidden || !$('pl-lv-cig').value) { return ''; }
+    return '&lista_cig=' + encodeURIComponent($('pl-lv-cig').value) +
+      '&lista_mg=' + encodeURIComponent($('pl-lv-mg').value);
+  }
+  function pintarListaVenta(lv, elegida) {
+    var box = $('pl-lista-venta');
+    if (!box) { return; }
+    box.hidden = !lv;
+    if (!lv) { return; }
+    var cig = $('pl-lv-cig');
+    cig.innerHTML = (lv.cig ? '' : '<option value="">La de su ficha (' + h(lv.lista) + ')</option>') +
+      lv.opciones.map(function (o) {
+        return '<option value="' + h(o.valor) + '">' + h(o.nombre) + '</option>';
+      }).join('');
+    cig.value = lv.cig || '';
+    $('pl-lv-mg').value = lv.mg ? '1' : '0';
+    var c = /lista_cig=([^&]*)/.exec(elegida || ''), m = /lista_mg=([^&]*)/.exec(elegida || '');
+    if (c && cig.querySelector('option[value="' + decodeURIComponent(c[1]) + '"]')) {
+      cig.value = decodeURIComponent(c[1]);
+      $('pl-lv-mg').value = m && m[1] === '1' ? '1' : '0';
+    }
+    $('pl-lv-mg').disabled = !cig.value;
+  }
+  function cambiarListaVenta() {
+    if (!cliente) { return; }
+    var id = cliente.id;
+    $('pl-lv-mg').disabled = !$('pl-lv-cig').value;
+    pedir('/nueva-venta/catalogo?cliente_id=' + encodeURIComponent(id) + paramsLista()).then(function (r) {
+      if (!r.data.ok || !cliente || cliente.id !== id) { return; }
+      var fuera = lineas.setCatalogo(r.data.productos || []);
+      if (fuera.length) {
+        mostrarError('Salieron de la venta (no están en esta lista): ' + fuera.join(', ') + '.', 'pl-err-lineas');
+      }
+      cliente.lista = r.data.cliente.lista;
+      pintarCliente();
+      pintarFilas();
+      guardarBorrador();
+    });
+  }
+  if ($('pl-lista-venta')) {
+    $('pl-lv-cig').addEventListener('change', cambiarListaVenta);
+    $('pl-lv-mg').addEventListener('change', cambiarListaVenta);
   }
 
   function pintarCliente() {
@@ -1547,6 +1597,7 @@
     $('pl-tabla').hidden = true;
     $('pl-sin-cliente').hidden = false;
     $('pl-precios-de').textContent = '';
+    if ($('pl-lista-venta')) { $('pl-lista-venta').hidden = true; }
     $('pl-q-cliente').value = '';
     pintarFilas();
     pintarSalida();

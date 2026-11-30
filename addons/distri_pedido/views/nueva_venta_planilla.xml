@@ -86,6 +86,18 @@
           <a class="dn-link" id="pl-ficha" href="#" target="_blank" rel="noopener" hidden="hidden">Ver ficha</a>
           <button type="button" class="dn-btn dn-btn--ghost dn-btn--sm dn-btn--auto" id="pl-cambiar">Cambiar</button>
         </div>
+        <!-- 19.0.1.129.69: administración picks the list of this sale (the two
+             settings of «Listas y accesos»); posted with pl-form, the server
+             checks who may again -->
+        <div t-if="precios" class="pl-lista-venta" id="pl-lista-venta" hidden="hidden">
+          <label class="nv-meta" for="pl-lv-cig">Lista de esta venta · Cigarrillos</label>
+          <select class="dn-input pl-input" id="pl-lv-cig" name="lista_cig" form="pl-form"></select>
+          <label class="nv-meta" for="pl-lv-mg">May general</label>
+          <select class="dn-input pl-input" id="pl-lv-mg" name="lista_mg" form="pl-form">
+            <option value="0">No</option>
+            <option value="1">Sí</option>
+          </select>
+        </div>
         <div class="pl-anteriores" id="pl-anteriores" hidden="hidden"></div>
         <!-- «Nuevo cliente»: /nueva-venta/cliente, as the phone's sheet -->
         <div class="pl-nuevo" id="pl-nuevo" hidden="hidden">

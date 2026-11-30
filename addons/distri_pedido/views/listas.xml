@@ -26,7 +26,7 @@
     <t t-set="volver" t-value="inicio"/>
     <t t-set="kicker" t-value="'Distri Neuquén · %s' % user.name"/>
     <t t-set="titulo" t-value="'Listas y accesos'"/>
-    <t t-set="sub" t-value="'Categoría y lista de precios de cada cliente'"/>
+    <t t-set="sub" t-value="'Lista de precios de cada cliente'"/>
   </t>
   <main class="dn-main">
     <t t-call="distri_pedido.listas_tabs"/>
@@ -35,12 +35,12 @@
         <t t-call="distri_pedido.dn_icon"><t t-set="i" t-value="'search'"/></t>
         <input class="dn-input" type="search" name="q" t-att-value="q" placeholder="Nombre, código o CUIT" aria-label="Buscar cliente"/>
       </div>
-      <select class="dn-input" name="cat" aria-label="Categoría">
-        <option value="">Todas las categorías</option>
+      <select class="dn-input" name="cat" aria-label="Lista">
+        <option value="">Todas las listas</option>
         <t t-foreach="categorias" t-as="c">
-          <option t-att-value="c[0]" t-att-selected="'selected' if cat == c[0] else None"><t t-esc="c[0]"/> · <t t-esc="c[1]"/></option>
+          <option t-att-value="c[0]" t-att-selected="'selected' if cat == c[0] else None" t-esc="c[1]"/>
         </t>
-        <option value="0" t-att-selected="'selected' if cat == '0' else None">A revisar</option>
+        <option t-att-value="a_revisar" t-att-selected="'selected' if cat == a_revisar else None">A revisar</option>
       </select>
       <button type="submit" class="dn-btn dn-btn--secondary">Buscar</button>
     </form>
@@ -52,9 +52,8 @@
             <b t-esc="f['socio'].name"/>
             <span class="ls-meta"><t t-if="f['socio'].ref"><t t-esc="f['socio'].ref"/> · </t><t t-esc="f['lista']"/></span>
           </span>
-          <span t-att-class="'dn-chip ' + ('dn-chip--warn' if f['categoria'] == '0' else ('dn-chip--neutral' if f['categoria'] == '1' else 'dn-chip--ok'))">
-            <t t-if="f['categoria'] != '0'"><t t-esc="f['categoria']"/> · </t><t t-esc="f['categoria_nombre']"/>
-          </span>
+          <span t-att-class="'dn-chip ' + ('dn-chip--warn' if f['categoria'] == a_revisar else ('dn-chip--neutral' if f['categoria'] == general else 'dn-chip--ok'))"
+                t-esc="f['categoria_nombre']"/>
         </a>
       </li>
     </ul>
@@ -69,7 +68,7 @@
   <template id="listas_cliente_page" name="Listas y accesos: cliente">&lt;!DOCTYPE html&gt;
 <html lang="es">
 <head>
-  <title>Categoría del cliente · Distri Neuquén</title>
+  <title>Lista del cliente · Distri Neuquén</title>
   <t t-set="manifest" t-value="'/tablero/manifest.webmanifest'"/>
   <t t-call="distri_pedido.dn_head"/>
 </head>
@@ -81,21 +80,25 @@
     <t t-set="sub" t-value="'Ahora: %s · %s' % (nombre_categoria[cat_actual], lista_actual.name or 'General')"/>
   </t>
   <main class="dn-main">
-    <div t-if="cat_actual == '0'" class="dn-banner dn-banner--warn">La lista y la marca de lista oculta de este cliente no coinciden con ninguna categoría. Elegí la que corresponde.</div>
+    <div t-if="cat_actual == a_revisar" class="dn-banner dn-banner--warn">La lista y la marca de lista oculta de este cliente no coinciden con ninguna de las listas. Elegí la que corresponde.</div>
     <form method="get" t-att-action="'/listas/cliente/%s' % socio.id" class="dn-card ls-form">
-      <span class="dp-fl">Categoría</span>
-      <t t-foreach="categorias" t-as="c">
-        <label class="dp-chk">
-          <input type="radio" name="categoria" t-att-value="c[0]" required="required"
-                 t-att-checked="'checked' if (categoria or cat_actual) == c[0] else None"/>
-          <span><b t-esc="c[0]"/> · <t t-esc="c[1]"/><t t-if="c[0] != '1'"> <small class="ls-oculta">(oculta)</small></t></span>
-        </label>
-      </t>
-      <label class="dp-fl" for="ls-lista">Lista para «Otra lista»</label>
+      <label class="dp-fl" for="ls-cig">Cigarrillos</label>
+      <select class="dn-input" id="ls-cig" name="cig">
+        <t t-foreach="cigarrillos" t-as="c">
+          <option t-att-value="c[0]" t-att-selected="'selected' if cig_elegido == c[0] else None" t-esc="c[1]"/>
+        </t>
+      </select>
+      <label class="dp-fl" for="ls-mg">May general</label>
+      <select class="dn-input" id="ls-mg" name="mg">
+        <option value="0" t-att-selected="'selected' if not mg_elegido else None">No</option>
+        <option value="1" t-att-selected="'selected' if mg_elegido else None">Sí</option>
+      </select>
+      <p class="dp-hint">Con cualquier opción que no sea «Ninguno» y «No», la lista es oculta: los precios los ve el cliente solo entrando con su usuario.</p>
+      <label class="dp-fl" for="ls-lista">Otra lista (en lugar de las de arriba)</label>
       <select class="dn-input" id="ls-lista" name="lista">
         <option value="">—</option>
         <t t-foreach="otras" t-as="o">
-          <option t-att-value="o.id" t-att-selected="'selected' if str(o.id) == str(lista_elegida or (lista_actual.id if cat_actual == '6' else '')) else None" t-esc="o.name"/>
+          <option t-att-value="o.id" t-att-selected="'selected' if str(o.id) == str(lista_elegida or (lista_actual.id if cat_actual == otra else '')) else None" t-esc="o.name"/>
         </t>
       </select>
       <button type="submit" class="dn-btn dn-btn--secondary">Ver el cambio</button>
@@ -104,14 +107,14 @@
     <form t-if="previa" method="post" t-att-action="'/listas/cliente/%s' % socio.id" class="dn-card dn-card--strong ls-form">
       <input type="hidden" name="csrf_token" t-att-value="csrf_token"/>
       <input type="hidden" name="categoria" t-att-value="previa['categoria']"/>
-      <input type="hidden" name="lista" t-att-value="previa['lista_id']"/>
+      <input type="hidden" name="lista" t-att-value="previa['lista_id'] if previa['categoria'] == otra else ''"/>
       <span class="dp-fl">Cambio</span>
       <dl class="ls-kv">
-        <dt>Categoría</dt><dd><t t-esc="previa['categoria_antes_nombre']"/> → <b t-esc="previa['categoria_nombre']"/></dd>
+        <dt>Lista del cliente</dt><dd><t t-esc="previa['categoria_antes_nombre']"/> → <b t-esc="previa['categoria_nombre']"/></dd>
         <dt>Lista de precios</dt><dd><t t-esc="previa['lista_antes']"/> → <b t-esc="previa['lista']"/></dd>
         <dt>Lista oculta</dt><dd><t t-esc="'sí' if previa['oculta_antes'] else 'no'"/> → <b t-esc="'sí' if previa['oculta'] else 'no'"/></dd>
       </dl>
-      <p t-if="not previa['cambia']" class="dp-hint">La categoría ya es esa: solo se actualizan los pedidos que marques.</p>
+      <p t-if="not previa['cambia']" class="dp-hint">El cliente ya tiene esa lista: solo se actualizan los pedidos que marques.</p>
       <p t-if="previa['oculta']" class="dp-hint">Los precios los ve el cliente solo entrando con su usuario. Los vendedores no le pueden vender: lo gestionan Gonzalo, Denis o Ale.</p>
       <t t-if="previa['pedidos']">
         <span class="dp-fl">Pedidos abiertos (sin armar ni facturar)</span>
@@ -145,7 +148,7 @@
     <t t-set="volver" t-value="'/listas'"/>
     <t t-set="kicker" t-value="'Listas y accesos'"/>
     <t t-set="titulo" t-value="'Precios de cigarrillos'"/>
-    <t t-set="sub" t-value="'Precio de cada cigarrillo en la Lista 4, la Lista 3 y la Lista 2. Lo que no figura acá va a precio General.'"/>
+    <t t-set="sub" t-value="'Precio de cada cigarrillo en las listas Sarandí 4, 3 y 2 y en May cigarrillos. Lo que no figura acá va a precio General.'"/>
   </t>
   <main class="dn-main">
     <t t-call="distri_pedido.listas_tabs"/>
@@ -153,11 +156,11 @@
       <input type="hidden" name="csrf_token" t-att-value="csrf_token"/>
       <div class="ls-acciones">
         <button type="submit" class="dn-btn">Guardar cambios</button>
-        <button type="submit" name="usar_todos" value="lista3" class="dn-btn dn-btn--outline">Lista 3: copiar precios de los productos viejos «… - lista 3»</button>
-        <button type="submit" name="usar_todos" value="lista4" class="dn-btn dn-btn--outline">Lista 4: copiar precios de los productos viejos «… - lista 4»</button>
+        <button type="submit" name="usar_todos" value="lista3" class="dn-btn dn-btn--outline">Sarandí 3: copiar precios de los productos viejos «… - lista 3»</button>
+        <button type="submit" name="usar_todos" value="lista4" class="dn-btn dn-btn--outline">Sarandí 4: copiar precios de los productos viejos «… - lista 4»</button>
         <a class="dn-link" href="/listas/cigarrillos/vincular">Vincular productos May</a>
       </div>
-      <p class="ls-ayuda">Cada casillero es el precio del cigarrillo en esa lista. «Copiar precios» trae, a la lista elegida, el precio que tenía en el sistema anterior el producto «May … - lista 3» (o «- lista 4») vinculado a cada cigarrillo; los que no tienen producto vinculado no cambian. La columna «May» es solo para ver: el precio del producto «May …» (farmacia y varios) vinculado al cigarrillo, de donde salen la Lista 3 y la Lista 4; no cambia ningún precio. Se vincula en «Vincular productos May». Nada se guarda hasta tocar un botón.</p>
+      <p class="ls-ayuda">Cada casillero es el precio del cigarrillo en esa lista. Los Sarandí van en «Sarandí 2/3/4»; los de un solo precio mayorista (Bold, Corona, Golden, Milenio, Van Kiff, OCB…) en «May cigarrillos», que todo cliente con Sarandí tiene también. Un cliente busca el precio en su Sarandí, después en May cigarrillos, después en May general (si lo tiene) y si no, precio General. «Copiar precios» trae, a la lista elegida, el precio que tenía en el sistema anterior el producto «May … - lista 3» (o «- lista 4») vinculado a cada cigarrillo; los que no tienen producto vinculado no cambian. La columna «May» es solo para ver: el precio del producto «May …» (farmacia y varios) vinculado al cigarrillo, de donde salen la Lista 3 y la Lista 4; no cambia ningún precio. Se vincula en «Vincular productos May». Nada se guarda hasta tocar un botón.</p>
       <p class="ls-ayuda">
         <t t-if="todos">Se muestran todos los productos de la categoría. <a class="dn-link" href="/listas/cigarrillos">Ver solo los que tienen precio por lista</a></t>
         <t t-elif="ocultos"><t t-esc="ocultos"/> producto(s) más van a precio General y no se muestran. <a class="dn-link" href="/listas/cigarrillos?todos=1">Ver todos</a></t>
@@ -177,7 +180,7 @@
                   <input type="checkbox" t-att-name="'f_%s' % f['id']" value="1" t-att-checked="'checked' if f['obligatorio'] else None"/>
                   <span>Precio por lista obligatorio</span>
                 </label>
-                <small class="ls-meta"><t t-if="f['obligatorio']">Sin precio en la lista: a presupuestar</t><t t-else="">Sin precio en la lista: precio General</t></small>
+                <small class="ls-meta">Sin precio en las listas del cliente: precio General</small>
               </th>
               <td class="ls-celda-may" data-label="May">
                 <t t-set="suelto" t-value="f['may']"/>
@@ -189,7 +192,7 @@
                 <t t-set="valor" t-value="f[clave]"/>
                 <input type="hidden" t-att-name="'o_%s_%s' % (clave, f['id'])" t-att-value="num(valor)"/>
                 <input class="dn-input ls-precio" inputmode="decimal" t-att-name="'p_%s_%s' % (clave, f['id'])"
-                       t-att-value="num(valor)" t-att-placeholder="'a presupuestar' if f['obligatorio'] else 'precio General'"
+                       t-att-value="num(valor)" t-att-placeholder="'sin precio'"
                        t-att-aria-label="'%s, %s' % (f['nombre'], nombre_lista[clave])"/>
                 <t t-if="clave in con_may">
                   <t t-set="may" t-value="f['may_' + clave]"/>
@@ -338,7 +341,7 @@
     <t t-set="volver" t-value="'/listas'"/>
     <t t-set="kicker" t-value="'Listas y accesos'"/>
     <t t-set="titulo" t-value="'Carga inicial'"/>
-    <t t-set="sub" t-value="'Un CSV con la categoría de muchos clientes a la vez'"/>
+    <t t-set="sub" t-value="'Un CSV con la lista de muchos clientes a la vez'"/>
   </t>
   <main class="dn-main">
     <t t-call="distri_pedido.listas_tabs"/>
@@ -346,7 +349,7 @@
       <input type="hidden" name="csrf_token" t-att-value="csrf_token"/>
       <label class="dp-fl" for="ls-archivo">Archivo CSV</label>
       <input id="ls-archivo" class="dn-input" type="file" name="archivo" accept=".csv,text/csv,text/plain" required="required"/>
-      <p class="dp-hint">Columnas: <b>id del cliente</b>, <b>categoría</b> (1 a 6) y, solo para la 6, el <b>nombre de la lista</b> (por ejemplo «Revendedor 01»). Separado por coma o punto y coma; la primera fila puede ser el encabezado. Primero se muestra qué cambiaría: no se guarda nada hasta confirmar.</p>
+      <p class="dp-hint">Columnas: <b>id del cliente</b>, <b>lista</b> (por ejemplo «General», «May general», «Sarandí 3» o «Sarandí 3 + May general») y, solo para «Otra lista», el <b>nombre de la lista</b> (por ejemplo «Revendedor 01»). Separado por coma o punto y coma; la primera fila puede ser el encabezado. Primero se muestra qué cambiaría: no se guarda nada hasta confirmar.</p>
       <button type="submit" class="dn-btn dn-btn--secondary">Ver qué cambiaría</button>
     </form>
     <t t-if="filas is not None">
