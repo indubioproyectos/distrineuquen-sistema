@@ -118,3 +118,4 @@ from . import venta_flexible
 from . import venta_flexible_pago
 from . import imputacion
 from . import venta_flexible_pantalla
+from . import origen_precio

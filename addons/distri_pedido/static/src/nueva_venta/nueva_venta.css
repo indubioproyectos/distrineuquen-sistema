@@ -173,3 +173,6 @@ body.nv--v2{background:var(--dn-bg)}
 .nv-precio .dn-input{width:8.5em;text-align:right;padding:6px 8px}
 .nv-precio small{font-size:13px}
 .nv-precio--cambiado span,.nv-precio--cambiado .dn-input{color:var(--dn-warn-ink,#8a5a00);font-weight:700}
+
+/* 19.0.1.129.71: a price list heading of the cart (nueva_venta.js gruposDe) */
+.nv-grupo{display:flex;justify-content:space-between;gap:8px;font-weight:800;color:var(--dn-muted);padding:12px 2px 4px;border-bottom:1px solid var(--dn-input)}

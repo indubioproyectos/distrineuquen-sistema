@@ -52,15 +52,25 @@
 
   <!-- lines of an order or an invoice -->
   <template id="ficha_lineas" name="Ficha: renglones">
+    <!-- 19.0.1.129.71: `grupos` (an order of more than one price list, for
+         gerencia / administración / sistemas): a heading and a subtotal per list -->
+    <t t-set="secciones" t-value="grupos or [{'titulo': '', 'items': lines}]"/>
     <ul class="fi-lines">
-      <t t-foreach="lines" t-as="l">
-        <li t-if="l['section']" class="fi-line fi-line--sec" t-esc="l['section']"/>
-        <li t-else="" class="fi-line">
-          <span class="dn-num fi-line__q"><t t-esc="l['q']"/></span>
-          <span class="fi-line__name"><t t-esc="l['name']"/>
-            <span class="dp-meta"><t t-esc="l['unidad']"/> · <t t-esc="l['precio']"/></span>
-            <span t-if="l.get('falta')" class="dn-chip dn-chip--warn">Faltó <t t-esc="l['falta']"/></span></span>
-          <b class="dn-num fi-line__sub" t-esc="l['sub']"/>
+      <t t-foreach="secciones" t-as="g">
+        <li t-if="g['titulo']" class="fi-line fi-line--sec" data-fi-grupo="" t-esc="g['titulo']"/>
+        <t t-foreach="g['items']" t-as="l">
+          <li t-if="l['section']" class="fi-line fi-line--sec" t-esc="l['section']"/>
+          <li t-else="" class="fi-line">
+            <span class="dn-num fi-line__q"><t t-esc="l['q']"/></span>
+            <span class="fi-line__name"><t t-esc="l['name']"/>
+              <span class="dp-meta"><t t-esc="l['unidad']"/> · <t t-esc="l['precio']"/></span>
+              <span t-if="l.get('falta')" class="dn-chip dn-chip--warn">Faltó <t t-esc="l['falta']"/></span></span>
+            <b class="dn-num fi-line__sub" t-esc="l['sub']"/>
+          </li>
+        </t>
+        <li t-if="g['titulo']" class="fi-line fi-line--subtotal">
+          <span class="fi-line__name">Subtotal <t t-esc="g['titulo']"/></span>
+          <b class="dn-num fi-line__sub" t-esc="g['subtotal']"/>
         </li>
       </t>
     </ul>
@@ -427,7 +437,13 @@
       <h2 class="dn-label">Productos</h2>
       <section class="dn-card fi-card">
         <ul class="fi-edit__rows" id="fi-filas">
-          <li class="fi-edit__row" t-foreach="filas" t-as="f" data-fi-row="">
+         <!-- 19.0.1.129.71: a sale of more than one price list, grouped by it
+              (gerencia, administración, sistemas); editar_venta.js keeps the
+              subtotals -->
+         <t t-foreach="secciones" t-as="g">
+          <li t-if="g['titulo']" class="fi-edit__grupo" t-att-data-fi-grupo="g['origen']">
+            <span t-esc="g['titulo']"/> <b class="dn-num" t-att-data-fi-subtotal="g['origen']" t-esc="g['subtotal']"/></li>
+          <li class="fi-edit__row" t-foreach="g['items']" t-as="f" data-fi-row="" t-att-data-origen="f['origen'] if g['titulo'] else None">
             <input type="hidden" name="line_id" t-att-value="f['line_id']"/>
             <input type="hidden" name="product_id" t-att-value="f['product_id']"/>
             <b class="fi-edit__name" t-esc="f['nombre']"/>
@@ -439,6 +455,7 @@
                      required="required" t-att-value="f['precio']"/></label>
             <button type="button" class="dn-btn dn-btn--ghost dn-btn--sm dn-btn--auto" data-fi-sacar="" hidden="hidden">Sacar</button>
           </li>
+         </t>
         </ul>
         <p class="dp-meta">Para sacar un producto dejá la cantidad en 0.</p>
         <div class="dn-field" id="fi-agregar" hidden="hidden">

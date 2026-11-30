@@ -384,15 +384,22 @@ class NuevaVenta(http.Controller):
         user = request.env.user
         lista = self._lista_elegida(user, kw) or self._lista(cliente)
         secciones, vendibles = self._catalogo_del_cliente(lista)
+        # 19.0.1.129.71: the price list each price comes from, for the lines
+        # grouped by it; only for gerencia, administración and sistemas
+        from ..models.lista_oculta import ve_lista_oculta
+        origenes = self._origenes(lista, vendibles) if ve_lista_oculta(user) else None
         productos = []
         for seccion, filas in secciones:
             for fila in filas:
                 precio = fila["precio"]
-                productos.append({
+                producto = {
                     "id": fila["id"], "nombre": fila["nombre"], "seccion": seccion or "",
                     "unidad": fila["unidad"], "contiene": fila["contiene"],
                     "precio": precio, "precio_texto": _money(precio) if precio > 0 else "",
-                })
+                }
+                if origenes is not None:
+                    producto["origen"] = origenes.get(fila["id"], "general")
+                productos.append(producto)
         return self._json({
             "ok": True,
             # 19.0.1.129.59: the lines' price can be changed (administración)
@@ -403,6 +410,15 @@ class NuevaVenta(http.Controller):
             # 19.0.1.129.69: the per-sale list chooser (None: not shown)
             "lista_venta": self._lista_venta(user, cliente),
         })
+
+    def _origenes(self, lista, plantilla_ids):
+        """{template id: origin} of the catalog with `lista`
+        (models/origen_precio.py)."""
+        from ..models.origen_precio import origenes_en_lote
+        pedido = self._pedido()
+        plantillas = request.env["product.template"].sudo().browse(list(plantilla_ids))
+        return origenes_en_lote(request.env, lista.sudo(), plantillas,
+                                lambda p: pedido._unidad_de_venta(p).relative_factor)
 
     def _catalogo_del_cliente(self, lista, secciones=None):
         """/pedido's sections with only what «Nueva venta» sells (no

@@ -332,7 +332,9 @@ class Fichas(http.Controller):
         return self._pedido_page(order_id, desde, ok=HECHO.get(hecho, ""))
 
     def _pedido_page(self, order_id, desde="", ok="", error="", status=200, wa=None):
+        from ..models.lista_oculta import ve_lista_oculta
         from ..models.mis_ventas import fila
+        from ..models.origen_precio import agrupar_por_origen
         self._check()
         order = self._get("sale.order", order_id)
         o = order.sudo()
@@ -340,6 +342,7 @@ class Fichas(http.Controller):
         row = fila(o)
         commercial = o.partner_id.commercial_partner_id
         generic = not o.partner_id or o.partner_id.distri_generic_partner
+        ve_listas = ve_lista_oculta(request.env.user)
         lines = []
         for line in o.order_line:
             if line.display_type:
@@ -354,7 +357,13 @@ class Fichas(http.Controller):
                 "precio": _money(line.price_unit),
                 "sub": _money(line.price_subtotal),
                 "falta": cantidad_texto(line.distri_faltante) if line.distri_faltante > 0 else "",
+                "monto": line.price_subtotal,
+                "origen": line._distri_origen() if ve_listas else False,
             })
+        # 19.0.1.129.71: a sale of more than one price list, grouped by it,
+        # only for who sees the hidden lists (gerencia, administración, sistemas)
+        grupos = ve_listas and all(not l["section"] for l in lines) and agrupar_por_origen(
+            lines, monto=lambda l: l["monto"])
         invoices = _readable(request.env["account.move"].browse(o.invoice_ids.ids))
         facturas = [{
             "name": m.name or "Borrador",
@@ -399,6 +408,7 @@ class Fichas(http.Controller):
             "nota": (o.distri_retenido_motivo or "") if o.distri_retenido else "",
             "total": _money(o.amount_total),
             "lines": lines,
+            "grupos": [dict(g, subtotal=_money(g["subtotal"])) for g in grupos or ()],
             "facturas": facturas,
             "entregas": entregas,
             "rutas": rutas,
@@ -530,6 +540,7 @@ class Fichas(http.Controller):
             "saldo": _money(m.amount_residual),
             "posted": m.state == "posted",
             "lines": lines,
+            "grupos": [],
             "pagos": pagos,
             "pedidos": pedidos,
             "acts": acts,

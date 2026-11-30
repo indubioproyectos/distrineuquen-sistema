@@ -287,6 +287,34 @@
     return {total: total, unidades: unidades, productos: productos, presupuestar: presupuestar};
   };
 
+  // 19.0.1.129.71: the lines grouped by the price list of their price, when
+  // they mix lists: [{origen, titulo, filas: [row index], total}] in this
+  // order, or null. The catalog carries `origen` only for gerencia,
+  // administración and sistemas, so nobody else gets headings; a product
+  // made on the spot has none: General, as the sale will price it.
+  var LISTAS = [['distribuidora', 'Lista distribuidora'], ['especial', 'Lista especial'],
+    ['general', 'Lista general']];
+  Lineas.prototype.grupos = function () {
+    var self = this;
+    var con = [];
+    this.filas.forEach(function (f, i) {
+      var p = f.pid && self.porId[f.pid];
+      if (p) { con.push({f: f, i: i, origen: p.origen}); }
+    });
+    if (!con.some(function (x) { return x.origen; })) { return null; }
+    var grupos = LISTAS.map(function (l) {
+      var suyas = con.filter(function (x) { return (x.origen || 'general') === l[0]; });
+      var total = 0;
+      suyas.forEach(function (x) {
+        var n = cantidadValida(x.f.cantidad);
+        var precio = self.precioDe(x.f);
+        if (n && precio > 0) { total += n * precio; }
+      });
+      return {origen: l[0], titulo: l[1], filas: suyas.map(function (x) { return x.i; }), total: total};
+    }).filter(function (g) { return g.filas.length; });
+    return grupos.length > 1 ? grupos : null;
+  };
+
   // the page's shortcuts (by physical key: Alt+letter types other
   // characters on some layouts)
   function atajo(ev) {
@@ -830,7 +858,7 @@
   }
   function pintarFilas() {
     var bloqueada = !!venta;
-    tbody.innerHTML = lineas.filas.map(function (f, i) {
+    var filaHtml = function (f, i) {
       var p = f.pid && lineas.porId[f.pid];
       var n = cantidadValida(f.cantidad);
       if (bloqueada && !p) { return ''; }
@@ -848,7 +876,21 @@
         '<td class="pl-c-sub dn-num" data-sub="' + i + '">' + sub + '</td><td class="pl-c-x">' +
         (bloqueada || !p ? '' : '<button type="button" class="pl-x" data-x="' + i + '" tabindex="-1" ' +
           'aria-label="Quitar ' + h(f.texto) + '">×</button>') + '</td></tr>';
-    }).join('');
+    };
+    // 19.0.1.129.71: a heading and a subtotal per price list (the rows keep
+    // their index: the keyboard and the inputs go by data-i); the rows
+    // without a product (the empty one to type in) after them
+    var grupos = lineas.grupos();
+    if (grupos) {
+      var puestas = {};
+      tbody.innerHTML = grupos.map(function (g) {
+        return '<tr class="pl-grupo"><td></td><td colspan="4"><b>' + h(g.titulo) + '</b></td>' +
+          '<td class="pl-c-sub dn-num" data-grupo-sub="' + g.origen + '">' + plata(g.total) + '</td><td></td></tr>' +
+          g.filas.map(function (i) { puestas[i] = true; return filaHtml(lineas.filas[i], i); }).join('');
+      }).join('') + lineas.filas.map(function (f, i) { return puestas[i] ? '' : filaHtml(f, i); }).join('');
+    } else {
+      tbody.innerHTML = lineas.filas.map(filaHtml).join('');
+    }
     if ($('pl-producto-abrir')) { $('pl-producto-abrir').hidden = bloqueada || !cliente; }
     pintarTotales();
     pintarDrop();
@@ -867,6 +909,10 @@
       var pre = PRECIOS && inputDe(i, 'pre');
       var p = f.pid && lineas.porId[f.pid];
       if (pre && p) { pre.classList.toggle('pl-pre--cambiado', !!lineas.precioCambiado(f) && !p.extra); }
+    });
+    (lineas.grupos() || []).forEach(function (g) {
+      var td = tbody.querySelector('[data-grupo-sub="' + g.origen + '"]');
+      if (td) { td.textContent = plata(g.total); }
     });
     pintarListo();
   }

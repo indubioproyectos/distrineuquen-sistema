@@ -147,6 +147,25 @@ out.errorsNextToTheirField =
 out.layoutChoice = P.elegirVista(null, true) === "planilla" && P.elegirVista(null, false) === "celular" &&
   P.elegirVista("celular", true) === "celular" && P.elegirVista("planilla", false) === "planilla";
 
+// 19.0.1.129.71: the lines grouped by the price list of their price, only
+// when the catalog carries `origen` and the lines mix lists
+{
+  const conOrigen = [
+    { id: 1, nombre: "A", unidad: "U", precio: 100, origen: "general" },
+    { id: 2, nombre: "B", unidad: "U", precio: 50, origen: "distribuidora" },
+    { id: 3, nombre: "C", unidad: "U", precio: 10, origen: "general" },
+  ];
+  const g = new P.Lineas(conOrigen);
+  g.cargar([{ id: 1, cantidad: 2 }, { id: 2, cantidad: 3 }, { id: 3, cantidad: 1 }]);
+  out.listasGroupedInOrderWithSubtotals = same(g.grupos().map((x) => [x.titulo, x.filas, x.total]),
+    [["Lista distribuidora", [1], 150], ["Lista general", [0, 2], 210]]);
+  const uno = new P.Lineas(conOrigen);
+  uno.cargar([{ id: 1, cantidad: 2 }, { id: 3, cantidad: 1 }]);
+  const sin = new P.Lineas(productos);
+  sin.cargar([{ id: 1, cantidad: 1 }, { id: 2, cantidad: 1 }]);
+  out.listasNotGroupedWithOneListOrWithoutOrigin = uno.grupos() === null && sin.grupos() === null;
+}
+
 // ------------------------------------------------------------ the phone page's switch
 
 const xml = read("views/nueva_venta_app.xml");

@@ -20,6 +20,8 @@ a.fi-name{color:var(--dn-primary);text-decoration:none}
   padding:10px 0;border-bottom:1px solid var(--dn-line)}
 .fi-line:last-child{border-bottom:0}
 .fi-line--sec{display:block;font-weight:800;color:var(--dn-muted);padding-top:14px}
+/* 19.0.1.129.71: the subtotal of a price list (views/fichas.xml ficha_lineas) */
+.fi-line--subtotal{font-style:italic;color:var(--dn-muted)}
 .fi-line--pago{grid-template-columns:minmax(0,1fr) auto}
 .fi-line__q{font-weight:800}
 .fi-line__name{display:flex;flex-direction:column;gap:2px;min-width:0;overflow-wrap:anywhere}
@@ -37,6 +39,7 @@ a.fi-name{color:var(--dn-primary);text-decoration:none}
 .fi-edit__f{display:flex;flex-direction:column;gap:2px;font-size:12px;font-weight:700;color:var(--dn-muted)}
 .fi-edit__f .dn-input{min-height:44px;text-align:right}
 .fi-edit__row--out .fi-edit__name{text-decoration:line-through;color:var(--dn-muted)}
+.fi-edit__grupo{display:flex;justify-content:space-between;font-weight:800;color:var(--dn-muted);padding-top:12px}
 .fi-edit__found button{display:flex;justify-content:space-between;gap:8px;width:100%;min-height:44px;padding:8px 4px;
   border:0;border-bottom:1px solid var(--dn-line);background:none;font:inherit;text-align:left;color:var(--dn-ink)}
 @media (max-width:520px){.fi-edit__row{grid-template-columns:1fr 1fr auto}.fi-edit__name{grid-column:1/-1}}

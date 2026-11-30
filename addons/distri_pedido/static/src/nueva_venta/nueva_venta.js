@@ -429,9 +429,31 @@
       : '<p class="nv-meta">Ningún producto coincide.</p>';
   }
 
+  // 19.0.1.129.71: the cart grouped by the price list of each price, with a
+  // subtotal each, when it mixes lists. /nueva-venta/catalogo sends `origen`
+  // only to gerencia, administración and sistemas: nobody else gets headings.
+  // A product made on the spot has none: General, as the sale will price it.
+  var LISTAS = [['distribuidora', 'Lista distribuidora'], ['especial', 'Lista especial'],
+    ['general', 'Lista general']];
+  function gruposDe(ids) {
+    if (!ids.some(function (id) { return porId[id].origen; })) { return null; }
+    var grupos = LISTAS.map(function (l) {
+      var suyos = ids.filter(function (id) { return (porId[id].origen || 'general') === l[0]; });
+      var total = 0;
+      suyos.forEach(function (id) { total += carrito[id] * precioDe(id); });
+      return {titulo: l[1], ids: suyos, total: total};
+    }).filter(function (g) { return g.ids.length; });
+    return grupos.length > 1 ? grupos : null;
+  }
+
   function pintarCarrito() {
     var ids = Object.keys(carrito).filter(function (id) { return carrito[id] > 0 && porId[id]; });
-    $('nv-carrito').innerHTML = ids.map(function (id) { return fila(porId[id], true); }).join('');
+    var filas = function (lista) { return lista.map(function (id) { return fila(porId[id], true); }).join(''); };
+    var grupos = gruposDe(ids);
+    $('nv-carrito').innerHTML = grupos ? grupos.map(function (g) {
+      return '<div class="nv-grupo"><b>' + h(g.titulo) + '</b><span class="dn-num">' + plata(g.total) +
+        '</span></div>' + filas(g.ids);
+    }).join('') : filas(ids);
     $('nv-carrito-vacio').hidden = ids.length > 0;
     var total = 0;
     var unidades = 0;

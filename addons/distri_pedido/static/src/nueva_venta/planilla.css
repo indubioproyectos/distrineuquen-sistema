@@ -204,3 +204,6 @@
 /* 19.0.1.129.59: the «Precio» cell typed over (administración) */
 .pl-pre{text-align:right}
 .pl-pre--cambiado{color:var(--dn-warn-ink,#8a5a00);font-weight:700;border-color:var(--dn-line)}
+
+/* 19.0.1.129.71: a price list heading of the lines (planilla.js grupos) */
+.pl-grupo td{font-weight:800;color:var(--dn-muted);padding-top:10px;border-bottom:1px solid var(--dn-input)}

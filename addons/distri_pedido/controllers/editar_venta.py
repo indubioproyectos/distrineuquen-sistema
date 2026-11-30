@@ -33,6 +33,7 @@ from odoo import fields, http
 from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.http import request
 
+from ..models.origen_precio import agrupar_por_origen
 from ..models.venta_flexible import puede_editar_ventas, venta_flexible_on
 from .kit import kit_context, ui_v2_on
 
@@ -134,6 +135,16 @@ class EditarVenta(http.Controller):
                  "url": volver, "kind": "ghost"}]
         if wizard:
             acts.insert(0, {"key": "confirmar", "label": "Confirmar", "kind": "", "submit": True})
+        from ..models.lista_oculta import ve_lista_oculta
+        ve_listas = ve_lista_oculta(request.env.user)
+        filas = [{
+            "line_id": line.sale_line_id.id or "", "product_id": line.product_id.id,
+            "nombre": line.product_id.sudo().display_name,
+            "cantidad": _numero(line.cantidad, 3), "precio": _numero(line.precio),
+            "monto": line.cantidad * line.precio,
+            "origen": (line.sale_line_id._distri_origen() or "") if ve_listas and line.sale_line_id
+            else "",
+        } for line in wizard.line_ids] if wizard else []
         values = {
             "dn": kit_context("deposito.css", "fichas.css", "editar_venta.js"),
             "o": o,
@@ -142,11 +153,7 @@ class EditarVenta(http.Controller):
                                                 ("Confirmada", not wizard)]},
             "motivos": motivos,
             "w": wizard,
-            "filas": [{
-                "line_id": line.sale_line_id.id or "", "product_id": line.product_id.id,
-                "nombre": line.product_id.sudo().display_name,
-                "cantidad": _numero(line.cantidad, 3), "precio": _numero(line.precio),
-            } for line in wizard.line_ids] if wizard else [],
+            "secciones": self._secciones(filas),
             "cobrado": _numero(wizard.cobrado) if wizard else "",
             "total": _money(wizard.total) if wizard else "",
             "productos_url": here + "/editar/productos",
@@ -158,6 +165,18 @@ class EditarVenta(http.Controller):
         }
         return Fichas()._render("distri_pedido.ficha_editar", "pedido", o, "", values,
                                 status=status)
+
+    @staticmethod
+    def _secciones(filas):
+        """19.0.1.129.71: the rows grouped by the price list of their price
+        (a heading and a subtotal each) when the sale mixes lists and the
+        user sees them (`origen` only for gerencia, administración and
+        sistemas); otherwise one section without a heading."""
+        from ..models.reparto import _money
+        grupos = agrupar_por_origen(filas, monto=lambda f: f["monto"])
+        if not grupos:
+            return [{"titulo": "", "origen": "", "items": filas}]
+        return [dict(g, subtotal=_money(g["subtotal"])) for g in grupos]
 
     def _filas(self, form):
         """The rows of the form: [{line_id | product_id, cantidad, precio}]."""

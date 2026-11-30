@@ -11,6 +11,9 @@
  *   was just added;
  * - «Agregar producto» searches the products on sale (GET <productos>?q=)
  *   and adds the one tapped with the price of the sale's list.
+ * - 19.0.1.129.71: the subtotal of each price list heading (a sale of more
+ *   than one list, for gerencia / administración / sistemas) follows too;
+ *   an added row goes at the end, outside the lists.
  * Rows are built with textContent: nothing of the data is parsed as HTML.
  */
 (function () {
@@ -41,13 +44,23 @@
   function redondo(v) { return Math.round(v * 100) / 100; }
   function campo(row, name) { return row.querySelector('[name="' + name + '"]'); }
 
+  // 19.0.1.129.71: the rows only (a sale of more than one price list has a
+  // heading per list among them, with its subtotal)
+  function lasFilas() { return filas.querySelectorAll('[data-fi-row]'); }
   function suma() {
     var t = 0;
-    Array.prototype.forEach.call(filas.children, function (row) {
-      t += num(campo(row, 'cantidad')) * num(campo(row, 'precio'));
+    var porLista = {};
+    Array.prototype.forEach.call(lasFilas(), function (row) {
+      var monto = num(campo(row, 'cantidad')) * num(campo(row, 'precio'));
+      t += monto;
+      var lista = row.getAttribute('data-origen');
+      if (lista) { porLista[lista] = (porLista[lista] || 0) + monto; }
       row.classList.toggle('fi-edit__row--out', num(campo(row, 'cantidad')) === 0);
       var btn = row.querySelector('[data-fi-sacar]');
       if (btn) { btn.textContent = num(campo(row, 'cantidad')) === 0 && campo(row, 'line_id').value ? 'Dejar' : 'Sacar'; }
+    });
+    Array.prototype.forEach.call(filas.querySelectorAll('[data-fi-subtotal]'), function (el) {
+      el.textContent = plata(redondo(porLista[el.getAttribute('data-fi-subtotal')] || 0));
     });
     return redondo(t);
   }
@@ -147,7 +160,7 @@
       .catch(function () { /* offline: the search just shows nothing */ });
   }
 
-  Array.prototype.forEach.call(filas.children, preparar);
+  Array.prototype.forEach.call(lasFilas(), preparar);
   document.getElementById('fi-agregar').hidden = false;
   filas.addEventListener('click', function (ev) {
     var btn = ev.target.closest ? ev.target.closest('[data-fi-sacar]') : null;

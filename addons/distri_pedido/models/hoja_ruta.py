@@ -27,6 +27,7 @@ from odoo.exceptions import AccessError
 from .ar_phone import ar_national, format_local, split_ar_national
 from .despacho import AR_TZ, first_name
 from .planificacion import day_text, parcels_text
+from .origen_precio import agrupar_por_origen
 from .remito import numero_de_remito
 from .reparto import _money
 from .reparto_cliente import today_ar
@@ -258,6 +259,7 @@ class SaleOrderRemitoPrint(models.Model):
                 "product": move.product_id.with_context(display_default_code=False).display_name,
                 "price": unit,
                 "subtotal": unit * qty,
+                "origen": sale_line._distri_origen() if sale_line else False,
             })
         if not pickings:
             # not packed yet: the order as it was asked
@@ -272,8 +274,17 @@ class SaleOrderRemitoPrint(models.Model):
                         display_default_code=False).display_name,
                     "price": unit,
                     "subtotal": unit * qty,
+                    "origen": line._distri_origen(),
                 })
         total = sum(l["subtotal"] for l in lines)
+        lines = [dict(l, qty_text=_qty(l["qty"]), price_text=_money(l["price"]),
+                      subtotal_text=_money(l["subtotal"])) for l in lines]
+        # 19.0.1.129.71 (owner): a sale with lines of more than one price
+        # list, grouped by it with a subtotal each (models/origen_precio.py);
+        # the customer's document, so shown to whoever prints it
+        groups = [{"titulo": g["titulo"], "lines": g["items"],
+                   "subtotal_text": _money(g["subtotal"])}
+                  for g in agrupar_por_origen(lines) or ()]
         if stop:
             to_collect, debt = _stop_amounts(stop)
             to_collect -= stop.sudo().returns_amount
@@ -292,8 +303,8 @@ class SaleOrderRemitoPrint(models.Model):
             "client_name": partner._distri_app_name(),
             "client": " · ".join(x for x in client if x),
             "delivery": order._distri_delivery_line(stop),
-            "lines": [dict(l, qty_text=_qty(l["qty"]), price_text=_money(l["price"]),
-                           subtotal_text=_money(l["subtotal"])) for l in lines],
+            "lines": lines,
+            "groups": groups,
             "total": _money(total),
             "debt": _money(debt) if debt >= 0 else "%s a favor" % _money(-debt),
             "paid": _money(total - to_collect) if total - to_collect > 0.004 else "",
