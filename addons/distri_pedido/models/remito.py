@@ -74,9 +74,14 @@ class SaleOrderRemito(models.Model):
     _inherit = "sale.order"
 
     def _distri_remitos(self):
-        """Las entregas validadas al cliente, en orden."""
+        """Las entregas validadas al cliente, en orden.
+
+        19.0.1.129.84 (S00595): not a remito zeroed by «Anular venta» (done,
+        nothing delivered): it is no longer shown to anyone.
+        """
         return self.sudo().picking_ids.filtered(
             lambda p: p.picking_type_code == "outgoing" and p.state == "done"
+            and p.move_ids.filtered(lambda m: m.state == "done" and m.quantity)
         ).sorted("id")
 
     def _distri_remitos_texto(self):

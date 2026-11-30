@@ -262,7 +262,9 @@ class SaleOrderRemitoPrint(models.Model):
                 "origen": sale_line._distri_origen() if sale_line else False,
             })
         if not pickings:
-            # not packed yet: the order as it was asked
+            # not packed yet: the order as it was asked (19.0.1.129.84: also
+            # when its only done remito was zeroed by «Anular venta», which
+            # `_distri_remitos` leaves out)
             for line in order.order_line.filtered(lambda l: not l.display_type and l.product_uom_qty):
                 unit = line.price_total / line.product_uom_qty
                 qty = delivered(line, line.product_uom_qty)

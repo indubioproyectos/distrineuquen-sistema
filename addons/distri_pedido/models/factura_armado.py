@@ -13,6 +13,10 @@ en el pedido es lo que se entrega y lo que se factura.
 - Nunca hay dos facturas: si el pedido ya tiene una (a mano o automática,
   en cualquier estado) no se factura de nuevo. El botón "Facturar lo armado"
   solo ignora las canceladas.
+- 19.0.1.129.84 (S00595): al confirmar de nuevo un pedido cancelado
+  («Anular venta», volver a presupuesto, confirmar) tampoco cuentan las
+  canceladas: son de la venta anulada. Una factura viva (borrador o
+  emitida) sigue frenando.
 - Un error al facturar no frena al armador: el armado se termina igual, el
   pedido queda marcado con el motivo y una actividad para administración, y
   se reintenta desde el pedido.
@@ -93,8 +97,11 @@ class SaleOrder(models.Model):
 
     def action_confirm(self):
         resultado = super().action_confirm()
-        # un pedido armado sin cliente que el administrador aprueba
-        self._distri_facturar_armado()
+        # un pedido armado sin cliente que el administrador aprueba.
+        # 19.0.1.129.84: a draft order can only carry a cancelled invoice
+        # from a previous confirmation that was voided (S00595: «Anular
+        # venta», back to quotation, confirmed again), so it does not count
+        self._distri_facturar_armado(contar_canceladas=False)
         return resultado
 
     def write(self, vals):
@@ -106,19 +113,23 @@ class SaleOrder(models.Model):
 
     # ----------------------------------------------------------- factura
 
-    def _distri_facturar_armado(self):
+    def _distri_facturar_armado(self, contar_canceladas=True):
         """Factura sola lo armado. No lanza errores: los deja en el pedido.
 
         Los errores de concurrencia de Postgres sí se propagan, para que Odoo
         reintente la operación entera (el reintento vuelve a pasar por acá).
+        `contar_canceladas=False` (19.0.1.129.84): a cancelled invoice does
+        not stop it, as for the button; a live one always does.
         """
         for pedido in self.sudo():
-            if not pedido._distri_listo_para_facturar() or pedido._distri_tiene_factura():
+            if not pedido._distri_listo_para_facturar() \
+                    or pedido._distri_tiene_factura(contar_canceladas):
                 continue
             try:
                 with self.env.cr.savepoint():
                     # 19.0.1.129.61: the day of a «Ya entregado» sale
-                    pedido._distri_facturar_ahora(fecha=fecha_de_venta_actual())
+                    pedido._distri_facturar_ahora(contar_canceladas,
+                                                  fecha=fecha_de_venta_actual())
             except OperationalError:
                 raise
             except Exception as exc:

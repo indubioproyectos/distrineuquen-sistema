@@ -193,3 +193,4 @@ from . import test_vf_s6
 from . import test_v129_79_nc_repartidor
 from . import test_v129_80_deuda
 from . import test_v129_81_tiene_cuenta
+from . import test_v129_84_reconfirmar
