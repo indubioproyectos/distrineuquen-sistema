@@ -327,7 +327,8 @@ class TestListasV2Pantalla(ListasV2Mixin, HttpCase):
         self.authenticate("gonzalo_lv2", "gonzalo_lv2")
         html = self.url_open("/listas/cigarrillos?todos=1").text
         columnas = re.findall(r'<th scope="col">([^<]*)</th>', html)
-        self.assertEqual(columnas, ["Cigarrillo", "May", "Sarandí 4", "Sarandí 3", "Sarandí 2",
+        # 19.0.1.129.89: no read-only «May» column
+        self.assertEqual(columnas, ["Cigarrillo", "Sarandí 4", "Sarandí 3", "Sarandí 2",
                                     "May cigarrillos", "Especial"])
 
 

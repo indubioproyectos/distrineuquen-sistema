@@ -20,7 +20,7 @@ else gets 403, whatever his role; the model methods check the group again
   (login = CUIT digits, or a generated one), regenerate the password,
   deactivate. The temporary password is shown once, with a WhatsApp link.
 - /listas/carga: the CSV initial load (partner id, category, list name for
-  6), previewed and then applied.
+  6), previewed and then applied. 19.0.1.129.89: out of the navigation.
 """
 from werkzeug.exceptions import Forbidden, NotFound
 
@@ -29,15 +29,22 @@ from odoo.exceptions import AccessError, UserError
 from odoo.http import request
 
 from ..models.listas_distri import (
-    A_REVISAR, CATEGORIAS, CIGARRILLOS, GENERAL, LISTAS_CIGARRILLOS, NOMBRE_CATEGORIA, OTRA,
-    PERSONAL_POR_CLAVE, SIN_CONFIRMAR, TIPOS, ajustes_de, categoria_actual, categoria_de, categoria_de_tipo,
+    A_REVISAR, CATEGORIAS, CIGARRILLOS, ESPECIAL, GENERAL, LISTAS_CIGARRILLOS, LISTAS_SARANDI,
+    NOMBRE_CATEGORIA, OTRA, PERSONAL_POR_CLAVE, SIN_CONFIRMAR, SUFIJO_ESPECIAL, TIPOS, ajustes_de, categoria_actual, categoria_de, categoria_de_tipo,
     especial_de, plata, puede_listas, tipo_de,
 )
 from ..models.lista_confirmada import marca_lista
 from .kit import kit_context, page_nav
 
+# 19.0.1.129.89 (owner): «Carga inicial» is out of the navigation; the
+# /listas/carga route stays
 PESTANAS = (("clientes", "Clientes", "/listas"), ("cigarrillos", "Cigarrillos", "/listas/cigarrillos"),
-            ("accesos", "Accesos web", "/listas/accesos"), ("carga", "Carga inicial", "/listas/carga"))
+            ("accesos", "Accesos web", "/listas/accesos"))
+# 19.0.1.129.89 (owner): the /listas filter without the «… + Especial»
+# combinations, «Precio especial» being a checkbox now. «Especial» alone
+# (General + the checkbox) stays; a «_e» key in the URL still filters.
+CATEGORIAS_FILTRO = [(cat, nombre) for cat, nombre in CATEGORIAS
+                     if cat == ESPECIAL or not cat.endswith(SUFIJO_ESPECIAL)]
 NOMBRE_LISTA_GRILLA = {"lista2": "Sarandí 2", "lista3": "Sarandí 3", "lista4": "Sarandí 4",
                        "maycig": "May cigarrillos"}
 # 19.0.1.129.55 (owner): display order of the grid columns, highest price
@@ -119,7 +126,7 @@ class ListasAccesos(http.Controller):
         # 19.0.1.129.59.1 (#5): only the 200 rows shown are read
         filas, total = Listas._clientes_pagina(q, cat, limite=200)
         return self._page("distri_pedido.listas_clientes_page", "clientes", {
-            "filas": filas, "total": total, "q": q, "cat": cat,
+            "filas": filas, "total": total, "q": q, "cat": cat, "categorias_filtro": CATEGORIAS_FILTRO,
             "n_sin_confirmar": Listas._sin_confirmar_count()})
 
     def _socio(self, socio_id):
@@ -222,9 +229,15 @@ class ListasAccesos(http.Controller):
         grilla = Listas._grilla()
         filas = grilla["filas"]
         visibles = filas if todos else [f for f in filas if self._fila_por_lista(f)]
+        # 19.0.1.129.89 (owner): a row priced only in «May cigarrillos» shows
+        # one note over the Sarandí columns, not three empty boxes that look
+        # like the same price has to be typed three more times
+        visibles = [dict(f, solo_may=bool(f.get("maycig") is not None
+                                           and all(f.get(c) is None for c in LISTAS_SARANDI)))
+                    for f in visibles]
         return self._page("distri_pedido.listas_cigarrillos_page", "cigarrillos", {
             "filas": visibles, "listas": grilla["listas"], "claves": ORDEN_GRILLA,
-            "nombre_lista": NOMBRE_LISTA_GRILLA, "con_may": PERSONAL_POR_CLAVE,
+            "nombre_lista": NOMBRE_LISTA_GRILLA, "sarandi": LISTAS_SARANDI,
             "todos": bool(todos), "ocultos": len(filas) - len(visibles),
             "ok": ok, "error": error})
 

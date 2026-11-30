@@ -4,10 +4,12 @@
        group «Listas y accesos de distribuidores». Kit pages with /deposito's
        top bar (deposito_top, deposito.css) plus static/src/kit/listas.css. -->
 
+  <!-- 19.0.1.129.89 (owner): one segmented control under the one navy
+       header of the three tabs (Clientes, Cigarrillos, Accesos web) -->
   <template id="listas_tabs" name="Listas y accesos: pestañas">
-    <nav class="dp-tabs ls-tabs" aria-label="Secciones">
+    <nav class="ls-seg" aria-label="Secciones de Listas y accesos">
       <t t-foreach="pestanas" t-as="p">
-        <a t-att-href="p[2]" t-att-class="'dp-tab' + (' on' if p[0] == pestana else '')"
+        <a t-att-href="p[2]" t-att-class="'ls-seg__op' + (' on' if p[0] == pestana else '')"
            t-att-aria-current="'page' if p[0] == pestana else None" t-esc="p[1]"/>
       </t>
     </nav>
@@ -37,7 +39,8 @@
       </div>
       <select class="dn-input" name="cat" aria-label="Lista">
         <option value="">Todas las listas</option>
-        <t t-foreach="categorias" t-as="c">
+        <!-- 19.0.1.129.89: no «… + Especial» combinations -->
+        <t t-foreach="categorias_filtro" t-as="c">
           <option t-att-value="c[0]" t-att-selected="'selected' if cat == c[0] else None" t-esc="c[1]"/>
         </t>
         <option t-att-value="a_revisar" t-att-selected="'selected' if cat == a_revisar else None">A revisar</option>
@@ -169,12 +172,12 @@
   <t t-set="manifest" t-value="'/tablero/manifest.webmanifest'"/>
   <t t-call="distri_pedido.dn_head"/>
 </head>
-<body class="dp ls" data-parent="/listas" data-page="listas-cigarrillos">
+<body class="dp ls" data-parent="/tablero" data-page="listas-cigarrillos">
   <t t-call="distri_pedido.deposito_top">
-    <t t-set="volver" t-value="'/listas'"/>
-    <t t-set="kicker" t-value="'Listas y accesos'"/>
-    <t t-set="titulo" t-value="'Precios de cigarrillos'"/>
-    <t t-set="sub" t-value="'Precio de cada cigarrillo en las listas Sarandí 4, 3 y 2 y en May cigarrillos. Lo que no figura acá va a precio General.'"/>
+    <t t-set="volver" t-value="inicio"/>
+    <t t-set="kicker" t-value="'Distri Neuquén · %s' % user.name"/>
+    <t t-set="titulo" t-value="'Listas y accesos'"/>
+    <t t-set="sub" t-value="'Precio de cada cigarrillo por lista'"/>
   </t>
   <main class="dn-main">
     <t t-call="distri_pedido.listas_tabs"/>
@@ -182,11 +185,9 @@
       <input type="hidden" name="csrf_token" t-att-value="csrf_token"/>
       <div class="ls-acciones">
         <button type="submit" class="dn-btn">Guardar cambios</button>
-        <button type="submit" name="usar_todos" value="lista3" class="dn-btn dn-btn--outline">Sarandí 3: copiar precios de los productos viejos «… - lista 3»</button>
-        <button type="submit" name="usar_todos" value="lista4" class="dn-btn dn-btn--outline">Sarandí 4: copiar precios de los productos viejos «… - lista 4»</button>
-        <a class="dn-link" href="/listas/cigarrillos/vincular">Vincular productos May</a>
       </div>
-      <p class="ls-ayuda">Cada casillero es el precio del cigarrillo en esa lista. Los Sarandí van en «Sarandí 2/3/4»; los de un solo precio mayorista (Bold, Corona, Golden, Milenio, Van Kiff, OCB…) en «May cigarrillos», que todo cliente con Sarandí tiene también. Un cliente busca el precio en su Sarandí, después en May cigarrillos, después en May general (si lo tiene) y si no, precio General. «Copiar precios» trae, a la lista elegida, el precio que tenía en el sistema anterior el producto «May … - lista 3» (o «- lista 4») vinculado a cada cigarrillo; los que no tienen producto vinculado no cambian. La columna «Especial» es solo para ver: el precio del bulto (precio General) dividido por sus unidades, redondeado a pesos; se actualiza solo cuando cambia el precio del bulto. La columna «May» es solo para ver: el precio del producto «May …» (farmacia y varios) vinculado al cigarrillo, de donde salen la Lista 3 y la Lista 4; no cambia ningún precio. Se vincula en «Vincular productos May». Nada se guarda hasta tocar un botón.</p>
+      <!-- 19.0.1.129.89 (owner): no «May» column, no «copiar precios» -->
+      <p class="ls-ayuda">Cada casillero es el precio del cigarrillo en esa lista. Sarandí 2, 3 y 4 tienen cada una su precio. «May cigarrillos» es una sola columna: el precio de los que tienen un solo precio mayorista (Bold, Corona, Golden, Milenio, Van Kiff, OCB…), que vale para todo cliente con Sarandí; se carga una sola vez, acá. Un cliente busca el precio en su Sarandí, después en May cigarrillos, después en May general (si lo tiene) y si no, precio General. La columna «Especial» es solo para ver: el precio del bulto (precio General) dividido por sus unidades, redondeado a pesos. Nada se guarda hasta tocar «Guardar cambios».</p>
       <p class="ls-ayuda">
         <t t-if="todos">Se muestran todos los productos de la categoría. <a class="dn-link" href="/listas/cigarrillos">Ver solo los que tienen precio por lista</a></t>
         <t t-elif="ocultos"><t t-esc="ocultos"/> producto(s) más van a precio General y no se muestran. <a class="dn-link" href="/listas/cigarrillos?todos=1">Ver todos</a></t>
@@ -195,7 +196,6 @@
         <table class="ls-tabla ls-tabla--grilla">
           <thead><tr>
             <th scope="col">Cigarrillo</th>
-            <th scope="col">May</th>
             <t t-foreach="claves" t-as="clave"><th scope="col" t-esc="nombre_lista[clave]"/></t>
             <th scope="col">Especial</th>
           </tr></thead>
@@ -209,26 +209,21 @@
                 </label>
                 <small class="ls-meta">Sin precio en las listas del cliente: precio General</small>
               </th>
-              <td class="ls-celda-may" data-label="May">
-                <t t-set="suelto" t-value="f['may']"/>
-                <span t-if="suelto" class="ls-may-precio" t-att-title="suelto['nombre']"><t t-esc="plata(suelto['precio'])"/>
-                  <small class="ls-meta ls-may-nombre" t-esc="suelto['nombre']"/></span>
-                <small t-else="" class="ls-meta">sin producto May</small>
+              <!-- 19.0.1.129.89: priced only in May cigarrillos, one note
+                   over the three Sarandí columns -->
+              <td t-if="f['solo_may']" class="ls-celda-solo-may" t-att-colspan="len(sarandi)"
+                  data-label="Sarandí 2/3/4">
+                <small class="ls-meta">Sarandí 2, 3 y 4 usan el precio de May cigarrillos.</small>
               </td>
-              <td t-foreach="claves" t-as="clave" t-att-data-label="nombre_lista[clave]">
-                <t t-set="valor" t-value="f[clave]"/>
-                <input type="hidden" t-att-name="'o_%s_%s' % (clave, f['id'])" t-att-value="num(valor)"/>
-                <input class="dn-input ls-precio" inputmode="decimal" t-att-name="'p_%s_%s' % (clave, f['id'])"
-                       t-att-value="num(valor)" t-att-placeholder="'sin precio'"
-                       t-att-aria-label="'%s, %s' % (f['nombre'], nombre_lista[clave])"/>
-                <t t-if="clave in con_may">
-                  <t t-set="may" t-value="f['may_' + clave]"/>
-                  <small t-if="may" class="ls-may">May: <t t-esc="plata(may['precio'])"/>
-                    <button type="submit" name="usar" t-att-value="'%s:%s' % (clave, f['id'])" class="ls-usar"
-                            t-att-title="may['nombre']">usar precio del producto May</button></small>
-                  <small t-else="" class="ls-meta">sin producto May</small>
-                </t>
-              </td>
+              <t t-foreach="claves" t-as="clave">
+                <td t-if="not (f['solo_may'] and clave in sarandi)" t-att-data-label="nombre_lista[clave]">
+                  <t t-set="valor" t-value="f[clave]"/>
+                  <input type="hidden" t-att-name="'o_%s_%s' % (clave, f['id'])" t-att-value="num(valor)"/>
+                  <input class="dn-input ls-precio" inputmode="decimal" t-att-name="'p_%s_%s' % (clave, f['id'])"
+                         t-att-value="num(valor)" t-att-placeholder="'sin precio'"
+                         t-att-aria-label="'%s, %s' % (f['nombre'], nombre_lista[clave])"/>
+                </td>
+              </t>
               <!-- 19.0.1.129.70: read only, derived from the bulk -->
               <td class="ls-celda-esp" data-label="Especial">
                 <span t-if="f['especial'] is not None" t-esc="plata(f['especial'])"/>
@@ -312,11 +307,11 @@
   <t t-set="manifest" t-value="'/tablero/manifest.webmanifest'"/>
   <t t-call="distri_pedido.dn_head"/>
 </head>
-<body class="dp ls" data-parent="/listas" data-page="listas-accesos">
+<body class="dp ls" data-parent="/tablero" data-page="listas-accesos">
   <t t-call="distri_pedido.deposito_top">
-    <t t-set="volver" t-value="'/listas'"/>
-    <t t-set="kicker" t-value="'Listas y accesos'"/>
-    <t t-set="titulo" t-value="'Accesos web'"/>
+    <t t-set="volver" t-value="inicio"/>
+    <t t-set="kicker" t-value="'Distri Neuquén · %s' % user.name"/>
+    <t t-set="titulo" t-value="'Listas y accesos'"/>
     <t t-set="sub" t-value="'Clientes con lista oculta: quién puede entrar a ver sus precios'"/>
   </t>
   <main class="dn-main">
