@@ -436,13 +436,16 @@ class TestCatalogoAgilSync(AgilMixin, TransactionCase):
                           "item_ids": [Command.create({
                               "applied_on": "3_global", "compute_price": "formula",
                               "base": "pricelist", "base_pricelist_id": oculta.id})]})
-        self._sync()
+        # 19.0.1.129.91: without its «May» row (that one prices the base row
+        # in «May general», test_may_general_agil.py)
+        productos = [GALLETITA, BULTO, CIGARRILLO]
+        self._sync(storefront(productos))
         moneda = self.env.company.currency_id
         listas = Pricelist.search([]).filtered(lambda l: l.currency_id == moneda)
         self.assertIn(general, listas)
-        temporales = [self._temporal(p) for p in PRODUCTOS]
+        temporales = [self._temporal(p) for p in productos]
         for lista in listas:
-            for producto, fila in zip(temporales, PRODUCTOS):
+            for producto, fila in zip(temporales, productos):
                 for cantidad in (1.0, 6.0, 120.0):
                     self.assertEqual(
                         lista._get_product_price(producto.product_variant_id, cantidad),
@@ -564,10 +567,13 @@ class TestCatalogoAgilPagina(PedidoAbiertoMixin, AgilMixin, HttpCase):
 
     def test_distribuidora_y_revendedor_ven_el_precio_de_agilpedido(self):
         self._switch("1")
-        for login in ("distri_agil", "revende_agil"):
+        # 19.0.1.129.91: the reseller's list is based on «May general», which
+        # prices Galletita at its «May» row (models/may_general_agil.py)
+        for login, precio in (("distri_agil", "1234.5"), ("revende_agil", "1000.0")):
             self.authenticate(login, login)
             html = self._html()
-            self.assertIn('data-id="%s" data-precio="1234.5"' % self.galletita.id, html, login)
+            self.assertIn('data-id="%s" data-precio="%s"' % (self.galletita.id, precio), html,
+                          login)
             self.assertIn('data-id="%s" data-precio="1000.0"' % self._temporal(MAY).id, html)
             self.assertNotIn("data-may", html, "no DISTRIBUIDORAS section: AgilPedido has none")
             self.assertNotIn("3333", html)

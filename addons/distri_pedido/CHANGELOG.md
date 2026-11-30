@@ -1704,3 +1704,25 @@ partner id; «Crear acceso» uses it instead of the CUIT and fails loudly
 when the login is taken. The 129.90 migration creates the missing portal
 users (random password, never shown) and renames the existing ones,
 keeping password and active state; taken logins are skipped and logged.
+
+## 19.0.1.129.91
+
+19.0.1.129.91 (owner, option A, 30/11/2026): «May general» fed from the
+AgilPedido «May …» rows.
+
+AgilPedido has no price lists: the wholesale price is a row of its own whose
+name starts with «May » («May Actron 400 x 10» = «Actron 400 x 10» at the
+wholesale price). At the end of every catalog sync (catalogo_agil.py
+_distri_aplicar) each visible «May X» row whose base row «X» is visible too
+(same name once «May » is dropped, compared without accents, case or
+punctuation; AgilPedido ids carry no codigo, so the name is the only key)
+gives the temporary product of «X» one fixed rule in «May general» at the
+«May X» price.
+
+The sync owns the «May general» rules on temporary AgilPedido products only:
+it creates, updates and removes them. Rules on archived products (the legacy
+rules of the products the temporary catalog replaced) price nothing, so they
+are removed and logged. Any other rule (a regular product, a category) is
+never touched. A «May» row without exactly one base row is listed in the
+run's detail, with the closest base name when there is one. General prices,
+orders and invoices are never touched.

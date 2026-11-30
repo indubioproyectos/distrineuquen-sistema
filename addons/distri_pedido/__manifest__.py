@@ -1,7 +1,7 @@
 {
     "name": "Distri Neuquen - Toma de pedidos",
     "summary": "Carga de pedidos en una sola pantalla, sin login",
-    "version": "19.0.1.129.90",
+    "version": "19.0.1.129.91",
     "license": "LGPL-3",
     # Per-version notes: CHANGELOG.md (Odoo 19 ignores a manifest over
     # 102,400 characters, so they must not grow here again).
