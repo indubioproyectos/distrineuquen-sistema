@@ -486,6 +486,14 @@
       </section>
       <h2 class="dn-label">Fecha y cobro</h2>
       <section class="dn-card fi-card">
+        <!-- 19.0.1.129.85: where the sale is delivered, among the customer's addresses -->
+        <div class="dn-field" t-if="entregas">
+          <label for="fi-entrega">Punto de venta / Entrega</label>
+          <select id="fi-entrega" class="dn-input" name="entrega" required="required">
+            <option t-foreach="entregas" t-as="e" t-att-value="e['id']" t-att-selected="'selected' if e['on'] else None" t-esc="e['nombre']"/>
+          </select>
+          <p class="dp-meta">Las direcciones nuevas se cargan en Contactos.</p>
+        </div>
         <div class="dn-field">
           <label for="fi-fecha">Fecha de la venta</label>
           <input id="fi-fecha" class="dn-input" name="fecha" type="date" required="required" t-att-value="w.fecha"/>

@@ -17,6 +17,9 @@
           <group>
             <field name="order_id" options="{'no_open': True}"/>
             <field name="partner_id" options="{'no_open': True}"/>
+            <!-- 19.0.1.129.85: where the sale is delivered -->
+            <field name="entrega_id" options="{'no_create': True, 'no_open': True}"
+                   context="{'show_address': 1}" required="1"/>
             <field name="fecha"/>
           </group>
           <group>

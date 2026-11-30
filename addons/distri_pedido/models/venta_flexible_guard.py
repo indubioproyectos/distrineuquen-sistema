@@ -16,6 +16,12 @@ kit), the credit note and the stock return of a real «Devolver»
 circuit. Flag OFF: nothing here applies and the 129.49 lock
 (models/bloqueo_factura.py) answers as before.
 
+19.0.1.129.85: the customer and the delivery address of an order whose
+voucher is live change only in the writer too (`cambios["entrega"]`). A
+write that leaves them as they are passes; an order with no live voucher
+(a web order getting its customer, a voided sale confirmed again) is not
+touched.
+
 Nothing here writes data: it only refuses.
 """
 from odoo import api, models
@@ -37,6 +43,11 @@ PEDIDO = (
 CANCELAR = (
     "El pedido %s ya salió del depósito o tiene su comprobante: no se cancela desde acá. Para "
     "corregirlo usá «Volver a borrador» (Editar venta); para dejarlo sin efecto, «Anular venta».")
+ENTREGA = (
+    "El pedido %s ya tiene su comprobante: el punto de entrega se cambia con «Volver a "
+    "borrador» (Editar venta), que corrige también el remito y el comprobante. El cliente de "
+    "una venta no se cambia desde acá.")
+CAMPOS_ENTREGA = ("partner_id", "partner_shipping_id")
 CAMPOS_COMPROBANTE = {"invoice_line_ids", "line_ids", "invoice_date", "date", "partner_id"}
 CAMPOS_ASIENTO = {"quantity", "price_unit", "discount", "product_id", "tax_ids", "debit",
                   "credit", "balance", "amount_currency"}
@@ -102,6 +113,15 @@ class SaleOrderGuardia(models.Model):
         return self.sudo()._distri_editar_comprobante().filtered(
             lambda m: m.state == "posted" and m.payment_state != "reversed"
             and m._distri_factura_circuito())
+
+    def write(self, vals):
+        if guardia(self.env) and any(name in vals for name in CAMPOS_ENTREGA):
+            for order in self.sudo().filtered(lambda o: o.state == "sale"):
+                cambia = any(name in vals and order[name].id != (int(vals[name] or 0) or False)
+                             for name in CAMPOS_ENTREGA)
+                if cambia and order._distri_comprobante_vivo():
+                    raise UserError(ENTREGA % order.name)
+        return super().write(vals)
 
     def _action_cancel(self):
         if guardia(self.env):

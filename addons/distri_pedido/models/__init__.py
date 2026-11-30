@@ -121,6 +121,7 @@ from . import venta_flexible_pantalla
 from . import venta_flexible_guard
 from . import venta_flexible_anular
 from . import venta_flexible_texto
+from . import venta_flexible_entrega
 from . import origen_precio
 from . import nota_credito_repartidor
 from . import deuda_alerta

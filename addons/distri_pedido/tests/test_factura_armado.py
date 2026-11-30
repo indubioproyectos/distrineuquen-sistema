@@ -219,6 +219,13 @@ class TestFacturaArmado(RepartoMixin, AccountTestInvoicingCommon):
 
         # doble toque, reasignacion del cliente, reintento: nunca otra
         self.assertEqual(order.with_user(self.armador).sudo().distri_terminar(2), "")
+        # 19.0.1.129.85: with venta_flexible ON the customer of an invoiced
+        # order changes only in «Editar venta»; the trigger is checked OFF
+        Param = self.env["ir.config_parameter"].sudo()
+        Param.set_param("distri_pedido.venta_flexible", "1")
+        with self.assertRaisesRegex(UserError, "Editar venta"):
+            order.partner_id = self.partner_b
+        Param.set_param("distri_pedido.venta_flexible", "0")
         order.partner_id = self.partner_b
         order._distri_facturar_armado()
         self.assertEqual(len(self._facturas(order)), 1)

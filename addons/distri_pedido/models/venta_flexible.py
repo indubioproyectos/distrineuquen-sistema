@@ -71,6 +71,10 @@ order's lines: a return stays in its own credit note and stock return, so a
 line is not left below what came back nor repriced. What still refuses is
 what somebody is writing at this moment: an order being packed, or handed
 to another route.
+
+19.0.1.129.85 (owner, 30/11): `entrega`, where the sale is delivered: one of
+the customer's own addresses (models/venta_flexible_entrega.py). The
+customer itself is still not changed here.
 """
 import hashlib
 from contextlib import contextmanager
@@ -117,7 +121,7 @@ def fecha_de_venta_actual():
 # ---------------------------------------------------------------- 19.0.1.129.62
 
 _ESCRIBIENDO = ContextVar("distri_escribiendo_venta", default=False)
-CAMBIOS = ("lineas", "fecha", "cobrado", "anular")
+CAMBIOS = ("lineas", "fecha", "cobrado", "anular", "entrega")
 FIJO = "El registro de una venta editada no se cambia ni se borra."
 
 
@@ -191,8 +195,9 @@ class SaleOrderVentaFlexible(models.Model):
     def distri_editar_venta(self, cambios, motivo="", huella=""):
         """Change this sale: `cambios["lineas"]` is a list of
         {"line_id" or "product_id", "cantidad", "precio"}; a line that is not
-        named stays as it is. `cambios["fecha"]` is the day of the sale and
-        `cambios["cobrado"]` what was collected for it. All or nothing.
+        named stays as it is. `cambios["fecha"]` is the day of the sale,
+        `cambios["cobrado"]` what was collected for it and `cambios["entrega"]`
+        the address it is delivered at (129.85). All or nothing.
         "avisos" in the answer: what the user has to be told."""
         cambios = cambios or {}
         self.sudo()._distri_bloquear()
@@ -209,26 +214,31 @@ class SaleOrderVentaFlexible(models.Model):
             return order._distri_editar_anular(motivo)
         plan = order._distri_editar_plan(cambios)
         cobrar = plan["cobrado"] is not None
-        if not plan["lineas"] and not plan["fecha"] and not cobrar:
+        # 129.85: only the delivery point changes: no money is touched
+        dinero = bool(plan["lineas"] or plan["fecha"] or cobrar)
+        if not dinero and not plan["entrega"]:
             return {"ok": True, "cambios": 0}
-        avisos, pago = order._distri_editar_cobro_fijo(), []
+        avisos, pago, lines = order._distri_editar_cobro_fijo() if dinero else [], [], []
         with self.env.cr.savepoint(), escribiendo():
-            # a payment from before 129.64, found by its memo, now knows its sale
-            order._distri_editar_pagos().filtered(
-                lambda p: not p.distri_sale_order_id).distri_sale_order_id = order
-            creditos = order._distri_editar_desimputar()
-            lines = [order._distri_editar_linea(*item) for item in plan["lineas"]]
-            if lines or plan["fecha"]:
-                order._distri_editar_publicar(lines, plan["fecha"])
-            if plan["fecha"]:
-                order._distri_editar_fechar(plan["fecha"])
-            if cobrar:
-                pago = [order._distri_editar_cobrar(plan["cobrado"])]
-            order._distri_editar_imputar(creditos)
-            order._distri_editar_visitas(plan["antes"]["total"])
+            if dinero:
+                # a payment from before 129.64, found by its memo, now knows its sale
+                order._distri_editar_pagos().filtered(
+                    lambda p: not p.distri_sale_order_id).distri_sale_order_id = order
+                creditos = order._distri_editar_desimputar()
+                lines = [order._distri_editar_linea(*item) for item in plan["lineas"]]
+                if lines or plan["fecha"]:
+                    order._distri_editar_publicar(lines, plan["fecha"])
+                if plan["fecha"]:
+                    order._distri_editar_fechar(plan["fecha"])
+                if cobrar:
+                    pago = [order._distri_editar_cobrar(plan["cobrado"])]
+                order._distri_editar_imputar(creditos)
+                order._distri_editar_visitas(plan["antes"]["total"])
+            if plan["entrega"]:
+                avisos += order._distri_editar_entregar(plan["entrega"])
             order._distri_editar_aviso(plan["antes"], motivo, avisos + pago)
-        return dict({"ok": True, "cambios": len(lines) + bool(plan["fecha"]) + cobrar},
-                    **({"avisos": avisos} if avisos else {}))
+        return dict({"ok": True, "cambios": len(lines) + bool(plan["fecha"]) + cobrar
+                     + bool(plan["entrega"])}, **({"avisos": avisos} if avisos else {}))
 
     def _distri_editar_dia(self, cambios):
         """The new day of the sale; None when it stays as it is."""
@@ -243,6 +253,8 @@ class SaleOrderVentaFlexible(models.Model):
                                      line.price_unit)
                            for line in self.order_line if not line.display_type},
                 "total": voucher.amount_total, "fecha": voucher.invoice_date,
+                # 129.85: customer and delivery point
+                "entrega": (self.partner_id.id, self.partner_shipping_id.id),
                 # what was collected for this sale; with no payment of its
                 # own, what other payments cover of its voucher
                 "cobrado": sum(pagos.mapped("amount")) if pagos
@@ -251,11 +263,13 @@ class SaleOrderVentaFlexible(models.Model):
     def _distri_editar_plan(self, cambios):
         """{"lineas": [(line, quantity, price)] that change, "cobrado": what
         its payment has to read or None, "fecha": the new day or None,
-        "antes": the sale now, "huella": its fingerprint}."""
+        "entrega": the new delivery point or None, "antes": the sale now,
+        "huella": its fingerprint}."""
         antes = self._distri_editar_foto()
         return {"lineas": self._distri_editar_lineas_plan(cambios),
                 "cobrado": self._distri_editar_cobro_plan(cambios),
-                "fecha": self._distri_editar_dia(cambios), "antes": antes,
+                "fecha": self._distri_editar_dia(cambios),
+                "entrega": self._distri_editar_entrega_plan(cambios), "antes": antes,
                 "huella": self._distri_editar_huella(antes)}
 
     @staticmethod
@@ -267,11 +281,13 @@ class SaleOrderVentaFlexible(models.Model):
         lines that change; a new product comes as its id instead of a line."""
         if "partner_id" in cambios or "cliente" in cambios:
             raise UserError("El cliente de una venta no se cambia: anulá la venta y cargala "
-                            "de nuevo para el otro cliente.")
+                            "de nuevo para el otro cliente. El punto de entrega sí se cambia, "
+                            "entre las direcciones del mismo cliente.")
         if cambios.get("anular"):
             raise UserError("Para dejar la venta sin mercadería usá «Anular venta».")
         if set(cambios) - set(CAMBIOS):
-            raise UserError("De una venta se cambian los productos, la fecha y lo cobrado.")
+            raise UserError("De una venta se cambian los productos, la fecha, lo cobrado y el "
+                            "punto de entrega.")
         from .bloqueo_factura import es_bien  # here: that module's imports reach this one
         lines = self.order_line.filtered(lambda l: not l.display_type)
         final = {line.id: line.product_uom_qty for line in lines if es_bien(line.product_id)}
@@ -406,6 +422,12 @@ class SaleOrderVentaFlexible(models.Model):
                                    ("fecha", "Fecha", lambda d: d.strftime("%d/%m/%Y"))):
             a, b = ver(antes[clave]), ver(ahora[clave])
             filas.append("%s: %s" % (nombre, a if a == b else "%s → %s" % (a, b)))
+        if antes["entrega"][1] != ahora["entrega"][1]:
+            from .venta_flexible_entrega import entrega_nombre
+            Partner = self.env["res.partner"].sudo()
+            filas.append("Entrega en: %s → %s" % (
+                entrega_nombre(Partner.browse(antes["entrega"][1])) or "sin dirección",
+                entrega_nombre(Partner.browse(ahora["entrega"][1]))))
         filas += avisos
         motivo = " ".join((motivo or "").split())[:250]
         if motivo:

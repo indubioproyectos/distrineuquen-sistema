@@ -76,7 +76,13 @@ class TestV12984Reconfirmar(VfS5bMixin, VfSuCommon):
         # never a second one: every trigger skips a live voucher
         order._distri_facturar_armado(contar_canceladas=False)
         order._distri_facturar_armado()
+        # 129.85: flag ON, the customer of an invoiced order changes only in
+        # «Editar venta»; the partner-write trigger is checked with it OFF
+        with self.assertRaisesRegex(UserError, "Editar venta"):
+            order.partner_id = self.cliente
+        self._flag("0")
         order.partner_id = self.cliente
+        self._flag()
         self.env.invalidate_all()
         self.assertEqual(self._live(order), live)
         with self.assertRaisesRegex(UserError, "ya tiene factura"):

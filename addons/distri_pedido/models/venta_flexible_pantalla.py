@@ -24,6 +24,10 @@ No preview, no confirmation question, no mandatory reason (owner, 29/11).
 (controllers/editar_venta.py, /pedidos/<id>/editar). The kit page opens this
 wizard (`_distri_editar_abrir`), loads what was typed on it
 (`_distri_cargar`) and presses its «Confirmar»: no rule lives there.
+
+19.0.1.129.85: «Punto de venta / Entrega», the customer's own addresses
+(models/venta_flexible_entrega.py); the current one by default. New
+addresses are still made in Contactos.
 """
 from urllib.parse import quote
 
@@ -109,6 +113,7 @@ class SaleOrderVolverABorrador(models.Model):
             "order_id": order.id, "fecha": plan["antes"]["fecha"],
             "cobrado": plan["antes"]["cobrado"], "huella": plan["huella"],
             "cobrado_fijo": order._distri_editar_cobro_motivo() or False,
+            "entrega_id": order.partner_shipping_id.id,
             "line_ids": [Command.create({
                 "sale_line_id": line.id, "product_id": line.product_id.id,
                 "cantidad": line.product_uom_qty, "precio": line.price_unit})
@@ -138,7 +143,16 @@ class VentaEditarWizard(models.TransientModel):
 
     order_id = fields.Many2one("sale.order", string="Venta", required=True, readonly=True,
                                ondelete="cascade")
-    partner_id = fields.Many2one(related="order_id.partner_id", string="Cliente")
+    # 129.85: the customer is the commercial partner, also for an order left
+    # with one of its contacts as the customer (S00595)
+    partner_id = fields.Many2one(related="order_id.partner_id.commercial_partner_id",
+                                 string="Cliente")
+    entrega_id = fields.Many2one(
+        "res.partner", string="Punto de venta / Entrega",
+        domain="['|', ('id', '=', partner_id), '&', ('id', 'child_of', partner_id), "
+               "('type', 'in', ['delivery', 'other', 'contact'])]",
+        help="Dónde se entrega la venta: el cliente o una de sus direcciones. Las direcciones "
+             "nuevas se cargan en Contactos.")
     currency_id = fields.Many2one(related="order_id.currency_id")
     line_ids = fields.One2many(WIZARD + ".line", "wizard_id", string="Productos")
     fecha = fields.Date(string="Fecha de la venta", required=True)
@@ -175,11 +189,12 @@ class VentaEditarWizard(models.TransientModel):
         if not self._cobrado_es_el_total():
             self.cobrado_sigue = False
 
-    def _distri_cargar(self, filas, fecha, cobrado, sigue, motivo, huella):
+    def _distri_cargar(self, filas, fecha, cobrado, sigue, motivo, huella, entrega=None):
         """129.68: what the kit page posted, on this wizard as the form
         would have left it. `filas`: [{line_id | product_id, cantidad,
         precio}]; a line of the sale that did not come back leaves it.
-        `huella` is the one of the screen the user was looking at.
+        `huella` is the one of the screen the user was looking at;
+        `entrega` the delivery point chosen (129.85), None to keep it.
         «Cobrado» follows the total while the screen said so (`sigue`) and
         the amount is still the one it opened with or the new total; any
         other amount is what the user typed."""
@@ -201,8 +216,14 @@ class VentaEditarWizard(models.TransientModel):
                 comandos.append(Command.create(dict(valores, product_id=fila["product_id"])))
         comandos += [Command.delete(line.id) for line in self.line_ids - vistas]
         abierto = self.cobrado
-        self.write({"line_ids": comandos, "fecha": fecha, "motivo": motivo or False,
-                    "huella": huella})
+        vals = {"line_ids": comandos, "fecha": fecha, "motivo": motivo or False,
+                "huella": huella}
+        if entrega:
+            partner = self.env["res.partner"].sudo().browse(entrega).exists()
+            if not partner:
+                raise UserError("Esa dirección de entrega no existe: abrí la venta de nuevo.")
+            vals["entrega_id"] = partner.id
+        self.write(vals)
         if self.cobrado_fijo:
             return
         compare = self.currency_id.compare_amounts
@@ -224,6 +245,8 @@ class VentaEditarWizard(models.TransientModel):
         cambios = {"lineas": lineas, "fecha": self.fecha}
         if not self.cobrado_fijo:
             cambios["cobrado"] = self.cobrado
+        if self.entrega_id:
+            cambios["entrega"] = self.entrega_id.id
         res = self.order_id.distri_editar_venta(
             cambios, motivo=self.motivo or "", huella=self.huella or "")
         if not res.get("avisos"):

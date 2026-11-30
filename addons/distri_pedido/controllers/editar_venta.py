@@ -12,6 +12,9 @@ edición total» (403 for the rest).
                                           products on sale with the price of
                                           the sale's list
 
+19.0.1.129.85: «Punto de venta / Entrega», a select of the customer's own
+addresses (`sale.order._distri_entrega_opciones`).
+
 Nothing of the sale is decided here. The page is the kit face of the
 backend dialog (`distri.venta.editar.wizard`, models/
 venta_flexible_pantalla.py): GET opens that wizard and draws it, POST loads
@@ -122,6 +125,7 @@ class EditarVenta(http.Controller):
         """The screen: the wizard as it is (just opened, or with what was
         typed), or why the sale cannot be edited."""
         from ..models.reparto import _money
+        from ..models.venta_flexible_entrega import entrega_nombre
         from .fichas import Fichas
         o, motivos = order.sudo(), []
         if wizard is None:
@@ -155,6 +159,8 @@ class EditarVenta(http.Controller):
             "w": wizard,
             "secciones": self._secciones(filas),
             "cobrado": _numero(wizard.cobrado) if wizard else "",
+            "entregas": [{"id": p.id, "nombre": entrega_nombre(p), "on": p == wizard.entrega_id}
+                         for p in order._distri_entrega_opciones()] if wizard else [],
             "total": _money(wizard.total) if wizard else "",
             "productos_url": here + "/editar/productos",
             "action": here + "/editar",
@@ -211,13 +217,14 @@ class EditarVenta(http.Controller):
             filas = self._filas(form)
             fecha = fields.Date.to_date(form.get("fecha") or "") or wizard.fecha
             cobrado = _leer(form.get("cobrado"))
+            entrega = int(form.get("entrega") or 0) or None
         except (ValueError, TypeError):
             return self._page(order, wizard, desde, error=NO_NUMEROS, status=400)
         try:
             # what was typed stays on the wizard, so a refusal shows it again
             wizard._distri_cargar(filas, fecha, cobrado, form.get("sigue") == "1",
                                   " ".join((form.get("motivo") or "").split())[:250],
-                                  form.get("huella") or "")
+                                  form.get("huella") or "", entrega=entrega)
             with request.env.cr.savepoint():
                 res = wizard.action_confirmar()
         except (UserError, AccessError, ValidationError) as exc:
