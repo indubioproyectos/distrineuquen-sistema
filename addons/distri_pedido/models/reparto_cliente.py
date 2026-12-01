@@ -186,14 +186,17 @@ class ResPartnerDelivery(models.Model):
         document present in both sources (same number and same amount,
         models/cuenta.py clave_documento) counts once, and the live one from
         Odoo wins. Returns reported by the driver and not settled yet
-        («Devolución informada») are already subtracted.
+        («Devolución informada») are already subtracted. 19.0.1.129.97: the
+        items of the customer's shops count too (models/cuenta_local.py).
         """
         self.ensure_one()
         partner = self.commercial_partner_id
         from .caja_v2 import debt_account_ids
+        from .cuenta_local import account_family_ids
+        family = account_family_ids(partner)
 
         lines = self.env["account.move.line"].sudo().search([
-            ("partner_id", "=", partner.id),
+            ("partner_id", "in", family),
             ("parent_state", "=", "posted"),
             ("account_id.account_type", "=", "asset_receivable"),
             # 19.0.1.129.27: «Deudores varios» (employees' debts) is no sale
@@ -203,7 +206,7 @@ class ResPartnerDelivery(models.Model):
         seen.discard(None)
         balance = sum(lines.mapped("debit")) - sum(lines.mapped("credit"))
         for mov in self.env["distri.cuenta.movimiento"].sudo().with_context(active_test=True).search([
-                ("partner_id", "=", partner.id)]):
+                ("partner_id", "in", family)]):
             if clave_documento(mov.comprobante, mov.debe, mov.haber) not in seen:
                 balance += (mov.debe or 0.0) - (mov.haber or 0.0)
         provisional = self.env["distri.route.return"]._distri_provisional_for(partner)

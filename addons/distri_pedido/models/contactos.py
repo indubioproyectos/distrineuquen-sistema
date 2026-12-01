@@ -243,12 +243,16 @@ class ResPartnerContactos(models.Model):
         (not «Deudores varios») plus the imported history, a document in
         both counted once (clave_documento, the live one wins), minus the
         returns reported and not settled yet. Three queries for the whole
-        page instead of three per customer."""
+        page instead of three per customer. 19.0.1.129.97: a shop's items
+        count for its customer too (models/cuenta_local.py)."""
         ids = sorted({int(i) for i in partner_ids if i})
         if not ids:
             return {}
         from .caja_v2 import debt_account_ids
+        from .cuenta_local import account_owners
         env = self.env
+        owners = account_owners(env, ids)
+        members = sorted(owners)
         env["account.move.line"].flush_model()
         env["account.move"].flush_model(["name", "state"])
         env["distri.cuenta.movimiento"].flush_model()
@@ -260,14 +264,15 @@ class ResPartnerContactos(models.Model):
               JOIN account_account a ON a.id = l.account_id
              WHERE l.partner_id = ANY(%s) AND l.parent_state = 'posted'
                AND a.account_type = 'asset_receivable' AND NOT (l.account_id = ANY(%s))""",
-                   [ids, debt_account_ids(env) or [0]])
+                   [members, debt_account_ids(env) or [0]])
         balance = dict.fromkeys(ids, 0.0)
         debit, credit = dict.fromkeys(ids, 0.0), dict.fromkeys(ids, 0.0)
         seen = {i: set() for i in ids}
-        for partner_id, name, line_debit, line_credit in cr.fetchall():
-            debit[partner_id] += line_debit or 0.0
-            credit[partner_id] += line_credit or 0.0
-            seen[partner_id].add(clave_documento(name, line_debit, line_credit))
+        for member_id, name, line_debit, line_credit in cr.fetchall():
+            for partner_id in owners[member_id]:
+                debit[partner_id] += line_debit or 0.0
+                credit[partner_id] += line_credit or 0.0
+                seen[partner_id].add(clave_documento(name, line_debit, line_credit))
         for partner_id in ids:
             # summed apart, as sum(debit) - sum(credit) in the one-by-one rule
             balance[partner_id] = debit[partner_id] - credit[partner_id]
@@ -275,10 +280,11 @@ class ResPartnerContactos(models.Model):
         Mov = env["distri.cuenta.movimiento"]
         active = " AND active" if "active" in Mov._fields else ""
         cr.execute("SELECT partner_id, comprobante, debe, haber FROM distri_cuenta_movimiento"
-                   " WHERE partner_id = ANY(%s)" + active, [ids])
-        for partner_id, comprobante, debe, haber in cr.fetchall():
-            if clave_documento(comprobante, debe, haber) not in seen[partner_id]:
-                balance[partner_id] += (debe or 0.0) - (haber or 0.0)
+                   " WHERE partner_id = ANY(%s)" + active, [members])
+        for member_id, comprobante, debe, haber in cr.fetchall():
+            for partner_id in owners[member_id]:
+                if clave_documento(comprobante, debe, haber) not in seen[partner_id]:
+                    balance[partner_id] += (debe or 0.0) - (haber or 0.0)
         returns = env["distri.route.return"].sudo().search([
             ("order_id.partner_id.commercial_partner_id", "in", ids), ("quantity", ">", 0)])
         for ret in returns.filtered(lambda r: r._distri_is_provisional()):
@@ -434,7 +440,10 @@ class ResPartnerContactos(models.Model):
         env = self.env
         if not partner.distri_cliente_provisorio:
             return "Este cliente ya está confirmado."
-        if partner.child_ids or partner.with_context(active_test=False).user_ids:
+        # 19.0.1.129.97: archived contacts too, since a shop's items are its
+        # customer's account (models/cuenta_local.py)
+        everything = partner.with_context(active_test=False)
+        if everything.child_ids or everything.user_ids:
             return "Tiene contactos o usuarios: lo une Sistemas desde el sistema."
         checks = (
             ("account.move.line", [("partner_id", "=", partner.id)]),

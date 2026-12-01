@@ -277,11 +277,14 @@ class SaleOrderNuevaVenta(models.Model):
         string="Motivo de la entrega fuera del sistema", readonly=True, copy=False)
 
     @api.model
-    def _distri_nueva_venta_presupuesto(self, partner, renglones):
+    def _distri_nueva_venta_presupuesto(self, partner, renglones, entrega=None):
         """A quotation as «Ventas › Presupuesto» makes it, as the current
         user: the customer, its price list and salesperson by Odoo's own
         defaults, each line in the catalog's unit of sale and priced by the
-        list. `renglones` = [(product.template, quantity)]."""
+        list. `renglones` = [(product.template, quantity)]. 19.0.1.129.97:
+        delivered at `entrega` (one of his shops, checked by the caller),
+        else at the customer itself, never at core's first delivery
+        contact."""
         lineas = []
         for plantilla, cantidad in renglones:
             lineas.append((0, 0, {
@@ -289,7 +292,8 @@ class SaleOrderNuevaVenta(models.Model):
                 "product_uom_qty": float(cantidad),
                 "product_uom_id": unidad_de_venta(plantilla).id,
             }))
-        return self.create({"partner_id": partner.id, "order_line": lineas})
+        return self.create({"partner_id": partner.id, "order_line": lineas,
+                            "partner_shipping_id": (entrega or partner).id})
 
     def _distri_nueva_venta_mostrador(self):
         """«Mostrador»: the depot page's «Venta en mostrador» (controllers/

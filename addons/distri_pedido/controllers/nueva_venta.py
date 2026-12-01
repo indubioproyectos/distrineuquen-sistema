@@ -77,7 +77,7 @@ from odoo.http import request
 from ..models import nueva_venta as nv
 from ..models.reparto import _money
 from .kit import kit_context, staff_nav, ui_v2_on
-from .main import (CTX_DATOS_DE_LA_FICHA, CTX_PLANTILLAS_EXTRA, MAX_CANTIDAD,
+from .main import (CTX_DATOS_DE_LA_FICHA, CTX_ENTREGA, CTX_PLANTILLAS_EXTRA, MAX_CANTIDAD,
                    MENSAJE_CLIENTE_AJENO, MENSAJE_DISTRIBUIDORA, TomaDePedidos)
 from .tablero import wants_tablero
 
@@ -299,7 +299,43 @@ class NuevaVenta(http.Controller):
                 "ficha": self._ficha_url(cliente),
                 # 19.0.1.129.80: the «sirena roja» (models/deuda_alerta.py),
                 # for every daily role; the seller only reaches his customers
-                "deuda": self._deuda(cliente, saldo)}
+                "deuda": self._deuda(cliente, saldo),
+                # 19.0.1.129.97: «Entregar en», only for a customer with shops
+                "entregas": self._entregas(cliente)}
+
+    # 19.0.1.129.97: «Entregar en» (one of the customer's shops)
+
+    @staticmethod
+    def _puntos(cliente):
+        """The customer itself, then his active shops (delivery / other)."""
+        from ..models.venta_flexible_entrega import TIPOS_LOCAL
+        return request.env["sale.order"]._distri_puntos_de_entrega(
+            cliente, request.env.company, TIPOS_LOCAL)
+
+    def _entregas(self, cliente):
+        """[{id, nombre, domicilio}] for the select, the customer first (the
+        default); empty when he has no shop."""
+        puntos = self._puntos(cliente)
+        if len(puntos) < 2:
+            return []
+        return [{"id": p.id,
+                 "nombre": "%s (su domicilio)" % p.name if p == puntos[:1] else (p.name or ""),
+                 "domicilio": ", ".join(x for x in (p.street, p.city) if x)} for p in puntos]
+
+    def _entrega_elegida(self, cliente, form):
+        """The shop posted as `entrega_id`, the customer itself when none.
+        Anything else than the customer or one of his active shops is
+        refused."""
+        try:
+            entrega_id = int(form.get("entrega_id") or 0)
+        except (TypeError, ValueError):
+            entrega_id = -1
+        if not entrega_id:
+            return cliente.sudo()
+        punto = self._puntos(cliente).filtered(lambda p: p.id == entrega_id)
+        if not punto:
+            raise UserError("Ese lugar de entrega no es del cliente: elegilo de nuevo.")
+        return punto
 
     @staticmethod
     def _deuda(cliente, saldo=None):
@@ -732,7 +768,10 @@ class NuevaVenta(http.Controller):
         anything confirms it; a double tap finds the first order and
         changes nothing."""
         pedido = self._pedido()
-        socio = cliente.sudo()
+        # 19.0.1.129.97: delivered at the shop chosen, else at the customer;
+        # an empty address is the one of that place
+        socio = self._entrega_elegida(cliente, form)
+        request.update_context(**{CTX_ENTREGA: socio.id})
         # 19.0.1.129.40: what is left empty comes from his record
         domicilio = ((form.get("domicilio") or "").strip()
                      or ", ".join(x for x in (socio.street, socio.city) if x))[:200]
@@ -917,7 +956,8 @@ class NuevaVenta(http.Controller):
             Order._distri_fecha_entregado(form.get("fecha"))
             if not " ".join((form.get("motivo") or "").split()):
                 raise UserError("Poné el motivo de la entrega fuera del sistema.")
-        order = Order._distri_nueva_venta_presupuesto(cliente, lineas)
+        order = Order._distri_nueva_venta_presupuesto(
+            cliente, lineas, entrega=self._entrega_elegida(cliente, form))
         if clave:
             # 19.0.1.129.32: written to the database at once, so a parallel
             # second tap waits here for the first one and then hits the

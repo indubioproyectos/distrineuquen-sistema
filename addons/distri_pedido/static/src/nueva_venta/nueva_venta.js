@@ -44,7 +44,7 @@
   var DIAS_BORRADOR = 7;
   var MAX_PRECISION = 150;  // m, models/datos_entrega.py MAX_ACCURACY_M
   // the answers kept with the draft (never the CSRF token nor `envio`)
-  var CAMPOS = ['entrega', 'telefono', 'domicilio', 'comentario', 'nota_deposito', 'fecha', 'motivo',
+  var CAMPOS = ['entrega', 'entrega_id', 'telefono', 'domicilio', 'comentario', 'nota_deposito', 'fecha', 'motivo',
     'contacto', 'wa_area', 'wa_numero', 'enc_nombre', 'enc_dni', 'enc_localidad', 'enc_pago_destino_monto'];
   var restaurando = false;
   var datos = null;   // the picked customer as /nueva-venta/catalogo sent it
@@ -246,6 +246,32 @@
     }).catch(function (e) { error(e.message); });
   }
 
+  // 19.0.1.129.97: «Entregar en», a customer with shops; the first option
+  // (value "") is the customer himself. Changing it puts that place's
+  // address in «Domicilio de entrega».
+  function pintarEntregas(PFX, c) {
+    var box = $(PFX + '-entrega-local'), sel = $(PFX + '-entrega-id');
+    if (!box || !sel) { return; }
+    var lista = c.entregas || [];
+    var antes = sel.value;
+    sel.innerHTML = '';
+    lista.forEach(function (e, i) {
+      var o = document.createElement('option');
+      o.value = i === 0 ? '' : String(e.id);
+      o.textContent = e.nombre + (e.domicilio ? ' · ' + e.domicilio : '');
+      o.setAttribute('data-domicilio', e.domicilio || '');
+      sel.appendChild(o);
+    });
+    if (antes && lista.some(function (e, i) { return i > 0 && String(e.id) === antes; })) {
+      sel.value = antes;
+    }
+    box.hidden = lista.length < 2;
+    sel.onchange = function () {
+      var o = sel.options[sel.selectedIndex];
+      $(PFX + '-domicilio').value = (sel.value && o) ? o.getAttribute('data-domicilio') : (c.domicilio || '');
+    };
+  }
+
   // what the screen shows of him (also after «Datos del cliente»)
   function pintarCliente(c) {
     datos = c;
@@ -254,6 +280,7 @@
     $('nv-lista').textContent = c.lista ? '· precios de ' + c.lista : '';
     $('nv-telefono').value = c.whatsapp || '';
     $('nv-domicilio').value = c.domicilio || '';
+    pintarEntregas('nv', c);
     $('nv-entrega-resumen').textContent = [c.domicilio, c.whatsapp].filter(Boolean).join(' · ') ||
       '(su ficha no tiene domicilio ni teléfono)';
     $('nv-cuenta').hidden = !c.cuenta;

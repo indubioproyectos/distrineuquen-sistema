@@ -22,12 +22,14 @@ is another operation (129.86).
   driver's phone gets the usual «que actualice la ruta»; a new zone is only
   told: the stop stays on its route.
 """
-from odoo import models
+from odoo import api, models
 from odoo.exceptions import UserError
 
 from .pedido_link import ROUTE_REFRESH_HINT
 
 TIPOS = ("delivery", "other", "contact")
+# 19.0.1.129.97: a customer's shops («Nueva venta» › «Entregar en»)
+TIPOS_LOCAL = ("delivery", "other")
 # computed from the customer by core and by this module; an order already
 # invoiced keeps them when only its delivery address changes
 QUEDAN = ("partner_invoice_id", "payment_term_id", "fiscal_position_id",
@@ -57,14 +59,22 @@ class SaleOrderEntrega(models.Model):
         order = self.sudo()
         actual = order.partner_id.commercial_partner_id
         cliente = (cliente or actual).sudo()
-        opciones = cliente | self.env["res.partner"].sudo().search([
-            ("id", "child_of", cliente.id), ("id", "!=", cliente.id), ("active", "=", True),
-            ("is_company", "=", False), ("type", "in", TIPOS),
-            ("company_id", "in", (False, order.company_id.id))], order="name, id")
+        opciones = self._distri_puntos_de_entrega(cliente, order.company_id)
         if cliente == actual and order.partner_shipping_id \
                 and order.partner_shipping_id not in opciones:
             opciones = order.partner_shipping_id | opciones
         return opciones
+
+    @api.model
+    def _distri_puntos_de_entrega(self, cliente, company, tipos=TIPOS):
+        """The customer itself, then its active addresses and contacts of
+        `tipos` (by name). 19.0.1.129.97: shared with «Nueva venta»'s
+        «Entregar en», which offers only the shops (delivery / other)."""
+        cliente = cliente.sudo()
+        return cliente | self.env["res.partner"].sudo().search([
+            ("id", "child_of", cliente.id), ("id", "!=", cliente.id), ("active", "=", True),
+            ("is_company", "=", False), ("type", "in", tipos),
+            ("company_id", "in", (False, company.id))], order="name, id")
 
     def _distri_editar_entrega_plan(self, cambios, nuevo=None):
         """The delivery point to write, or None when the order already has

@@ -135,8 +135,11 @@ def debtor_balances(env, partners, date_to=False):
     seen = defaultdict(set)
 
     from .caja_v2 import debt_account_ids
+    # 19.0.1.129.97: a shop's items are its customer's (models/cuenta_local.py)
+    from .cuenta_local import account_owners
+    owners = account_owners(env, ids)
     lines = env["account.move.line"].sudo().search_read([
-        ("partner_id", "in", ids),
+        ("partner_id", "in", sorted(owners)),
         ("parent_state", "=", "posted"),
         ("account_id.account_type", "=", "asset_receivable"),
         # 19.0.1.129.27: employees' debts are not a customer's balance
@@ -146,8 +149,9 @@ def debtor_balances(env, partners, date_to=False):
     journal_ids = {line["journal_id"][0] for line in lines if line["journal_id"]}
     codes = {j.id: j.code for j in env["account.journal"].sudo().browse(list(journal_ids))}
     for line in lines:
-        pid = line["partner_id"][0]
-        seen[pid].add(clave_documento(line["move_name"], line["debit"], line["credit"]))
+        pids = owners[line["partner_id"][0]]
+        for pid in pids:
+            seen[pid].add(clave_documento(line["move_name"], line["debit"], line["credit"]))
         journal = line["journal_id"] and codes.get(line["journal_id"][0])
         if journal == AJC_JOURNAL_CODE:
             kind = "adjustment"
@@ -159,23 +163,24 @@ def debtor_balances(env, partners, date_to=False):
             kind = "payment"
         else:
             kind = "other"
-        rows[pid].append((line["date"], kind, line["debit"], line["credit"],
-                          (1, line["id"])))
+        for pid in pids:
+            rows[pid].append((line["date"], kind, line["debit"], line["credit"],
+                              (1, line["id"])))
     for pid in seen:
         seen[pid].discard(None)
 
     history = env["distri.cuenta.movimiento"].sudo().with_context(active_test=True).search_read(
-        [("partner_id", "in", ids)], ["partner_id", "fecha", "comprobante", "debe", "haber", "tipo"],
-        order="fecha, id")
+        [("partner_id", "in", sorted(owners))],
+        ["partner_id", "fecha", "comprobante", "debe", "haber", "tipo"], order="fecha, id")
     for mov in history:
-        pid = mov["partner_id"][0]
         debe, haber = mov["debe"] or 0.0, mov["haber"] or 0.0
-        if clave_documento(mov["comprobante"], debe, haber) in seen[pid]:
-            continue
         staff = _imported_staff_type(SimpleNamespace(
             comprobante=mov["comprobante"], debe=debe, haber=haber, tipo=mov["tipo"]))
         kind = {"Factura": "invoice", "Pago": "payment"}.get(staff, "other")
-        rows[pid].append((mov["fecha"], kind, debe, haber, (0, mov["id"])))
+        for pid in owners[mov["partner_id"][0]]:
+            if clave_documento(mov["comprobante"], debe, haber) in seen[pid]:
+                continue
+            rows[pid].append((mov["fecha"], kind, debe, haber, (0, mov["id"])))
 
     wanted = set(ids)
     returns = env["distri.route.return"].sudo().search([
