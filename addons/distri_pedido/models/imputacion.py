@@ -17,17 +17,31 @@ from odoo import models
 from .venta_flexible import venta_flexible_on
 
 
+def _family_domain(partner):
+    """19.0.1.129.97: the open vouchers of `partner`'s account, i.e. of its
+    commercial partner and every contact of it, archived ones included
+    (models/cuenta_local.py). A customer without contacts is exactly the
+    domain it always was."""
+    from .cuenta_local import account_family_ids
+    family = account_family_ids(partner.commercial_partner_id or partner)
+    if len(family) == 1:
+        return ("partner_id", "=", family[0])
+    return ("partner_id", "in", family)
+
+
 def imputar(env, suelto, partner, propios, company, first_always=False):
     """What is still loose of `suelto` (receivable lines of one entry) goes to
     the open vouchers of `partner`: `propios` first (with the flag ON, or
     always when `first_always`), then by due date, date and id. What is left
     stays as credit. 19.0.1.129.79: shared by the payments below and the
-    driver's confirmed credit notes (models/nota_credito_repartidor.py)."""
+    driver's confirmed credit notes (models/nota_credito_repartidor.py).
+    19.0.1.129.97: the vouchers of the whole account (`_family_domain`): a
+    payment of the customer pays a shop's voucher and the other way round."""
     if not suelto:
         return
     Line = env["account.move.line"].sudo()
     abiertas = Line.search([
-        ("partner_id", "=", partner.id),
+        _family_domain(partner),
         ("account_id", "=", suelto.account_id.id),
         ("parent_state", "=", "posted"),
         ("reconciled", "=", False),

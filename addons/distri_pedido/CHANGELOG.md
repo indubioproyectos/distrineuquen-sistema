@@ -1959,3 +1959,24 @@ for the kept customer (archived contacts included).
   contacts identical. Archived duplicates do not show in «Contactos» nor in
   the customer search; their items show in the customer's statement as
   «Local: NAME».
+
+Release integration (129.94–129.97), same version — «Aplicar a cuenta» and
+the payment rule over the account family:
+- models/aplicar_a_cuenta.py (129.96): the plan reads the customer's account
+  family (models/cuenta_local.py): loose credit of the customer or of any of
+  his contacts (archived included) pays real invoices of any of them; the cap
+  is the family's Online net plus its open AJC debits, as
+  `_distri_account_balance` counts them; a memo is checked against the
+  family's invoices. `_candidatos` groups by the commercial partner, so the
+  alert and the cleanup script list the customer, never a shop apart. Same
+  rules otherwise (no AJC/VSR, Online history, cap, savepoint).
+- models/imputacion.py `imputar`: the open vouchers of the whole family of
+  the commercial partner, oldest first; a customer without contacts searches
+  exactly the same domain as before.
+- Core already moves a shop's posted items (partner of the lines) to the
+  customer when the shop is linked (account res.partner.write), so after the
+  relink the shops' invoices and payments are the customer's lines; the
+  family matters for items still on a contact (payments registered to a
+  shop, and its Online history, which stays on it).
+- Tests: tests/test_v129_97_aplicar_familia.py (tags distri_v129_97,
+  distri_v129_97_familia).

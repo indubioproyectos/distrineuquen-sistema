@@ -43,6 +43,15 @@ order, bloqueo_factura._distri_factura_circuito), never AJC or VSR.
 - `distri.a.cuenta` builds the plan for the cleanup script
   (scripts/correcciones/aplicar_a_cuenta.py) and the /tablero alert «Pagos sin
   aplicar» (administración).
+
+19.0.1.129.97: one account per customer with several shops
+(models/cuenta_local.py). Everything above is read over the customer's
+account family: his items and those of every contact whose commercial
+partner he is, archived ones included. Loose credit anywhere in the family
+pays real invoices anywhere in it, the cap is the family's Online net and
+open AJC debits (as `_distri_account_balance` counts them), and the alert
+lists the customer, never a shop apart. A customer without contacts reads
+exactly the same items as before.
 """
 import logging
 
@@ -54,6 +63,7 @@ from odoo.tools import float_compare, float_is_zero
 
 from .ajuste_cuenta import AJC_JOURNAL_CODE
 from .cuenta import clave_documento
+from .cuenta_local import account_family_ids
 from .estado_cuenta import _memo_refs
 from .venta_flexible import en_el_escritor, venta_flexible_on
 
@@ -80,24 +90,30 @@ class DistriACuenta(models.AbstractModel):
     # ------------------------------------------------------------ what is eligible
 
     @api.model
-    def _receivable_lines(self, partner):
+    def _family(self, partner):
+        """The ids of `partner`'s account (itself first), 19.0.1.129.97."""
+        return account_family_ids(partner)
+
+    @api.model
+    def _receivable_lines(self, partner, family=None):
         from .caja_v2 import debt_account_ids
         return self.env["account.move.line"].sudo().search([
-            ("partner_id", "=", partner.id),
+            ("partner_id", "in", family or self._family(partner)),
             ("parent_state", "=", "posted"),
             ("account_id.account_type", "=", RECEIVABLE),
             ("account_id", "not in", debt_account_ids(self.env)),
         ])
 
     @api.model
-    def _online_net(self, partner, lines):
+    def _online_net(self, partner, lines, family=None):
         """The net of the customer's Online history that is not in Odoo, as
-        `_distri_account_balance` counts it (clave_documento)."""
+        `_distri_account_balance` counts it (clave_documento), over his
+        account family."""
         seen = {clave_documento(line.move_id.name, line.debit, line.credit) for line in lines}
         seen.discard(None)
         net = 0.0
         for mov in self.env["distri.cuenta.movimiento"].sudo().with_context(
-                active_test=True).search([("partner_id", "=", partner.id)]):
+                active_test=True).search([("partner_id", "in", family or self._family(partner))]):
             if clave_documento(mov.comprobante, mov.debe, mov.haber) not in seen:
                 net += (mov.debe or 0.0) - (mov.haber or 0.0)
         return net
@@ -109,8 +125,9 @@ class DistriACuenta(models.AbstractModel):
                 and move._distri_factura_circuito())
 
     @api.model
-    def _memo_online(self, payment, partner):
-        """The first invoice the payment's memo names that is not in this Odoo."""
+    def _memo_online(self, payment, partner, family=None):
+        """The first invoice the payment's memo names that is not in this Odoo
+        (nor of his account family)."""
         text = " ".join(filter(None, [payment.memo, payment.move_id.ref]))
         if not text:
             return None
@@ -120,14 +137,14 @@ class DistriACuenta(models.AbstractModel):
                 if not Move.search_count([("name", "=", ref)], limit=1):
                     return ref
             elif not Move.search_count([
-                    ("commercial_partner_id", "=", partner.id),
+                    ("commercial_partner_id", "in", family or self._family(partner)),
                     ("move_type", "in", ("out_invoice", "out_refund")),
                     ("name", "=like", "%/" + ref)], limit=1):
                 return ref
         return None
 
     @api.model
-    def _motivo(self, line, partner, orders=None, online_payments=None):
+    def _motivo(self, line, partner, orders=None, online_payments=None, family=None):
         """Why `line` (a loose credit of `partner`) is not applied by itself;
         None when it is eligible. `orders`: the sales of the invoice being
         paid (their own payments are always theirs)."""
@@ -141,7 +158,7 @@ class DistriACuenta(models.AbstractModel):
                 online_payments = self._online_payment_ids([payment.id])
             if payment.id in online_payments:
                 return "es un cobro que ya está en el sistema anterior"
-            ref = self._memo_online(payment, partner)
+            ref = self._memo_online(payment, partner, family)
             if ref:
                 return "nombra la factura %s, que no está en este sistema" % ref
             order = payment.distri_sale_order_id
@@ -173,13 +190,15 @@ class DistriACuenta(models.AbstractModel):
         {"partner", "pairs": [(credit line, invoice line, amount)], "applied",
         "eligible", "loose", "online", "ajc", "cap", "excluded": [(line, why)]}.
         `invoices`: only these invoices (default: every open real invoice of
-        his, oldest first). Nothing is written."""
+        his, oldest first). Nothing is written. 19.0.1.129.97: credits,
+        invoices, Online net and AJC of his whole account family."""
         partner = partner.commercial_partner_id
         empty = {"partner": partner, "pairs": [], "applied": 0.0, "eligible": 0.0,
                  "loose": 0.0, "online": 0.0, "ajc": 0.0, "cap": 0.0, "excluded": []}
         if not partner or partner.distri_generic_partner:
             return empty
-        lines = self._receivable_lines(partner)
+        family = self._family(partner)
+        lines = self._receivable_lines(partner, family)
         currency = partner.env.company.currency_id
         open_lines = lines.filtered(lambda l: not l.reconciled)
         credits = open_lines.filtered(lambda l: l.amount_residual < 0)
@@ -189,7 +208,7 @@ class DistriACuenta(models.AbstractModel):
             debits = debits.filtered(lambda l: l.move_id in invoices)
         if not credits or not debits:
             return dict(empty, loose=-sum(credits.mapped("amount_residual")))
-        online = self._online_net(partner, lines)
+        online = self._online_net(partner, lines, family)
         loose = -sum(credits.mapped("amount_residual"))
         ajc = sum(open_lines.filtered(
             lambda l: l.amount_residual > 0 and l.move_id.move_type == "out_invoice"
@@ -199,7 +218,7 @@ class DistriACuenta(models.AbstractModel):
         online_payments = self._online_payment_ids(credits.move_id.origin_payment_id.ids)
         eligible, excluded = [], []
         for line in credits.sorted(lambda l: (l.date, l.id)):
-            why = self._motivo(line, partner, orders, online_payments)
+            why = self._motivo(line, partner, orders, online_payments, family)
             if why:
                 excluded.append((line, why))
             else:
@@ -275,19 +294,24 @@ class DistriACuenta(models.AbstractModel):
     @api.model
     def _candidatos(self):
         """Customers with loose credit AND an open real invoice (cheap, SQL):
-        the only ones a plan can give something to."""
+        the only ones a plan can give something to. 19.0.1.129.97: by account
+        family, i.e. by the commercial partner of the line's partner (a shop's
+        credit and its customer's invoice make him a candidate)."""
         from .caja_v2 import debt_account_ids
         self.env["account.move.line"].flush_model()
         self.env["account.move"].flush_model()
+        self.env["res.partner"].flush_model(["commercial_partner_id"])
         self.env.cr.execute("""
-            SELECT l.partner_id
+            SELECT p.commercial_partner_id
               FROM account_move_line l
+              JOIN res_partner p ON p.id = l.partner_id
               JOIN account_move m ON m.id = l.move_id
               JOIN account_account a ON a.id = l.account_id
               JOIN account_journal j ON j.id = m.journal_id
              WHERE a.account_type = 'asset_receivable' AND l.parent_state = 'posted'
-               AND NOT l.reconciled AND NOT (l.account_id = ANY(%s)) AND l.partner_id IS NOT NULL
-             GROUP BY l.partner_id
+               AND NOT l.reconciled AND NOT (l.account_id = ANY(%s))
+               AND p.commercial_partner_id IS NOT NULL
+             GROUP BY p.commercial_partner_id
             HAVING bool_or(l.amount_residual < 0)
                AND bool_or(l.amount_residual > 0 AND m.move_type = 'out_invoice'
                            AND NOT (j.code = ANY(%s)))""",
@@ -299,14 +323,15 @@ class DistriACuenta(models.AbstractModel):
         """How many customers `_pendientes` lists, for the /tablero banner. A
         plan reads every candidate's account, so the count is kept per
         database until anything it reads changes (new or rewritten entries,
-        reconciliations, the Online history)."""
+        reconciliations, the Online history, a contact linked to a customer)."""
         self.env.flush_all()
         self.env.cr.execute("""
             SELECT (SELECT max(id) FROM account_move_line),
                    (SELECT max(write_date) FROM account_move),
                    (SELECT count(*) FROM account_partial_reconcile),
                    (SELECT max(id) FROM account_partial_reconcile),
-                   (SELECT max(write_date) FROM distri_cuenta_movimiento)""")
+                   (SELECT max(write_date) FROM distri_cuenta_movimiento),
+                   (SELECT max(write_date) FROM res_partner)""")
         signature = self.env.cr.fetchone()
         key = self.env.cr.dbname
         cached = _COUNT_CACHE.get(key)
