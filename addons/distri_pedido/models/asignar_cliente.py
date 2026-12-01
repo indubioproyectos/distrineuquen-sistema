@@ -359,7 +359,10 @@ class DistriAsignarCliente(models.TransientModel):
         if pedido.state == "cancel":
             raise UserError("El pedido está cancelado.")
         cliente = self._cliente()
-        pedido.with_context(distri_asignar_cliente=True).write({"partner_id": cliente.id})
+        # 19.0.1.129.97: delivered at the customer itself, never at core's
+        # first delivery contact (one of his shops)
+        pedido.with_context(distri_asignar_cliente=True).write(
+            {"partner_id": cliente.id, "partner_shipping_id": cliente.id})
         pedido.message_post(body="Cliente asignado: %s." % cliente.display_name)
         self._despues_de_asignar(pedido, cliente)
         if aprobar and pedido.distri_retenido_sin_cliente and (

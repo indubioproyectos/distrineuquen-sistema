@@ -206,3 +206,4 @@ from . import test_v129_93_naranja_ocr
 from . import test_v129_94_contactos_busqueda
 from . import test_v129_95_entrega_deposito
 from . import test_v129_96_aplicar_a_cuenta
+from . import test_v129_97_multilocal

@@ -21,6 +21,9 @@ _logger = logging.getLogger(__name__)
 # 19.0.1.129.40: context key «Nueva venta» sets before calling enviar() for a
 # customer on file (see _datos_faltantes)
 CTX_DATOS_DE_LA_FICHA = "distri_nv_datos_de_la_ficha"
+# 19.0.1.129.97: the shop «Nueva venta» delivers at (res.partner id, checked
+# by its controller); without it a staff order is delivered at the customer
+CTX_ENTREGA = "distri_nv_entrega"
 # 19.0.1.129.59: context key «Nueva venta» sets (server side only, never from
 # the post) with the product templates administración sells outside the
 # catalog at a typed price (a product created on the spot): enviar() and
@@ -2322,6 +2325,9 @@ class TomaDePedidos(http.Controller):
         valores = {}
         if cliente:
             valores["partner_id"] = cliente.id
+            # 19.0.1.129.97: at the customer itself unless «Nueva venta»
+            # chose one of his shops, never at core's first delivery contact
+            valores["partner_shipping_id"] = request.env.context.get(CTX_ENTREGA) or cliente.id
             lista = cliente.property_product_pricelist
             if lista:
                 valores["pricelist_id"] = lista.id

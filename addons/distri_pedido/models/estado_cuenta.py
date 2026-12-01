@@ -604,9 +604,18 @@ class ResPartnerEstadoCuenta(models.Model):
         partner = self.commercial_partner_id.sudo()
         rows = []
         from .caja_v2 import debt_account_ids
+        # 19.0.1.129.97: the shops' items too, marked «Local: SHOP»
+        from .cuenta_local import account_family_ids, local_concept
+        family = account_family_ids(partner)
+
+        def shop_of(line):
+            # core moves a shop's receivable item to the customer once the
+            # shop is one of his contacts: the invoice still names the shop
+            member = line.partner_id if line.partner_id != partner else line.move_id.partner_id
+            return member if member.id in family else partner
 
         lines = self.env["account.move.line"].sudo().search([
-            ("partner_id", "=", partner.id),
+            ("partner_id", "in", family),
             ("parent_state", "=", "posted"),
             ("account_id.account_type", "=", "asset_receivable"),
             # 19.0.1.129.27: «Deudores varios» (employees' debts) is no sale
@@ -645,7 +654,7 @@ class ResPartnerEstadoCuenta(models.Model):
                 "doc_type": doc_type,
                 "number": move.name or "",
                 "remito": remito,
-                "concept": move.ref or line.name or "",
+                "concept": local_concept(partner, shop_of(line), move.ref or line.name or ""),
                 "customer_type": customer_type,
                 "customer_ref": customer_ref,
                 "debit": line.debit,
@@ -667,7 +676,7 @@ class ResPartnerEstadoCuenta(models.Model):
         seen.discard(None)
 
         history = self.env["distri.cuenta.movimiento"].sudo().with_context(active_test=True).search(
-            [("partner_id", "=", partner.id)], order="fecha, id")
+            [("partner_id", "in", family)], order="fecha, id")
         for mov in history:
             if clave_documento(mov.comprobante, mov.debe, mov.haber) in seen:
                 continue
@@ -678,7 +687,7 @@ class ResPartnerEstadoCuenta(models.Model):
                 "doc_type": _imported_staff_type(mov),
                 "number": mov.comprobante or "",
                 "remito": "",
-                "concept": mov.concepto or "",
+                "concept": local_concept(partner, mov.partner_id, mov.concepto or ""),
                 "customer_type": customer_type,
                 "customer_ref": customer_ref,
                 "debit": mov.debe or 0.0,

@@ -231,6 +231,11 @@
             </div>
             <p class="pl-err" data-pl-err="wa" role="alert" hidden="hidden"></p>
           </div>
+          <!-- 19.0.1.129.97: a customer with shops picks where it goes -->
+          <div class="dn-field" id="pl-entrega-local" hidden="hidden">
+            <label for="pl-entrega-id">Entregar en</label>
+            <select id="pl-entrega-id" name="entrega_id" class="dn-input"></select>
+          </div>
           <div class="pl-extra" data-pl-para="armar presupuesto" hidden="hidden">
             <div class="dn-field">
               <label for="pl-entrega">Entrega</label>

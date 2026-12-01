@@ -442,9 +442,18 @@ class Contactos(http.Controller):
             "localidades": self._localidades(),
         }
 
+    @staticmethod
+    def _locales(partner):
+        """19.0.1.129.97: the customer's shops (active «delivery» contacts)."""
+        return partner.sudo().child_ids.filtered(lambda c: c.type == "delivery")
+
     def _edit_page(self, partner, modo, form=None, error="", status=200, volver=""):
         here = volver or ficha_url("cliente", partner.id)
+        locales = self._locales(partner)
         values = {
+            # 19.0.1.129.97: with more than one shop they are shown, not edited
+            "locales": [(c.name or "", ", ".join(x for x in (c.street, c.city) if x))
+                        for c in locales] if len(locales) > 1 else [],
             "volver_a": volver,
             "p": partner.sudo(),
             "modo": modo,
@@ -551,7 +560,10 @@ class Contactos(http.Controller):
 
     def _guardar_entrega(self, partner, entrega):
         """The delivery address (a child contact of type «delivery»), as the
-        user; an empty one is left as it was."""
+        user; an empty one is left as it was. 19.0.1.129.97: a customer with
+        several shops keeps them as they are (the form shows them only)."""
+        if len(self._locales(partner)) > 1:
+            return False
         actual = partner.child_ids.filtered(lambda c: c.type == "delivery")[:1]
         calle, ciudad = entrega
         if actual:

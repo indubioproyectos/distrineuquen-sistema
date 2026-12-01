@@ -541,7 +541,7 @@
 
   // ------------------------------------------------------------ draft
 
-  var CAMPOS = ['entrega', 'telefono', 'domicilio', 'comentario', 'nota_deposito', 'contacto', 'fecha', 'motivo',
+  var CAMPOS = ['entrega', 'entrega_id', 'telefono', 'domicilio', 'comentario', 'nota_deposito', 'contacto', 'fecha', 'motivo',
     'wa_area', 'wa_numero', 'enc_nombre', 'enc_dni', 'enc_localidad', 'enc_pago_destino_monto'];
   function guardarBorrador() {
     if (restaurando || !cliente) { return; }
@@ -749,6 +749,32 @@
     if (window.DN && window.DN.deuda) { window.DN.deuda(document.getElementById('pl-deuda'), d); }
   }
 
+  // 19.0.1.129.97: «Entregar en», a customer with shops; the first option
+  // (value "") is the customer himself. Changing it puts that place's
+  // address in «Domicilio de entrega».
+  function pintarEntregas(PFX, c) {
+    var box = $(PFX + '-entrega-local'), sel = $(PFX + '-entrega-id');
+    if (!box || !sel) { return; }
+    var lista = c.entregas || [];
+    var antes = sel.value;
+    sel.innerHTML = '';
+    lista.forEach(function (e, i) {
+      var o = document.createElement('option');
+      o.value = i === 0 ? '' : String(e.id);
+      o.textContent = e.nombre + (e.domicilio ? ' · ' + e.domicilio : '');
+      o.setAttribute('data-domicilio', e.domicilio || '');
+      sel.appendChild(o);
+    });
+    if (antes && lista.some(function (e, i) { return i > 0 && String(e.id) === antes; })) {
+      sel.value = antes;
+    }
+    box.hidden = lista.length < 2;
+    sel.onchange = function () {
+      var o = sel.options[sel.selectedIndex];
+      $(PFX + '-domicilio').value = (sel.value && o) ? o.getAttribute('data-domicilio') : (c.domicilio || '');
+    };
+  }
+
   function pintarCliente() {
     var c = cliente;
     $('pl-buscar-cliente').hidden = true;
@@ -777,6 +803,7 @@
       '(su ficha no tiene domicilio ni teléfono)';
     if (!$('pl-telefono').value) { $('pl-telefono').value = c.whatsapp || ''; }
     if (!$('pl-domicilio').value) { $('pl-domicilio').value = c.domicilio || ''; }
+    pintarEntregas('pl', c);
     if (c.sin_whatsapp && !$('pl-wa-area').value && !$('pl-wa-numero').value) {
       $('pl-wa-area').value = c.wa_area || '';
       $('pl-wa-numero').value = c.wa_numero || '';

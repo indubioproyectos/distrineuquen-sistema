@@ -1881,4 +1881,54 @@ is never applied by itself. Applying only reconciles: no entry is created and
   included, owner 30/11) with `_distri_anular_devoluciones` /
   `_distri_anular_remito`, no SQL. DRY-RUN by default.
 
+## 19.0.1.129.97
+
+feat(distri_pedido): one account per customer with several shops; «Entregar en» in Nueva venta; relink of the Online shops (version 19.0.1.129.97)
+
+Owner (Ale, 01/12): in Odoo Online a customer with several shops was a company
+with child contacts of type «delivery»; its invoices went to «Customer, Shop»
+and the debt rolled up to the customer. The import made 24 of those 25
+children standalone customers (ref ODOO-<online id>), so e.g. OASIS
+(0001/2026/08224, $ 208.600) and LAGO MUSTER (0001/2026/08524, $ 118.600)
+showed as debtors apart from IVO LAURENTI and PAINEN BELEN.
+
+- models/cuenta_local.py: one account per customer. The statement
+  (`_distri_statement_rows`), `_distri_account_balance`, the bulk balances of
+  «Contactos» (`_distri_account_balances`) and the debtor list
+  (`debtor_balances`) count the items (Odoo receivable lines and the Online
+  history) of the customer and of every contact whose commercial partner it
+  is, archived ones included. The debtor list stays top-level. A statement
+  row of a shop says «Local: SHOP · …». A customer without such contacts
+  reads exactly the same items: on a 01/12 copy of production all 751
+  customers without contacts kept the same balance (single, bulk, debtor),
+  FIFO owed count and statement rows, byte for byte. The kit's merge refusal
+  also counts archived contacts.
+- «Nueva venta» (phone and PC): a customer with active shops (contacts of
+  type delivery / other) gets «Entregar en»: his own address first (the
+  default), then each shop with its street; an empty «Domicilio de entrega»
+  takes that place's address. It is the order's `partner_shipping_id`, so
+  remitos, voucher, labels, route sheet and planning use it. Anything but
+  the customer or one of his active shops is refused.
+- Orders made by staff (/pedido for a customer, «Nueva venta» «Mostrador» /
+  «Ya entregado») and a web order when administración assigns its customer
+  are delivered at the customer itself unless a shop is chosen, never at
+  core's first delivery contact. `sale.order._distri_puntos_de_entrega` is
+  shared with «Editar venta» (129.85), which is unchanged.
+- «Contactos» › editar: with more than one shop the form lists them
+  read-only with their addresses and saving never overwrites them; with 0 or
+  1 the «Dirección de entrega» fields work as before.
+- models/relink_locales.py + scripts/multilocal/relink_locales.py and
+  relink-locales.sh: links the Online «delivery» children again as
+  «delivery» contacts of their customer (both matched by ref ODOO-<online
+  id>, the Online mapping is in the script). DRY RUN by default, CONFIRMO=1
+  writes. Per row: shop, customer, the shop's own balance, what core's
+  commercial sync overwrites and what differs and stays; a row with another
+  price list, its own user, its own VAT or contacts of its own is skipped,
+  never forced. Online «contact» / «invoice» children and the possible
+  name / phone duplicates are only listed. On the 01/12 copy: 13 linked,
+  3 skipped (the REYES MARRONI shops are on «General», their customer on
+  «May general»), 1 already linked (ODOO-587), 8 contact/invoice rows left;
+  IVO LAURENTI 1.427.120 → 1.635.720, PAINEN BELEN 600 → 119.200, total of
+  the debtor list and of the receivable unchanged.
+
 No column, no migration, no new data file.

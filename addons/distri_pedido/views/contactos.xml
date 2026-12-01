@@ -259,6 +259,14 @@
                    placeholder="08:00-12:30;17:00-20:30" t-att-value="form.get('horarios')"/></div>
           <div class="dn-field"><label for="ct-nota-reparto">Comentario para los repartidores</label>
             <textarea id="ct-nota-reparto" class="dn-input" name="nota_reparto" rows="2" maxlength="1000" t-esc="form.get('nota_reparto')"/></div>
+          <!-- 19.0.1.129.97: several shops are shown, not edited here -->
+          <t t-if="locales">
+            <p class="dp-meta">Locales del cliente (se entregan y facturan a su cuenta):</p>
+            <ul class="ct-locales">
+              <li t-foreach="locales" t-as="lc"><b t-esc="lc[0]"/><t t-if="lc[1]"> · <t t-esc="lc[1]"/></t></li>
+            </ul>
+          </t>
+          <t t-else="">
           <p class="dp-meta">Dirección de entrega, si es otra:</p>
           <div class="ct-grid2">
             <div class="dn-field"><label for="ct-entrega-calle">Calle y número</label>
@@ -268,6 +276,7 @@
               <input id="ct-entrega-ciudad" class="dn-input" name="entrega_ciudad" maxlength="60" autocomplete="off"
                      list="ct-localidades" t-att-value="form.get('entrega_ciudad')"/></div>
           </div>
+          </t>
         </section>
 
         <h2 class="dn-label">Venta</h2>

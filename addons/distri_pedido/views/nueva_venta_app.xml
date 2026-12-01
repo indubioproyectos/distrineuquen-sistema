@@ -198,6 +198,12 @@
         </div>
         <p class="nv-meta">Sin el 0 del código de área ni el 15 del número.</p>
       </div>
+      <!-- 19.0.1.129.97: a customer with shops picks where it goes (his own
+           address first, the default); filled by nueva_venta.js -->
+      <div class="dn-field" id="nv-entrega-local" hidden="hidden">
+        <label for="nv-entrega-id">Entregar en</label>
+        <select id="nv-entrega-id" name="entrega_id" class="dn-input"></select>
+      </div>
       <div class="nv-extra" data-nv-para="armar presupuesto" hidden="hidden">
         <div class="dn-field">
           <label for="nv-entrega">Entrega</label>
