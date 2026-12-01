@@ -1830,3 +1830,30 @@ showed as debtors apart from IVO LAURENTI and PAINEN BELEN.
   the debtor list and of the receivable unchanged.
 
 No column, no migration, no new data file.
+
+Update, same version — owner decisions (Ale, 01/12): unify under one account
+what Odoo Online had, plus duplicates he confirmed. No partner merge: posted
+accounting is never rewritten; the duplicate keeps its items and they count
+for the kept customer (archived contacts included).
+- REYES MARRONI (402): its three Online shops are linked although they move
+  from «General» to «May general» (`pricelist_ok`; the price-list conflict
+  still stops any other row).
+- Owner rows (ids of this database) in scripts/multilocal/relink_locales.py:
+  ANA MAMANI QUISPE's Online invoice addresses 354 and 92 linked active as
+  «invoice»; the same person twice linked as «other» and archived
+  (135, 124, 125 → 136; 154 → 153; 883 → 18; 131, 145 → 144; 410 → 409);
+  another address linked as an active «delivery» shop (949 → 16, 427 → 428).
+  Before archiving, the duplicate hands the kept customer its WhatsApp and
+  phone when he has none, and its street and town when he has no street;
+  a different value stays and is reported. A duplicate's own VAT number is
+  taken off (core refuses another one under the customer) and noted in its
+  chatter (883: 20183049454).
+- Deny list, never linked nor used as a customer: 35, 437, 34, 997, 87, 432,
+  189, 24, 671.
+- On a fresh 01/12 copy: 28 linked (8 of them archived), 8 Online rows left,
+  1 already linked. IVO 1.427.120 → 1.635.720, PAINEN 600 → 119.200,
+  ALBARRÁN 391.180 → 693.880; debtor list 244 → 241 with the same total
+  (89.297.681), receivable unchanged; the 708 untouched customers without
+  contacts identical. Archived duplicates do not show in «Contactos» nor in
+  the customer search; their items show in the customer's statement as
+  «Local: NAME».
