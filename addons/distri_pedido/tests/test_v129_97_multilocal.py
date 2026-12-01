@@ -157,6 +157,66 @@ class TestCuentaUnica(MultilocalCommon):
         planned = relink_locales(self.env, rows[:1], confirm=True, log=log.append)
         self.assertTrue(planned[0]["linked"])
 
+    def test_owner_approved_price_list_links_the_shop(self):
+        self.oasis.property_product_pricelist = self.env["product.pricelist"].create(
+            {"name": "Lista V97 b"})
+        planned = relink_locales(self.env, [(990467, 990143, "delivery")], confirm=True,
+                                 log=lambda _x: None, pricelist_ok=[self.ivo.id])
+        self.assertFalse(planned[0]["skip"])
+        self.assertIn("aprobado por el dueño", " ".join(planned[0]["notes"]))
+        self.assertEqual((self.oasis.parent_id, self.oasis.type), (self.ivo, "delivery"))
+
+    def test_same_person_duplicate_is_linked_archived_and_still_counts(self):
+        Partner = self.env["res.partner"]
+        dup = Partner.create({"name": "SOLO V97 BIS", "company_type": "company",
+                              "customer_rank": 1, "vat": "20183049454",
+                              "street": "Otra 1", "distri_whatsapp": "+5492995350450",
+                              "phone": "2994001122"})
+        self.solo.write({"street": "Mitre 1", "phone": "2990000000"})
+        self.env["distri.cuenta.movimiento"].sudo().create(dict(
+            partner_id=dup.id, fecha="2026-02-01", comprobante="0001/2026/997009",
+            concepto="Factura Online dup", tipo="factura", debe=40.0, origen_id=997009))
+        inv_dup = self._invoice(dup, 33.0)
+        expected = self.solo._distri_account_balance() + dup._distri_account_balance()
+        owner = [(dup.id, self.solo.id, "other", True)]
+        log = []
+        relink_locales(self.env, [], confirm=False, log=log.append, owner_rows=owner)
+        self.env.invalidate_all()
+        self.assertEqual((dup.parent_id, dup.active), (Partner, True), "dry run")
+        self.assertTrue(any("vincularía y archivar" in line for line in log))
+        planned = relink_locales(self.env, [], confirm=True, log=log.append, owner_rows=owner)
+        self.assertIn("CUIT propio", " ".join(planned[0]["notes"]))
+        self.assertIn("conflicto", " ".join(planned[0]["notes"]), "his phone stays")
+        self.assertTrue(any("pasa al cliente" in line for line in log))
+        self.assertEqual((self.solo.distri_whatsapp, self.solo.phone, self.solo.street),
+                         ("+5492995350450", "2990000000", "Mitre 1"),
+                         "only what the kept customer lacked")
+        self.env.invalidate_all()
+        self.assertEqual((dup.parent_id, dup.type, dup.active), (self.solo, "other", False))
+        self.assertEqual(inv_dup.state, "posted", "nothing posted is rewritten")
+        self.assertAlmostEqual(self.solo._distri_account_balance(), expected)
+        self.assertAlmostEqual(
+            Partner._distri_account_balances([self.solo.id])[self.solo.id], expected)
+        self.assertAlmostEqual(
+            debtor_balances(self.env, self.solo)[self.solo.id]["balance"], expected)
+        concepts = [r["concept"] for r in self.solo._distri_statement_rows()]
+        self.assertEqual(len([c for c in concepts if "Local: SOLO V97 BIS" in c]), 2)
+        self.assertNotIn(dup, direct_customers(self.env))
+        self.assertIn("20183049454", " ".join(dup.message_ids.mapped("body")))
+
+    def test_the_deny_list_is_never_linked(self):
+        log = []
+        owner = [(self.oasis.id, self.solo.id, "delivery", False),
+                 (self.solo.id, self.ivo.id, "other", True)]
+        planned = relink_locales(self.env, [(990467, 990143, "delivery")], confirm=True,
+                                 log=log.append, owner_rows=owner, deny=[self.solo.id])
+        self.assertIn("no tocar", " ".join(planned[1]["skip"]))
+        self.assertIn("no tocar", " ".join(planned[2]["skip"]))
+        self.assertFalse(planned[0]["skip"], "the rest still runs")
+        self.env.invalidate_all()
+        self.assertEqual((self.solo.parent_id, self.solo.active), (self.env["res.partner"], True))
+        self.assertEqual(self.oasis.parent_id, self.ivo)
+
 
 @tagged(*TAGS)
 class TestContactosLocales(MultilocalCommon):

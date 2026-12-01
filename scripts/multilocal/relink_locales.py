@@ -16,7 +16,8 @@ CONFIRM = os.environ.get("CONFIRMO", "") == "1"
 
 # Odoo Online, read with the read-only guard on 01/12/2026: every child
 # contact of a customer, (online child id, online parent id, online type).
-# Only «delivery» rows are linked; the others are listed and left as they are.
+# Only «delivery» rows are linked from this list; the owner's rows below cover
+# the invoice / contact children he decided on.
 ONLINE_CHILDREN = (
     (467, 143, "delivery"),   # OASIS                -> IVO LAURENTI
     (468, 143, "delivery"),   # MERCANTILES          -> IVO LAURENTI
@@ -45,12 +46,41 @@ ONLINE_CHILDREN = (
     (825, 824, "contact"),    # ROMAN JOSE LUIS      -> ROMAN JOSE LUIS - MAYORISTA
 )
 
+# Owner decisions, 01/12/2026 (ids of this database).
+# REYES MARRONI's three Online shops take its price list («May general»).
+PRICELIST_OK = (402,)
+# (child id, parent id, type, archive)
+OWNER_ROWS = (
+    # Online invoice addresses of ANA MAMANI QUISPE, kept active
+    (354, 28, "invoice", False),   # NEUQUEN
+    (92, 28, "invoice", False),    # CENTENARIO
+    # Online contact children that are empty duplicates: linked and archived
+    (135, 136, "other", True),     # DIAZ DANIEL
+    (154, 153, "other", True),     # ERIC OLAVE
+    # confirmed duplicates, the same person: linked and archived
+    (883, 18, "other", True),      # ALEGRIA ERALDO -> ALEGRÍA ERALDO - MERCADO MATIAS
+    (124, 136, "other", True),     # DANIEL -> DIAZ DANIEL
+    (125, 136, "other", True),     # DANIEL -> DIAZ DANIEL
+    (131, 144, "other", True),     # DENIS BARROS -> Denis Barros
+    (145, 144, "other", True),     # Denis Emilio Barros -> Denis Barros
+    (410, 409, "other", True),     # RASCOVICH ANGELES -> RASCOVICH ANGELA
+    # confirmed duplicates at another address: an active shop
+    (949, 16, "delivery", False),  # ALBARRAN GUILLERMO 2 (CONCORDIA Y VIOLETA PARRA)
+    (427, 428, "delivery", False),  # RODRIGUEZ HUGO CEFERINO (HUILEN 1581)
+)
+# never linked nor used as a customer here (owner: different customers, or later)
+DENY = (35, 437, 34, 997,  # ANDRES MAYORISTA, ROMAN, ANDRES MAYO, ROMAN JOSE LUIS
+        87,                # CASTILLO SOLIS (later)
+        432,               # RODRIGUEZ PATRICIA - Huevería (not 426)
+        189, 24, 671)      # GAUDA SRL, ALVAREZ PATRICIA, patricia gauda
+
 env = env(user=1)  # noqa: F821 (odoo shell)
 Partner = env["res.partner"].sudo()
 customers = Partner.search([("parent_id", "=", False), ("customer_rank", ">", 0)])
 total_before = sum(Partner._distri_account_balances(customers.ids).values())
 
-relink_locales(env, ONLINE_CHILDREN, confirm=CONFIRM)
+relink_locales(env, ONLINE_CHILDREN, confirm=CONFIRM, owner_rows=OWNER_ROWS, deny=DENY,
+               pricelist_ok=PRICELIST_OK)
 
 print("\nPosibles duplicados (mismo nombre o teléfono), para revisar a mano; no se tocan:")
 for reason, partners in duplicate_groups(env):
