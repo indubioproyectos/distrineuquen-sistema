@@ -33,7 +33,11 @@ TODAS_GROUP = "distri_pedido.grupo_ventas_todas"
 LIMIT = 300
 PERIODOS = [("hoy", "Hoy"), ("semana", "Esta semana"), ("mes", "Este mes")]
 DEFAULT_PERIODO = "semana"
-ESTADOS = [("todos", "Todos"), ("sin_confirmar", "Sin confirmar"),
+# 19.0.1.129.102: «Borradores», the sales still being typed in «Nueva venta»
+# (models/borrador_venta.py): every one of them, whatever the period; they
+# are in no other tab and in no total
+BORRADORES = "borradores"
+ESTADOS = [("todos", "Todos"), (BORRADORES, "Borradores"), ("sin_confirmar", "Sin confirmar"),
            ("confirmados", "Confirmados"), ("cancelados", "Cancelados")]
 DEFAULT_ESTADO = "todos"
 _ESTADO_DOMAIN = {
@@ -129,6 +133,9 @@ def fila(order):
     row = {
         "id": o.id,
         "name": o.name,
+        # 19.0.1.129.102: a draft is taken up again in «Nueva venta»
+        "seguir": "/nueva-venta?borrador=%s" % o.id if o.distri_borrador and o.state == "draft"
+        else "",
         "cliente": _cliente(o),
         "vendedor": _vendedor_nombre(o),
         "cuando": _cuando(o.date_order),
@@ -142,6 +149,8 @@ def fila(order):
         "entrega": "", "entrega_kind": "",
         "pago": "", "pago_kind": "", "facturado": 0.0, "a_cobrar": 0.0,
     }
+    if row["seguir"]:
+        row["estado"], row["estado_kind"] = "Borrador", "neutral"
     if not vivo:
         return row
     if o.state == "sale":
@@ -187,8 +196,13 @@ def buscar(env, q="", periodo=DEFAULT_PERIODO, estado=DEFAULT_ESTADO, vendedor=N
     periodo = periodo if periodo in dict(PERIODOS) else DEFAULT_PERIODO
     estado = estado if estado in dict(ESTADOS) else DEFAULT_ESTADO
     start, end = rango_periodo(periodo, now)
-    domain = Domain([("date_order", ">=", start), ("date_order", "<=", end)]) \
-        & Domain(_ESTADO_DOMAIN[estado])
+    from .borrador_venta import borradores_domain
+    borradores = Domain(borradores_domain(user))
+    if estado == BORRADORES:
+        domain = borradores
+    else:
+        domain = Domain([("date_order", ">=", start), ("date_order", "<=", end),
+                         ("distri_borrador", "=", False)]) & Domain(_ESTADO_DOMAIN[estado])
     vendedor_id = 0
     if gerencia:
         try:
@@ -197,7 +211,7 @@ def buscar(env, q="", periodo=DEFAULT_PERIODO, estado=DEFAULT_ESTADO, vendedor=N
             vendedor_id = 0
         if vendedor_id:
             domain &= de_vendedor(vendedor_id)
-    else:
+    elif estado != BORRADORES:
         domain &= de_vendedor(user.id)
     q = (q or "").strip()[:80]
     if q:
@@ -220,6 +234,7 @@ def buscar(env, q="", periodo=DEFAULT_PERIODO, estado=DEFAULT_ESTADO, vendedor=N
         "estado": estado,
         "gerencia": gerencia,
         "vendedor_id": vendedor_id,
+        "borradores_n": env["sale.order"].sudo().search_count(borradores),
         "totales": {
             "n": len(vivas),
             "importe": _money(sum(r["amount_raw"] for r in vivas)),

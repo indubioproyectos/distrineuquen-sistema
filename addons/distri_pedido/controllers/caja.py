@@ -593,6 +593,8 @@ class Caja(http.Controller):
             row["ver"] = row["ver"] if ver else ""
             row["cobrar"] = ("/deposito/entrega/%s" % row["id"]
                              if depot and row["kind"] == "sin_entregar" else "")
+            # 19.0.1.129.102: a sale already paid only waits for its delivery
+            row["cobrar_label"] = "Entregar" if row.get("cobrada") else "Cobrar"
         return rows
 
     @http.route("/caja/cierre", type="http", auth="user", methods=["POST"], sitemap=False)

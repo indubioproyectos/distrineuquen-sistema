@@ -149,6 +149,25 @@
       <p t-if="presupuesto and not aprobar" class="dp-hint">Es un presupuesto: todavía no se confirmó.<t t-if="odoo_url"> Para aprobarlo, abrilo en el sistema.</t></p>
       <p t-if="anulada" class="dp-warn">Venta anulada. Motivo: <t t-esc="anulada"/></p>
     </section>
+    <!-- 19.0.1.129.102 (owner): a paid sale edited down. The money in favour
+         of the customer is never decided silently: two buttons -->
+    <section t-if="diferencia" class="dn-card dn-card--warn fi-card fi-diferencia" data-fi-diferencia="">
+      <p><b>Quedaron <span class="dn-num" t-esc="diferencia['importe']"/> a favor de <t t-esc="diferencia['cliente']"/>.</b>
+        La venta se cobró por más de lo que quedó después de editarla. ¿Qué hacemos con la diferencia?</p>
+      <form method="post" t-att-action="diferencia['url']"
+            t-att-data-dn-confirm="'Se registra una salida de tu caja por %s («Devolución a cliente»). ¿Le devolvés ese efectivo ahora?' % diferencia['importe']"
+            data-dn-confirm-ok="Sí, devolver">
+        <input type="hidden" name="csrf_token" t-att-value="csrf_token"/>
+        <input type="hidden" name="modo" value="efectivo"/>
+        <button type="submit" class="dn-btn" data-fi-dif="efectivo">Devolver <t t-esc="diferencia['importe']"/> en efectivo</button>
+      </form>
+      <form method="post" t-att-action="diferencia['url']">
+        <input type="hidden" name="csrf_token" t-att-value="csrf_token"/>
+        <input type="hidden" name="modo" value="a_favor"/>
+        <button type="submit" class="dn-btn dn-btn--outline" data-fi-dif="a_favor">Dejar a favor del cliente</button>
+      </form>
+      <p class="dp-meta">En efectivo sale de tu caja abierta de hoy. A favor queda en su cuenta y paga primero su próxima venta.</p>
+    </section>
     <!-- 19.0.1.129.80: the customer's debt («sirena roja») -->
     <t t-if="deuda"><t t-call="distri_pedido.dn_deuda"><t t-set="d" t-value="deuda"/><t t-set="volver" t-value="'/pedidos/%s' % o.id"/></t></t>
     <!-- 19.0.1.129.35 (distri_pedido.nueva_venta): «Aprobar» a quotation.
@@ -466,7 +485,7 @@
 </head>
 <body class="dp fi" t-att-data-parent="parent" data-page="editar-venta" t-att-data-order="o.id">
   <t t-call="distri_pedido.deposito_top">
-    <t t-set="kicker" t-value="'Volver a borrador'"/>
+    <t t-set="kicker" t-value="'Editar' if previa_modo else 'Volver a borrador'"/>
     <t t-set="titulo" t-value="o.name"/>
     <t t-set="sub" t-value="cliente"/>
   </t>
@@ -483,7 +502,8 @@
     </main>
   </t>
   <form t-else="" method="post" t-att-action="action" id="fi-editar" class="fi-edit"
-        t-att-data-productos="productos_url" t-att-data-clientes="clientes_url" autocomplete="off">
+        t-att-data-productos="productos_url" t-att-data-clientes="clientes_url" autocomplete="off"
+        t-att-data-sin-precios="'1' if previa_modo and not precios else None">
     <t t-call="distri_pedido.ficha_barra"/>
     <main class="dn-main fi-main">
       <input type="hidden" name="csrf_token" t-att-value="csrf_token"/>
@@ -500,9 +520,12 @@
           <label for="fi-cliente-q">Cliente</label>
           <p class="fi-edit__cliente"><b t-esc="w.cliente_id.name"/>
             <span t-if="w.cliente_id != w.partner_id" class="dp-meta">(antes: <t t-esc="cliente"/>)</span></p>
+          <!-- 19.0.1.129.102: before the voucher the customer stays -->
+          <t t-if="not previa_modo">
           <input id="fi-cliente-q" class="dn-input" type="search" hidden="hidden" autocomplete="off"
                  placeholder="Pasar a otro cliente: nombre, CUIT o teléfono"/>
           <ul class="fi-edit__found" id="fi-clientes"></ul>
+          </t>
           <a t-if="contacto_url" class="dn-link" t-att-href="contacto_url" data-fi-contacto="">Ver / editar contacto ›</a>
         </div>
         <div class="dn-field" t-if="entregas">
@@ -545,7 +568,8 @@
                      required="required" t-att-value="f['cantidad']"/></label>
             <label class="fi-edit__f"><span>Precio</span>
               <input class="dn-input dn-num" name="precio" type="number" inputmode="decimal" min="0" step="any"
-                     required="required" t-att-value="f['precio']"/></label>
+                     required="required" t-att-value="f['precio']"
+                     t-att-readonly="'readonly' if previa_modo and not precios else None"/></label>
             <button type="button" class="dn-btn dn-btn--ghost dn-btn--sm dn-btn--auto" data-fi-sacar="" hidden="hidden">Sacar</button>
           </li>
          </t>
@@ -558,8 +582,11 @@
         </div>
         <div class="dp-total"><b>Total</b><b class="dn-num" id="fi-total" t-esc="total"/></div>
       </section>
-      <h2 class="dn-label">Fecha y cobro</h2>
+      <h2 class="dn-label" t-esc="'Motivo' if previa_modo else 'Fecha y cobro'"/>
       <section class="dn-card fi-card">
+        <!-- 19.0.1.129.102: before the voucher there is no day to change and
+             nothing collected yet -->
+        <t t-if="not previa_modo">
         <div class="dn-field">
           <label for="fi-fecha">Fecha de la venta</label>
           <input id="fi-fecha" class="dn-input" name="fecha" type="date" required="required" t-att-value="w.fecha"/>
@@ -570,13 +597,15 @@
           <input id="fi-cobrado" class="dn-input dn-input--big dn-num" name="cobrado" type="number" inputmode="decimal"
                  min="0" step="any" required="required" t-att-value="cobrado"/>
         </div>
+        </t>
         <p class="dp-meta" id="fi-saldo" role="status" t-esc="w.saldo or ''"/>
         <div class="dn-field">
           <label for="fi-motivo">Motivo (opcional, queda en el historial)</label>
           <input id="fi-motivo" class="dn-input" name="motivo" type="text" maxlength="250" t-att-value="w.motivo or ''"/>
         </div>
       </section>
-      <p class="dp-meta">Hasta que toques «Confirmar» no se cambia nada: la venta, su remito, su comprobante y su cobro siguen como están.</p>
+      <p t-if="previa_modo" class="dp-meta" data-fi-previa="">Hasta que toques «Guardar» no se cambia nada.<t t-if="o.state == 'sale'"> El pedido sigue confirmado y en la lista del armador; cada cambio queda anotado en su historial.</t><t t-if="not precios"> Los precios los cambia administración.</t></p>
+      <p t-else="" class="dp-meta">Hasta que toques «Confirmar» no se cambia nada: la venta, su remito, su comprobante y su cobro siguen como están.</p>
     </main>
   </form>
   <t t-call="distri_pedido.dn_page_nav"/>

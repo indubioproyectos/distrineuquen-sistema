@@ -197,3 +197,7 @@
   .ag-it.on{border:2px solid var(--dn-navy);background:var(--dn-tint)}
   .ag-it__l1{display:flex;justify-content:space-between;gap:8px;align-items:center}
 }
+
+/* 19.0.1.129.102: the customer card of «Cargar un pedido» */
+.ag-ficha{display:grid;gap:4px;margin-bottom:12px}
+.ag-ficha .dn-chip{justify-self:start}

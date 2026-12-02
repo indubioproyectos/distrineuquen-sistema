@@ -462,6 +462,8 @@ class Deposito(http.Controller):
         # 19.0.1.129.101: also the orders already confirmed that nobody
         # packed, delivered or put on a route («Cobrar»)
         domain = [("state", "in", ("draft", "sent", "sale")), ("distri_armado", "=", "pendiente"),
+                  # 19.0.1.129.102: never a draft still being typed
+                  ("distri_borrador", "=", False),
                   ("partner_id.distri_generic_partner", "=", False),
                   ("distri_entregado_fuera", "=", False), ("distri_parcel_dispatched", "=", False),
                   ("distri_stop_ids", "not any", ["|", ("state", "!=", "not_delivered"),

@@ -154,12 +154,21 @@ class SaleOrderDeposito(models.Model):
         self.ensure_one()
         if self.state not in ("draft", "sent", "sale"):
             return "La venta está anulada."
+        if self.sudo().distri_borrador:
+            # 19.0.1.129.102 (models/borrador_venta.py)
+            return "Es un borrador de «Nueva venta»: seguilo ahí y cobralo."
         if self._distri_sin_cliente():
             return "Asigná el cliente real antes de la venta en mostrador."
         if self.distri_armado == "en_armado":
             return EN_ARMADO % (self.sudo().distri_armador_id.name or "otra persona")
         if self.distri_armado != "pendiente":
-            return "El pedido ya se tomó para armar."
+            # 19.0.1.129.102: say what happened (it read «El pedido ya se
+            # tomó para armar» for a sale already delivered or charged)
+            if self.distri_delivery_state in ("delivered", "dispatched") \
+                    or self.distri_entregado_fuera:
+                return "El pedido ya se entregó: no queda nada para armar ni entregar."
+            return ("El pedido ya está armado y facturado: registrá la entrega y el cobro en "
+                    "«Entrega en depósito».")
         if not self.order_line.filtered(lambda l: not l.display_type and l.product_uom_qty):
             return "El presupuesto no tiene productos."
         if self.state == "sale":

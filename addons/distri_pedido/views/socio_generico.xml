@@ -112,6 +112,10 @@
               <field name="partner_id" context="{'distri_search_phone': True}"
                      options="{'no_create': True, 'no_open': True}" class="w-100 fs-5"
                      placeholder="Elegí el cliente de la lista o buscalo acá"/>
+              <!-- 19.0.1.129.102: required when the customer has two or more shops -->
+              <div invisible="not partner_id" class="mt-1">Punto de venta / Entregar en:
+                <field name="entrega_id" options="{'no_create': True, 'no_open': True}"
+                       placeholder="Con un solo punto de venta no hace falta elegir"/></div>
               <div invisible="not partner_id" class="mt-1">
                 <div>Teléfono: <field name="sel_telefonos" class="d-inline"
                      decoration-success="sel_m_telefono == 'si'" decoration-warning="sel_m_telefono == 'no'"/></div>

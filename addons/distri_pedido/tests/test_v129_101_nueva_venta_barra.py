@@ -143,22 +143,26 @@ class TestV129101Barra(V129101Case):
         todos = ["nuevo", "confirmar", "cobrar", "imprimir", "editar", "anular"]
         # {state: {role: (keys, disabled)}}
         esperado = {
+            # 19.0.1.129.102: «Editar» before the voucher: administración
+            # (gerencia) and the seller on his own order; off while packed
             draft: {
-                self.vendedor: (["nuevo", "confirmar", "imprimir"], []),
-                self.admin: (["nuevo", "confirmar", "cobrar", "imprimir", "anular"], []),
-                self.gerente: (["nuevo", "confirmar", "cobrar", "imprimir", "anular"], []),
-                self.editor: (todos, ["editar"]),
+                self.vendedor: (["nuevo", "confirmar", "imprimir", "editar"], []),
+                self.admin: (todos, []),
+                self.gerente: (todos, []),
+                self.editor: (todos, []),
             },
             orden: {
-                self.vendedor: (["nuevo", "cobrar", "imprimir"], []),
-                self.admin: (["nuevo", "cobrar", "imprimir", "anular"], []),
-                self.gerente: (["nuevo", "cobrar", "imprimir", "anular"], []),
-                self.editor: (["nuevo", "cobrar", "imprimir", "editar", "anular"], ["editar"]),
+                self.vendedor: (["nuevo", "cobrar", "imprimir", "editar"], []),
+                self.admin: (["nuevo", "cobrar", "imprimir", "editar", "anular"], []),
+                self.gerente: (["nuevo", "cobrar", "imprimir", "editar", "anular"], []),
+                self.editor: (["nuevo", "cobrar", "imprimir", "editar", "anular"], []),
             },
             tomada: {
-                self.vendedor: (["nuevo", "cobrar", "imprimir"], []),
-                self.admin: (["nuevo", "cobrar", "imprimir", "anular"], ["cobrar", "anular"]),
-                self.gerente: (["nuevo", "cobrar", "imprimir", "anular"], ["cobrar", "anular"]),
+                self.vendedor: (["nuevo", "cobrar", "imprimir", "editar"], ["editar"]),
+                self.admin: (["nuevo", "cobrar", "imprimir", "editar", "anular"],
+                             ["cobrar", "editar", "anular"]),
+                self.gerente: (["nuevo", "cobrar", "imprimir", "editar", "anular"],
+                               ["cobrar", "editar", "anular"]),
                 self.editor: (["nuevo", "cobrar", "imprimir", "editar", "anular"],
                               ["cobrar", "editar", "anular"]),
             },
@@ -194,12 +198,14 @@ class TestV129101Barra(V129101Case):
         draft, tomada, armada = self._presupuesto(), self._en_armado(), self._armada()
         cobrada = self._entregada()
         self._login(self.editor)
-        # a quotation: Presupuesto on, no chips, «Editar» says why not yet
+        # a quotation: Presupuesto on, no chips; 19.0.1.129.102: «Editar»
+        # opens the editor before the voucher
         _keys, _off, block = self._bar("/pedidos/%s" % draft.id)
         self.assertEqual(re.findall(r'<li class="on"[^>]*>([^<]+)</li>', block), ["Presupuesto"])
         self.assertIn("Orden de venta", block)
         self.assertNotIn("data-barra-chips", block)
-        self.assertIn(SIN_COMPROBANTE, block)
+        self.assertNotIn(SIN_COMPROBANTE, block)
+        self.assertIn('href="/pedidos/%s/editar' % draft.id, block)
         self.assertRegex(block, r'action="/pedidos/%s/aprobar"' % draft.id)
         self.assertNotIn("Volver a borrador", block)
         self.assertNotIn("Cancelar venta", block)
@@ -239,7 +245,7 @@ class TestV129101Barra(V129101Case):
         self._login(self.admin)
         for url in ("/pedidos/%s" % orden.id, "/nueva-venta/hecho/%s" % orden.id):
             keys, off, block = self._bar(url)
-            self.assertEqual(keys, ["nuevo", "cobrar", "imprimir", "anular"], url)
+            self.assertEqual(keys, ["nuevo", "cobrar", "imprimir", "editar", "anular"], url)
             self.assertEqual(off, [], url)
             self.assertIn('action="/pedidos/%s/cobrar"' % orden.id, block)
             self.assertIn('data-dn-confirm="%s"' % COBRAR_ORDEN, block)
@@ -264,7 +270,7 @@ class TestV129101Barra(V129101Case):
         barra = venta["barra"]
         self.assertEqual(barra["estado"], "Orden de venta")
         self.assertEqual([a["key"] for a in barra["acts"]],
-                         ["nuevo", "cobrar", "imprimir", "anular"])
+                         ["nuevo", "cobrar", "imprimir", "editar", "anular"])
         cobrar = barra["acts"][1]
         self.assertEqual((cobrar["url"], cobrar["post"], cobrar["confirm"], cobrar["off"]),
                          ("/pedidos/%s/cobrar" % orden.id, True, COBRAR_ORDEN, False))

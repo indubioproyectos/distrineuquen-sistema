@@ -139,6 +139,9 @@ FILES = {
     "planilla.js": ("nueva_venta/planilla.js", "text/javascript; charset=utf-8"),
     # 19.0.1.129.68: «Volver a borrador» on the kit (controllers/editar_venta.py)
     "editar_venta.js": ("kit/editar_venta.js", "text/javascript; charset=utf-8"),
+    # 19.0.1.129.102: the autosave of «Nueva venta»'s draft, phone and PC
+    # (controllers/borrador_venta.py)
+    "borrador_venta.js": ("nueva_venta/borrador_venta.js", "text/javascript; charset=utf-8"),
 }
 # served without comments and indentation (budget: < 3 KB gzip); the file
 # on disk keeps its documentation

@@ -118,6 +118,8 @@ class SaleOrderPendientesMostrador(models.Model):
         return {
             "id": self.id, "name": self.name, "cliente": cliente,
             "total": _money(self.amount_total), "kind": kind, "texto": texto,
+            # 19.0.1.129.102: its button reads «Entregar», not «Cobrar»
+            "cobrada": kind == SIN_ENTREGAR and cobrada,
             "linea": " · ".join(p for p in partes if p),
             "ver": "/pedidos/%s" % self.id,
         }

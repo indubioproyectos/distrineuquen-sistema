@@ -102,4 +102,20 @@
       </xpath>
     </field>
   </record>
+  <!-- 19.0.1.129.102: the drafts of «Nueva venta» (models/borrador_venta.py)
+       are quotations for Odoo: two filters tell them apart in the backend -->
+  <record id="view_sales_order_filter_borrador" model="ir.ui.view">
+    <field name="name">sale.order.search.distri.borrador</field>
+    <field name="model">sale.order</field>
+    <field name="inherit_id" ref="sale.view_sales_order_filter"/>
+    <field name="arch" type="xml">
+      <xpath expr="//search" position="inside">
+        <separator/>
+        <filter string="Borradores de «Nueva venta»" name="distri_borradores"
+                domain="[('distri_borrador', '=', True)]"/>
+        <filter string="Sin los borradores de «Nueva venta»" name="distri_sin_borradores"
+                domain="[('distri_borrador', '=', False)]"/>
+      </xpath>
+    </field>
+  </record>
 </odoo>

@@ -44,6 +44,11 @@ from .kit import ui_v2_on
 
 ESTADOS = (("draft", "Presupuesto"), ("sale", "Orden de venta"))
 ANULADA = "Anulada"
+# 19.0.1.129.102: a sale still being typed in «Nueva venta» (models/
+# borrador_venta.py), the step before «Presupuesto»
+BORRADOR = "Borrador"
+DESCARTADO = "Borrador descartado"
+DESCARTAR = "¿Descartar el borrador %s? No se puede deshacer."
 COBRAR_PRESUPUESTO = ("Se confirma el pedido, se arma completo tal como se pidió, se valida el "
                       "remito y sale la factura. Después registrás la entrega y el cobro. "
                       "¿Seguimos?")
@@ -57,6 +62,8 @@ DOCS = {"presupuesto": "Presupuesto", "pedido": "Pedido", "remito": "Remito",
 
 def estado(order):
     """The step of the status bar this sale is on."""
+    if order.sudo().distri_borrador:
+        return BORRADOR if order.state == "draft" else DESCARTADO
     if order.state == "cancel":
         return ANULADA
     return dict(ESTADOS)["sale" if order.state == "sale" else "draft"]
@@ -143,6 +150,13 @@ def _editar(order, desde):
     url = order._distri_editar_url(desde)
     if url:
         return {"url": url, "down": True}
+    if o.state != "cancel" and ui_v2_on(request.env) and order._distri_previa_aplica():
+        # 19.0.1.129.102: before the voucher (models/editar_previa.py): not
+        # drawn for who never edits this order; else why not now
+        if order._distri_previa_sin_rol():
+            return None
+        motivos = order._distri_previa_motivos()
+        return {"motivo": motivos[0]} if motivos else None
     if o.state == "cancel" or not ui_v2_on(request.env) \
             or not puede_editar_ventas(request.env.user):
         return None
@@ -184,6 +198,25 @@ def _chips(order):
     return chips
 
 
+def _barra_borrador(order, acts, act, kit):
+    from ..models.borrador_venta import puede_ver_borrador
+    o = order.sudo()
+    vivo = o.state == "draft"
+    if vivo and kit and puede_ver_borrador(request.env.user, order):
+        act("editar", "Editar", {"url": "/nueva-venta?borrador=%s" % o.id}, kind="")
+        if ui_v2_on(request.env):
+            act("imprimir", "Imprimir", {"url": "/pedidos/%s/imprimir/presupuesto" % o.id,
+                                          "blank": True})
+        act("anular", "Cancelar", {"url": "/nueva-venta/borrador/%s/descartar" % o.id,
+                                    "post": True, "confirm": DESCARTAR % o.name,
+                                    "ok": "Sí, descartar"})
+    actual = estado(o)
+    estados = [BORRADOR] + [label for _key, label in ESTADOS] if vivo else [DESCARTADO]
+    return {"acts": acts, "editar": False,
+            "estados": [(label, label == actual) for label in estados],
+            "chips": [], "motivos": []}
+
+
 def barra_de_venta(order, desde=""):
     """The header of a screen that shows this sale (see the module
     docstring), or None with the flag OFF."""
@@ -206,7 +239,13 @@ def barra_de_venta(order, desde=""):
         acts.append(item)
 
     if nv.nueva_venta_on(env) and nv.puede_nueva_venta(user):
-        act("nuevo", "Nueva", {"url": "/nueva-venta"})
+        act("nuevo", "Nueva", {"url": "/nueva-venta?nueva=1" if o.distri_borrador
+                               else "/nueva-venta"})
+    if o.distri_borrador:
+        # 19.0.1.129.102: a draft is typed, confirmed and charged in «Nueva
+        # venta» itself: here only «Editar» (take it up again there),
+        # «Imprimir» and «Cancelar» (discard it)
+        return _barra_borrador(order, acts, act, kit)
     aprobar = Fichas()._aprobar(order) if kit else None
     if aprobar:
         if aprobar["bloqueo"]:

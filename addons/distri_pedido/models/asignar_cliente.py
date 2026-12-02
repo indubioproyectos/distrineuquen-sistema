@@ -203,6 +203,18 @@ class DistriAsignarCliente(models.TransientModel):
         domain="[('distri_generic_partner', '=', False), ('type', '=', 'contact')]",
     )
 
+    # 19.0.1.129.102: «Punto de venta / Entregar en» of the customer chosen
+    # (models/punto_venta.py): required when he has two or more shops
+    entrega_id = fields.Many2one(
+        "res.partner", string="Punto de venta / Entregar en",
+        domain="['|', ('id', '=', partner_id), '&', '&', ('parent_id', '=', partner_id), "
+               "('type', 'in', ('delivery', 'other')), ('is_company', '=', False)]")
+
+    @api.onchange("partner_id")
+    def _onchange_partner_distri_entrega(self):
+        if self.entrega_id and self.entrega_id.commercial_partner_id != self.partner_id:
+            self.entrega_id = False
+
     # new customer
     nuevo_nombre = fields.Char(string="Nombre del comercio")
     nuevo_telefono = fields.Char(string="Teléfono")
@@ -359,11 +371,16 @@ class DistriAsignarCliente(models.TransientModel):
         if pedido.state == "cancel":
             raise UserError("El pedido está cancelado.")
         cliente = self._cliente()
-        # 19.0.1.129.97: delivered at the customer itself, never at core's
-        # first delivery contact (one of his shops)
+        # 19.0.1.129.97: never at core's first delivery contact (one of his
+        # shops). 19.0.1.129.102: at the point of sale chosen: required
+        # with two or more shops, his only shop with one, else himself
+        punto = self.env["sale.order"]._distri_punto_de_venta(
+            cliente, self.entrega_id.id if self.modo == "existente" else False,
+            pedido.company_id)
         pedido.with_context(distri_asignar_cliente=True).write(
-            {"partner_id": cliente.id, "partner_shipping_id": cliente.id})
-        pedido.message_post(body="Cliente asignado: %s." % cliente.display_name)
+            {"partner_id": cliente.id, "partner_shipping_id": punto.id})
+        pedido.message_post(body="Cliente asignado: %s%s." % (
+            cliente.display_name, " · entrega en %s" % punto.name if punto != cliente else ""))
         self._despues_de_asignar(pedido, cliente)
         if aprobar and pedido.distri_retenido_sin_cliente and (
                 self.env.su or self.env.user.has_group("distri_pedido.grupo_administracion")):

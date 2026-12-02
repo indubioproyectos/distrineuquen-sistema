@@ -2142,3 +2142,128 @@ Not in this version (later phases): server drafts and autosave, editing
 before the voucher, the shop picker, the dense list, the header inside  
 «Nueva venta». Tests: tests/test_v129_101_nueva_venta_barra.py (tag  
 distri_v129_101).
+
+## 19.0.1.129.102
+
+«Nueva venta» redesign, phase 2 (owner: «el sistema es muy distinto del  
+flujo de Odoo y confunde al operador»: it has to work like Odoo's sale  
+form). Behind the flags already on (nueva_venta, ui_v2, venta_flexible).  
+Migration: new columns only (no data rewrite); every existing quotation  
+stays a «Presupuesto».  
+(1) Drafts on the server, saved as they are typed (models/  
+borrador_venta.py, controllers/borrador_venta.py, static/src/nueva_venta/  
+borrador_venta.js). The sale in progress is a real quotation with  
+`sale.order.distri_borrador`: created with the customer and the first  
+product, then every change of the phone (/nueva-venta) or the PC planilla  
+is saved on it a moment later (POST /nueva-venta/borrador, one request at  
+a time; the draft bar says «Guardando…», «Borrador S00731 · Guardado  
+10:14» or «Sin conexión: se guarda cuando vuelva»; what is pending goes  
+with a beacon when the page is left). «Nueva» leaves it as «Borrador» and  
+opens an empty sale; any number may be open. «Borradores (n)» in the bar  
+and the «Borradores» tab of «Mis ventas» list them (/nueva-venta/  
+borradores: mine; administración and gerencia everybody's; oldest first)  
+and «Seguir» (/nueva-venta?borrador=<id>) takes one up again on either  
+device, as it was. `distri_borrador_version` grows with every save: a  
+screen that saves over a newer version gets 409 and is told to reload.  
+localStorage stays as the copy of the sale open on that device and the  
+buffer of what could not be sent; a cart kept there before this version  
+becomes a draft once, when the screen opens («Descartar» of the old banner  
+is now «Empezar otra» and loses nothing). A draft is kept until somebody  
+discards it («Descartar borrador»: cancelled with the flag still on, so it  
+is not a cancelled sale either); nothing discards it automatically.  
+Borrador ≠ Presupuesto (both `draft` in Odoo; the flag tells them apart).  
+A draft is in no queue of real orders: /armado and its badge  
+(`_distri_armable`), «Pedidos para revisar» and its badge  
+(`_distri_revisar_dominio`, the fields `distri_revisar_en_lista` /  
+`_hoy`), /deposito/mostrador, the caja warning, «Mis ventas» (every tab  
+but its own) and its totals, the customer's screen, «Repetir», the  
+seller's portfolio (`_distri_chosen_customers`), «Listas y accesos»  
+(`_pedidos_abiertos`), «Pedidos por vendedor». It has no receipt code, no  
+WhatsApp state, no `distri_original`, and the «Pedido para revisar (rojo)»  
+alert waits until it is an order. It is not confirmed nor sold at the  
+counter from outside «Nueva venta» (`_distri_kit_bloqueo_aprobar`,  
+`_distri_counter_sale_bloqueo`). «Presupuesto» is exactly as before.  
+The four exits go on with the SAME record (same id, same S number):  
+/nueva-venta/crear receives `borrador_id`; «A armar» and «Presupuesto»  
+write /pedido's own order values on it (controllers/main.py `enviar`,  
+CTX_BORRADOR, set server side only), «Mostrador» and «Ya entregado» turn  
+it into the backend quotation they used to create  
+(`_distri_borrador_a_presupuesto`); the flag goes off and the result is  
+the order each exit made before. A second post of the same form  
+(`envio`, kept in `distri_borrador_envio`) answers where the first one  
+went; without `borrador_id` (an old cached page), with a discarded draft  
+or with one another screen already turned into an order, the sale is  
+created as before: what was typed is never lost behind another order. Safety net: an order confirmed or sent by  
+any other path loses the flag (`write`).  
+The header of a draft (/pedidos/<id>): status bar Borrador → Presupuesto →  
+Orden de venta; «Editar» takes it up again in «Nueva venta», «Imprimir»,  
+«Cancelar» discards it.  
+(2) «Editar» before the voucher (models/editar_previa.py  
+`sale.order.distri_editar_previa`; the same screen /pedidos/<id>/editar,  
+without the day and «Cobrado»): add a product (in its unit of sale, at the  
+list's price), take one out, change a quantity, a price, the point of  
+sale, on a quotation and on a confirmed order nobody packed. A confirmed  
+line is never unlinked (it stays at 0) and the pending remito follows the  
+order. Administración (gerencia): any such order, prices included (the  
+permission «Nueva venta» already had, `puede_cambiar_precios`:  
+administración and Sistemas). A seller: only his own order (salesperson,  
+«Mi vendedor es» or who loaded it), never a price (the inputs are read  
+only and the server refuses). Refused while the packer has it, with the  
+header's own reason («Lo está armando X…»); after the packing the sale has  
+its voucher and the editor of 129.68 applies, untouched. Every edit leaves  
+one message on the order nobody changes or deletes  
+(`distri_venta_editada`): who, when, one line per change («Coca: 10 × $  
+100 → 7 × $ 110», «se sacó», «no estaba → …»), the total, the point of  
+sale and the reason. The header's «Editar» is enabled in those states  
+(it read «Se edita cuando tenga su comprobante»).  
+(3) The customer card and «Punto de venta / Entregar en», as Odoo's  
+delivery address under the customer (models/punto_venta.py): once a  
+customer is picked on the phone, the PC and when loading an AgilPedido  
+order, a compact card shows his address, phone / WhatsApp (with its link),  
+his balance and the select of his shops (the contacts of type delivery /  
+other under him, 129.97), in step 1, no longer in the last step. Two or  
+more shops: nothing is preselected and one HAS to be chosen (the screen  
+and the server refuse every exit without it: «Elegí el punto de venta»);  
+one shop: preselected (his own address stays an option when it has a  
+street); none: the customer himself. The choice is `partner_shipping_id`.  
+The same rule when a customer is assigned to an order that came without  
+one (/revisar/<id>/asignar and its backend wizard: `entrega_id`) and when  
+an AgilPedido order is loaded (`distri.importar.pedido.entrega_id`,  
+/agilpedido/cargar/<id>/datos). The customer search of «Nueva venta»  
+(/pedido/clientes?locales=1) also matches the name and the address of a  
+shop and answers «CUSTOMER · Shop» with that shop preselected. Behaviour  
+change against 129.97: no silent default to the customer's own address.  
+(4) A paid sale edited down (owner decision; models/  
+devolucion_diferencia.py): when what was collected for a sale is above its  
+voucher and still open as the customer's credit, the order screen shows it  
+and offers two buttons to the editors («Ventas: edición total») until one  
+is pressed; an edit that leaves such a difference lands on that screen.  
+«Devolver $ X en efectivo»: a caja outflow «Devolución a cliente» (new  
+movement kind `devolucion`, with the customer and the order) in the open  
+caja of the cashier who presses it, whatever happened to the caja of the  
+original payment; it is a customer refund payment of the caja's cash  
+journal applied to that credit, so his balance is right at once, and the  
+closing reconciles it like a collection. «Dejar a favor del cliente»:  
+nothing moves, the decision is written on the order and the customer  
+(`distri_a_favor_decidido`). Never silently. Money the editor already put  
+on another voucher of the customer is not offered back.  
+(5) PC planilla: the customer's debt alert and balance chip are read again  
+after «Entregar y cobrar» and after «Cobrar» (GET /nueva-venta/cliente/  
+<id>/saldo; BUG-3 of the 129.101 E2E: it kept the debt read when the  
+customer was picked).  
+(6) Caja closing warning: a sale «armada, sin entregar (ya cobrada)» has  
+the button «Entregar» (it read «Cobrar»). A repeated «Cobrar» on a sale  
+already packed or delivered says so (it read «El pedido ya se tomó para  
+armar»).  
+Intentional differences with Odoo, kept: two or more shops force the  
+choice (Odoo preselects the first delivery contact); a seller edits only  
+his own order and never a price, nobody while it is being packed (Odoo:  
+any salesperson until «Bloquear»); a draft is discarded, not deleted (its  
+S number is used, as an abandoned quotation's in Odoo).  
+Not in this version: the dense «Ventas» list (129.103), the header's  
+«Confirmar» / «Cobrar» replacing step 3 «¿Cómo sigue?» (129.104), changing  
+the customer before the voucher. Tests: tests/test_v129_102_borradores.py,  
+tests/test_v129_102_editar.py (tag distri_v129_102);  
+tests/test_v129_97_multilocal.py and tests/test_v129_101_nueva_venta_  
+barra.py follow the two behaviour changes («Editar» before the voucher,  
+no silent default shop).

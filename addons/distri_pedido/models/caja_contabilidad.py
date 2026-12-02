@@ -185,9 +185,11 @@ class DistriCajaAccounting(models.Model):
         Movement = self.env["distri.caja.movimiento"].sudo()
         plan = []
         for move in self.movement_ids.sorted(lambda m: (m.moment, m.id)):
-            if move.kind in ("cobro", "factura"):
+            if move.kind in ("cobro", "factura", "devolucion"):
                 # 19.0.1.118.0 (see the module docstring): a payment
-                # registered on the invoice is reconciled like a collection
+                # registered on the invoice is reconciled like a collection.
+                # 19.0.1.129.102: «Devolución a cliente» is a refund payment
+                # of this journal: its (negative) line the same way
                 self._payment_lines(move.payment_id, move, plan)
             elif move.kind in ("rendicion", "recepcion"):
                 route = move.route_id

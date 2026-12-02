@@ -511,6 +511,11 @@ class ImportarPedido(models.TransientModel):
         "distri.importar.pedido.linea", "importacion_id", string="Renglones",
     )
     partner_id = fields.Many2one("res.partner", string="Cliente")
+    # 19.0.1.129.102: «Punto de venta / Entregar en» (models/punto_venta.py)
+    entrega_id = fields.Many2one(
+        "res.partner", string="Punto de venta / Entregar en",
+        domain="['|', ('id', '=', partner_id), '&', '&', ('parent_id', '=', partner_id), "
+               "('type', 'in', ('delivery', 'other')), ('is_company', '=', False)]")
     pricelist_id = fields.Many2one("product.pricelist", string="Lista de precios")
     resumen = fields.Char(string="Resumen", readonly=True)
 
@@ -648,8 +653,13 @@ class ImportarPedido(models.TransientModel):
                 "Estos productos vinieron con «May» pero no tienen precio "
                 "mayorista cargado en el sistema. Cargáselo primero:\n\n- %s"
             ) % "\n- ".join(sin_regla))
+        # 19.0.1.129.102: delivered at the point of sale chosen: required
+        # with two or more shops, his only shop with one, else himself
+        punto = self.env["sale.order"]._distri_punto_de_venta(
+            self.partner_id, self.entrega_id.id)
         valores = {
             "partner_id": self.partner_id.id,
+            "partner_shipping_id": punto.id,
             "order_line": lineas,
             "note": "PEDIDO CARGADO DESDE AGILPEDIDO\n\n%s" % (self.mensaje or ""),
         }

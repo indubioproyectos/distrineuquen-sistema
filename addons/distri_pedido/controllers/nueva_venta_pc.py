@@ -111,7 +111,9 @@ class NuevaVentaPlanilla(http.Controller):
         from .kit import kit_context
         base = self._nv()
         return base._render(TEMPLATE, {
-            "dn": kit_context("planilla.css", "planilla.js"),
+            # 19.0.1.129.102: the autosave of the draft, before the page's script
+            "dn": kit_context("planilla.css", "borrador_venta.js", "planilla.js"),
+            "borradores": base._borradores_n(user),
             "salidas": [s for s in nv.SALIDAS if s[0] in nv.salidas_de(user)],
             "uid": user.id,
             "wa_requerido": base._wa_requerido(),

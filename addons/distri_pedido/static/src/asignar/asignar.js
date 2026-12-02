@@ -48,6 +48,9 @@
       inElegido.value = id || '';
       DN.$$('.as-cand', list).forEach(function (c) {
         c.classList.toggle('as-cand--on', c.getAttribute('data-id') === String(id));
+        // 19.0.1.129.102: only the chosen customer's point of sale is posted
+        var punto = c.querySelector('[data-as-punto] select');
+        if (punto) { punto.disabled = c.getAttribute('data-id') !== String(id); }
       });
     }
 

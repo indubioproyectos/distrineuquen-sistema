@@ -54,11 +54,21 @@
     <li data-paso="entregada"><span class="pl-paso__n">3</span> Entregada</li>
     <li data-paso="cobrada"><span class="pl-paso__n">4</span> <span data-paso-t="">Cobrada</span></li>
   </ol>
+  <!-- 19.0.1.129.102: the sale being typed is a draft on the server, saved
+       as it is typed (borrador_venta.js); «Nueva» leaves it as «Borrador» -->
+  <div class="dn-formbar pl-dbar" id="pl-dbar" data-pl-dbar="">
+    <div class="dn-formbar__acts">
+      <button type="button" class="dn-btn dn-btn--sm dn-btn--auto dn-btn--ghost" id="pl-d-nueva">Nueva</button>
+      <a class="dn-btn dn-btn--sm dn-btn--auto dn-btn--ghost" id="pl-d-borradores" href="/nueva-venta/borradores">Borradores <span id="pl-d-n" t-esc="'(%s)' % borradores if borradores else ''"/></a>
+      <button type="button" class="dn-btn dn-btn--sm dn-btn--auto dn-btn--ghost" id="pl-d-descartar" hidden="hidden">Descartar borrador</button>
+    </div>
+    <div class="dn-formbar__estado"><span class="pl-dbar__estado" id="pl-d-estado" role="status" aria-live="polite"></span></div>
+  </div>
   <div class="dn-banner dn-banner--warn pl-borrador" role="status" id="pl-borrador" hidden="hidden">
     <span id="pl-borrador-txt"></span>
     <span class="pl-borrador__btns">
       <button type="button" class="dn-btn dn-btn--sm dn-btn--auto" id="pl-borrador-seguir">Seguir</button>
-      <button type="button" class="dn-btn dn-btn--ghost dn-btn--sm dn-btn--auto" id="pl-borrador-descartar">Descartar</button>
+      <button type="button" class="dn-btn dn-btn--ghost dn-btn--sm dn-btn--auto" id="pl-borrador-descartar">Empezar otra</button>
     </span>
   </div>
 
@@ -85,6 +95,20 @@
           <a class="dn-link" id="pl-cuenta" href="#" target="_blank" rel="noopener" hidden="hidden">Estado de cuenta</a>
           <a class="dn-link" id="pl-ficha" href="#" target="_blank" rel="noopener" hidden="hidden">Ver ficha</a>
           <button type="button" class="dn-btn dn-btn--ghost dn-btn--sm dn-btn--auto" id="pl-cambiar">Cambiar</button>
+        </div>
+        <!-- 19.0.1.129.102: the customer card: address, phone / WhatsApp and
+             «Punto de venta / Entregar en» (required with two or more
+             shops); posted with pl-form -->
+        <div class="pl-ficha-cli" id="pl-card" hidden="hidden" data-pl-card="">
+          <span class="pl-ficha-cli__l" id="pl-card-dir"></span>
+          <span class="pl-ficha-cli__l"><span id="pl-card-tel"></span>
+            <a class="dn-link" id="pl-card-wa" href="#" target="_blank" rel="noopener" hidden="hidden">Abrir chat</a></span>
+          <div class="dn-field pl-ficha-cli__punto" id="pl-entrega-local" hidden="hidden">
+            <label for="pl-entrega-id">Punto de venta / Entregar en</label>
+            <select id="pl-entrega-id" name="entrega_id" class="dn-input pl-input" form="pl-form"></select>
+          </div>
+          <span class="pl-ficha-cli__l" id="pl-punto-txt"></span>
+          <p class="pl-err" id="pl-punto-err" role="alert" hidden="hidden"></p>
         </div>
         <!-- 19.0.1.129.80: his debt («sirena roja», DN.deuda) -->
         <div class="pl-deuda" id="pl-deuda" hidden="hidden" aria-live="polite"></div>
@@ -219,6 +243,7 @@
           <input type="hidden" name="cliente_id" id="pl-cliente-id" value=""/>
           <input type="hidden" name="renglones" id="pl-renglones" value="[]"/>
           <input type="hidden" name="salida" id="pl-salida" value=""/>
+          <input type="hidden" name="borrador_id" id="pl-borrador-id" value=""/>
           <!-- «¿Cuál es el WhatsApp?», only at an exit that confirms -->
           <div class="pl-extra" id="pl-wa" hidden="hidden">
             <p class="nv-meta"><b t-if="wa_requerido">El cliente no tiene WhatsApp y hace falta para confirmar.</b>
@@ -231,11 +256,8 @@
             </div>
             <p class="pl-err" data-pl-err="wa" role="alert" hidden="hidden"></p>
           </div>
-          <!-- 19.0.1.129.97: a customer with shops picks where it goes -->
-          <div class="dn-field" id="pl-entrega-local" hidden="hidden">
-            <label for="pl-entrega-id">Entregar en</label>
-            <select id="pl-entrega-id" name="entrega_id" class="dn-input"></select>
-          </div>
+          <!-- 19.0.1.129.102: «Punto de venta / Entregar en» moved under the
+               customer (card 1) -->
           <div class="pl-extra" data-pl-para="armar presupuesto" hidden="hidden">
             <div class="dn-field">
               <label for="pl-entrega">Entrega</label>

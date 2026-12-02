@@ -231,12 +231,13 @@ class SaleOrderRevisar(models.Model):
             digitos = order._distri_wa_customer_number() if order.partner_id else ""
             order.distri_revisar_wa_url = link_whatsapp(digitos) or False
 
-    @api.depends("state", "date_order", "distri_retenido")
+    @api.depends("state", "date_order", "distri_retenido", "distri_borrador")
     def _compute_distri_revisar_en_lista(self):
         ayer, hoy = inicio_del_dia_utc(1), inicio_del_dia_utc(0)
         for order in self:
             fecha = order.date_order
-            vivo = order.state != "cancel"
+            # 19.0.1.129.102: never a draft of «Nueva venta»
+            vivo = order.state != "cancel" and not order.distri_borrador
             order.distri_revisar_hoy = bool(vivo and fecha and fecha >= hoy)
             order.distri_revisar_en_lista = vivo and (
                 order.distri_retenido or bool(fecha and fecha >= ayer))
@@ -245,7 +246,8 @@ class SaleOrderRevisar(models.Model):
     def _distri_revisar_dominio(self):
         """Today's and yesterday's orders (Argentine days) not cancelled, and
         every held order still alive."""
-        return Domain("state", "!=", "cancel") & (
+        # 19.0.1.129.102: never a draft of «Nueva venta» (models/borrador_venta.py)
+        return Domain("state", "!=", "cancel") & Domain("distri_borrador", "=", False) & (
             Domain("distri_retenido", "=", True)
             | Domain("date_order", ">=", inicio_del_dia_utc(1)))
 
@@ -261,7 +263,7 @@ class SaleOrderRevisar(models.Model):
         if valor is None:
             return NotImplemented
         dominio = Domain("state", "!=", "cancel") & Domain(
-            "date_order", ">=", inicio_del_dia_utc(0))
+            "distri_borrador", "=", False) & Domain("date_order", ">=", inicio_del_dia_utc(0))
         return dominio if valor else ~dominio
 
     # ------------------------------------------------------------ hold rules
@@ -432,7 +434,9 @@ class SaleOrderRevisar(models.Model):
     @api.model_create_multi
     def create(self, vals_list):
         orders = super().create(vals_list)
-        orders._distri_revisar_alertar()
+        # 19.0.1.129.102: a draft of «Nueva venta» alerts when it becomes an
+        # order (models/borrador_venta.py write), not while it is typed
+        orders.filtered(lambda o: not o.distri_borrador)._distri_revisar_alertar()
         return orders
 
     @api.model

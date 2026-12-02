@@ -27,6 +27,18 @@
         </t>
       </div>
       <span class="as-mut as-small dn-num"><t t-esc="f['detalle']"/><br/><t t-esc="f['saldo']"/></span>
+      <!-- 19.0.1.129.102: the customer's points of sale; with two or more the
+           choice is required (only the chosen card's select is posted) -->
+      <t t-set="pv" t-value="f.get('puntos') or {}"/>
+      <div t-if="len(pv.get('puntos') or []) > 1" class="dn-field as-punto" data-as-punto="">
+        <label t-att-for="'as-punto-%s' % f['id']">Punto de venta / Entregar en</label>
+        <select t-att-id="'as-punto-%s' % f['id']" name="entrega_id" class="dn-input"
+                t-att-disabled="None if f['elegido'] else 'disabled'">
+          <option t-if="pv.get('requerido')" value="">Elegí el punto de venta</option>
+          <option t-foreach="pv['puntos']" t-as="p" t-att-value="p['id']"
+                  t-att-selected="'selected' if p['id'] == pv.get('elegido') else None"><t t-esc="p['nombre']"/><t t-if="p['domicilio']"> · <t t-esc="p['domicilio']"/></t></option>
+        </select>
+      </div>
       <div class="as-cand__acts">
         <button type="submit" name="elegido" t-att-value="f['id']" formmethod="get"
                 t-att-formaction="'/revisar/%s/asignar' % o.id" class="dn-btn dn-btn--outline as-btn-sm as-cand__pick"

@@ -294,10 +294,21 @@
     var imp = document.body.getAttribute('data-imp');
     var cli = DN.$('[data-ag-cli]');
     var cliRes = DN.$('[data-ag-cli-res]');
+    // 19.0.1.129.102: the customer card; its «Punto de venta» is saved on change
+    function pintarFicha(j) {
+      var box = DN.$('[data-ag-ficha]');
+      if (box && typeof j.ficha === 'string') { box.innerHTML = j.ficha; }
+    }
+    document.addEventListener('change', function (ev) {
+      var sel = ev.target.closest ? ev.target.closest('[data-ag-punto]') : null;
+      if (!sel || !imp) { return; }
+      act('/agilpedido/cargar/' + imp + '/datos', {entrega_id: sel.value}, pintarFicha).catch(function () {});
+    });
     function setCliente(id, name) {
       act('/agilpedido/cargar/' + imp + '/datos', {partner_id: id}, function (j) {
         cli.value = j.cliente || name || '';
         cli.setAttribute('data-actual', cli.value);
+        pintarFicha(j);
         cliRes.hidden = true;
         var sug = DN.$('[data-ag-sug]');
         if (sug) { sug.hidden = true; }

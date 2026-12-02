@@ -64,7 +64,7 @@
     <field name="name">Pedidos por vendedor</field>
     <field name="res_model">sale.order</field>
     <field name="view_mode">graph,pivot,list,form</field>
-    <field name="domain">[('state', '!=', 'cancel')]</field>
+    <field name="domain">[('state', '!=', 'cancel'), ('distri_borrador', '=', False)]</field>
     <field name="context">{'search_default_distri_con_vendedor_web': 1}</field>
     <field name="view_ids" eval="[(5, 0, 0),
         (0, 0, {'view_mode': 'graph', 'view_id': ref('view_order_graph_vendedor_web')}),

@@ -46,7 +46,7 @@
        versión celular», ?celular=1, remembered in localStorage); the
        choice «Ver versión planilla» is remembered by planilla.js. Before
        any CSS, so the phone layout never flashes. -->
-  <script t-if="v2" id="nv-vista">(function(){try{var K='dn:nv:vista',q=location.search;if(q.indexOf('celular=1')!==-1){localStorage.setItem(K,'celular');return}if(q.indexOf('volver=')!==-1){return}var p=localStorage.getItem(K);if(p==='planilla'||(!p&amp;&amp;window.matchMedia&amp;&amp;matchMedia('(min-width: 1024px) and (pointer: fine)').matches)){location.replace('/nueva-venta/planilla')}}catch(e){}})();</script>
+  <script t-if="v2" id="nv-vista">(function(){try{var K='dn:nv:vista',q=location.search;if(q.indexOf('celular=1')!==-1){localStorage.setItem(K,'celular');return}if(q.indexOf('volver=')!==-1){return}var p=localStorage.getItem(K);if(p==='planilla'||(!p&amp;&amp;window.matchMedia&amp;&amp;matchMedia('(min-width: 1024px) and (pointer: fine)').matches)){var b=/[?&amp;]borrador=(\d+)/.exec(q);location.replace('/nueva-venta/planilla'+(b?'?borrador='+b[1]:''))}}catch(e){}})();</script>
   <t t-set="manifest" t-value="'/tablero/manifest.webmanifest'"/>
   <t t-call="distri_pedido.dn_head"/>
 </head>
@@ -58,27 +58,57 @@
     <t t-set="sub" t-value="'Elegí el cliente, cargá los productos y decí cómo sigue.'"/>
     <t t-set="avance" t-value="True"/>
   </t>
+  <!-- 19.0.1.129.102: the sale being typed is a draft on the server, saved
+       as it is typed (static/src/nueva_venta/borrador_venta.js). «Nueva»
+       leaves it as «Borrador» and starts another one. -->
+  <div class="dn-formbar nv-dbar" id="nv-dbar" data-nv-dbar="">
+    <div class="dn-formbar__acts">
+      <button type="button" class="dn-btn dn-btn--sm dn-btn--auto dn-btn--ghost" id="nv-b-nueva">Nueva</button>
+      <a class="dn-btn dn-btn--sm dn-btn--auto dn-btn--ghost" id="nv-b-borradores" href="/nueva-venta/borradores">Borradores <span id="nv-b-n" t-esc="'(%s)' % borradores if borradores else ''"/></a>
+      <button type="button" class="dn-btn dn-btn--sm dn-btn--auto dn-btn--ghost" id="nv-b-descartar" hidden="hidden">Descartar borrador</button>
+    </div>
+    <div class="dn-formbar__estado"><span class="nv-dbar__estado" id="nv-b-estado" role="status" aria-live="polite"></span></div>
+  </div>
   <div class="dn-banner dn-banner--err" role="alert" id="nv-error" t-att-hidden="None if error else 'hidden'"><span t-esc="error"/></div>
   <!-- 19.0.1.129.35 (#59): the draft kept on the phone (nueva_venta.js) -->
   <div class="dn-banner dn-banner--warn nv-borrador" role="status" id="nv-borrador" hidden="hidden">
     <span id="nv-borrador-txt"></span>
     <span class="nv-borrador__btns">
       <button type="button" class="dn-btn dn-btn--sm dn-btn--auto" id="nv-borrador-seguir">Seguir</button>
-      <button type="button" class="dn-btn dn-btn--ghost dn-btn--sm dn-btn--auto" id="nv-borrador-descartar">Descartar</button>
+      <button type="button" class="dn-btn dn-btn--ghost dn-btn--sm dn-btn--auto" id="nv-borrador-descartar">Empezar otra</button>
     </span>
   </div>
 
-  <form id="nv-form" class="dn-main nv-main" method="post" action="/nueva-venta/crear" data-nv-form="">
+  <!-- 19.0.1.129.102: data-fetch, as the PC forms since 129.101: the page's
+       script posts it and handles its own button (dn.js DN.once left it
+       disabled after a refusal of the script, e.g. no point of sale) -->
+  <form id="nv-form" class="dn-main nv-main" method="post" action="/nueva-venta/crear" data-nv-form="" data-fetch="">
     <input type="hidden" name="csrf_token" t-att-value="csrf_token"/>
     <input type="hidden" name="envio" t-att-value="envio"/>
     <input type="hidden" name="cliente_id" id="nv-cliente-id" value=""/>
     <input type="hidden" name="renglones" id="nv-renglones" value="[]"/>
+    <input type="hidden" name="borrador_id" id="nv-borrador-id" value=""/>
 
     <section class="dn-card nv-step" aria-labelledby="nv-t1">
       <h2 class="nv-step__t" id="nv-t1"><span class="nv-n">1</span> Cliente</h2>
       <div class="nv-elegido" id="nv-elegido" hidden="hidden">
         <span class="nv-elegido__txt"><b id="nv-cliente-nombre"></b><span class="nv-meta" id="nv-cliente-meta"></span></span>
         <button type="button" class="dn-btn dn-btn--ghost dn-btn--sm dn-btn--auto" id="nv-cambiar">Cambiar</button>
+      </div>
+      <!-- 19.0.1.129.102: the customer card, as Odoo shows the address under
+           the customer: address, phone / WhatsApp, balance, and «Punto de
+           venta / Entregar en» (required with two or more shops) -->
+      <div class="nv-ficha-cli" id="nv-card" hidden="hidden" data-nv-card="">
+        <p class="nv-ficha-cli__l" id="nv-card-dir"></p>
+        <p class="nv-ficha-cli__l"><span id="nv-card-tel"></span>
+          <a class="dn-link" id="nv-card-wa" href="#" target="_blank" rel="noopener" hidden="hidden">Abrir chat</a></p>
+        <span class="dn-chip" id="nv-saldo" hidden="hidden"></span>
+        <div class="dn-field" id="nv-entrega-local" hidden="hidden">
+          <label for="nv-entrega-id">Punto de venta / Entregar en</label>
+          <select id="nv-entrega-id" name="entrega_id" class="dn-input"></select>
+        </div>
+        <p class="nv-ficha-cli__l" id="nv-punto-txt"></p>
+        <p class="nv-ficha-cli__err" id="nv-punto-err" role="alert" hidden="hidden">Elegí el punto de venta para seguir.</p>
       </div>
       <!-- 19.0.1.129.80: his debt («sirena roja», DN.deuda) -->
       <div class="nv-deuda" id="nv-deuda" hidden="hidden" aria-live="polite"></div>
@@ -198,12 +228,8 @@
         </div>
         <p class="nv-meta">Sin el 0 del código de área ni el 15 del número.</p>
       </div>
-      <!-- 19.0.1.129.97: a customer with shops picks where it goes (his own
-           address first, the default); filled by nueva_venta.js -->
-      <div class="dn-field" id="nv-entrega-local" hidden="hidden">
-        <label for="nv-entrega-id">Entregar en</label>
-        <select id="nv-entrega-id" name="entrega_id" class="dn-input"></select>
-      </div>
+      <!-- 19.0.1.129.102: «Punto de venta / Entregar en» moved under the
+           customer (step 1) -->
       <div class="nv-extra" data-nv-para="armar presupuesto" hidden="hidden">
         <div class="dn-field">
           <label for="nv-entrega">Entrega</label>
@@ -366,6 +392,46 @@
       <button type="button" class="dn-btn" id="nv-nuevo-crear">Crear y elegir</button>
     </div>
   </div>
+  <div class="dn-bottom"><t t-call="distri_pedido.dn_nav"/></div>
+</body>
+</html>
+  </template>
+
+  <!-- 19.0.1.129.102: «Borradores»: the sales still being typed, oldest
+       first (controllers/borrador_venta.py) -->
+  <template id="nueva_venta_borradores" name="Nueva venta: borradores">&lt;!DOCTYPE html&gt;
+<html lang="es">
+<head>
+  <title>Borradores · Distri Neuquén</title>
+  <t t-call="distri_pedido.dn_head"/>
+</head>
+<body t-att-class="'nv nv--v2 dn-has-nav' if v2 else 'nv dn-has-nav'" data-parent="/nueva-venta" data-page="nueva-venta-borradores">
+  <t t-call="distri_pedido.nueva_venta_top">
+    <t t-set="volver" t-value="'/nueva-venta'"/>
+    <t t-set="titulo" t-value="'Borradores'"/>
+    <t t-set="sub" t-value="'Las ventas que quedaron sin terminar, de todos.' if todas else 'Tus ventas que quedaron sin terminar.'"/>
+  </t>
+  <div t-if="ok" class="dn-banner dn-banner--ok" role="status"><span t-esc="ok"/></div>
+  <main class="dn-main nv-main">
+    <a class="dn-btn dn-btn--lg" href="/nueva-venta?nueva=1" data-nv-bo-nueva="">Nueva venta</a>
+    <p t-if="not filas" class="nv-meta" data-nv-bo-vacio="">No hay borradores: cada venta que empieces queda acá hasta que la confirmes, la guardes como presupuesto o la descartes.</p>
+    <section t-foreach="filas" t-as="f" class="dn-card nv-bo" t-att-data-nv-borrador="f['id']">
+      <div class="nv-bo__txt">
+        <b><t t-esc="f['nombre']"/> · <t t-esc="f['cliente']"/></b>
+        <span class="nv-meta"><t t-if="f['punto']"><t t-esc="f['punto']"/> · </t><t t-esc="f['productos']"/> <t t-esc="'producto' if f['productos'] == 1 else 'productos'"/> · <t t-esc="f['hace']"/><t t-if="f['quien']"> · <t t-esc="f['quien']"/></t></span>
+      </div>
+      <b class="dn-num nv-bo__total" t-esc="f['total']"/>
+      <div class="nv-bo__acts">
+        <a class="dn-btn dn-btn--sm dn-btn--auto" t-att-href="f['seguir']" data-nv-bo-seguir="">Seguir</a>
+        <form method="post" t-att-action="f['descartar']" class="dn-formbar__form"
+              t-att-data-dn-confirm="'¿Descartar el borrador %s de %s? No se puede deshacer.' % (f['nombre'], f['cliente'])"
+              data-dn-confirm-ok="Sí, descartar">
+          <input type="hidden" name="csrf_token" t-att-value="csrf_token"/>
+          <button type="submit" class="dn-btn dn-btn--ghost dn-btn--sm dn-btn--auto" data-nv-bo-descartar="">Descartar</button>
+        </form>
+      </div>
+    </section>
+  </main>
   <div class="dn-bottom"><t t-call="distri_pedido.dn_nav"/></div>
 </body>
 </html>

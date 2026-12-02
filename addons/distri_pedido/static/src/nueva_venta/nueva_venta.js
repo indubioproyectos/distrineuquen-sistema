@@ -26,7 +26,18 @@
  * checks it again): each cart line has its unit price to change (the
  * customer's list price by default) and «Producto nuevo» creates a product
  * (/nueva-venta/producto) and puts it in the cart at its price. A changed
- * price goes with its line as `precio`; both are kept in the draft. */
+ * price goes with its line as `precio`; both are kept in the draft.
+ *
+ * 19.0.1.129.102 («como Odoo»): the sale being typed is a draft on the
+ * server («Borrador», controllers/borrador_venta.py), saved a moment after
+ * every change (borrador_venta.js; the header says «Guardado 10:14»).
+ * localStorage stays as the copy of the sale open on this phone and the
+ * buffer of what could not be sent. «Nueva» leaves the sale as «Borrador»
+ * and starts another; «Borradores» lists them and ?borrador=<id> takes one
+ * up again (from the phone or the PC). The customer card (address, phone /
+ * WhatsApp, balance) carries «Punto de venta / Entregar en»: required with
+ * two or more shops, preselected with one; the search also finds a
+ * customer by the name or the address of a shop. */
 (function () {
   'use strict';
   var DN = window.DN;
@@ -53,6 +64,28 @@
   var PRECIOS = document.body.getAttribute('data-precios') === '1';
   var precios = {};   // template id -> typed unit price
   var extras = {};    // template id -> row of a product outside the catalog
+  // 19.0.1.129.102: the draft on the server (borrador_venta.js)
+  var auto = window.DNBorrador ? window.DNBorrador.crear({
+    alCambiar: function (e) {
+      var el = $('nv-b-estado');
+      el.textContent = e.texto;
+      el.className = 'nv-dbar__estado' + (e.clase ? ' nv-dbar__estado--' + e.clase : '');
+      $('nv-b-descartar').hidden = !e.srv.id;
+      $('nv-borrador-id').value = e.srv.id || '';
+    },
+    alGuardar: function (r, srv) {
+      $('nv-b-n').textContent = r.borradores ? '(' + r.borradores + ')' : '';
+      // the copy on the phone knows its draft (a reload goes on with it)
+      try {
+        var b = JSON.parse(localStorage.getItem(KEY) || 'null');
+        if (b) { b.srv = srv; localStorage.setItem(KEY, JSON.stringify(b)); }
+      } catch (e) { /* private mode */ }
+    },
+    alCerrar: function (r) {
+      if (r.cerrado) { borrarBorrador(); }
+      error(r.error || 'El borrador cambió en otra pantalla.');
+    }
+  }) : null;
 
   function plata(n) {
     return '$ ' + Math.round(n).toLocaleString('es-AR');
@@ -118,8 +151,32 @@
     var data = {t: Date.now(), cliente: cliente, carrito: carrito, salida: salida(), campos: campos,
       precios: PRECIOS ? precios : {}, extras: PRECIOS ? extras : {},
       encomienda: $('nv-encomienda').checked, pago_destino: $('nv-pago-destino').checked, sin_wa: !!($('nv-sin-wa') && $('nv-sin-wa').checked),
-      lista: paramsLista()};
+      lista: paramsLista(), srv: auto ? auto.srv() : null};
     try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) { /* full or private */ }
+    if (auto) { auto.guardar(paraServidor(data)); }
+  }
+
+  // 19.0.1.129.102: the screen as the server keeps it (the PC's shape:
+  // `renglones` instead of the phone's cart and prices) and back
+  function paraServidor(data) {
+    var ids = Object.keys(data.carrito || {}).filter(function (id) { return data.carrito[id] > 0; });
+    return {cliente: data.cliente, salida: data.salida, campos: data.campos, extras: data.extras,
+      encomienda: data.encomienda, pago_destino: data.pago_destino, sin_wa: data.sin_wa, lista: data.lista,
+      renglones: ids.map(function (id) {
+        var r = {id: +id, cantidad: data.carrito[id]};
+        if (data.precios && data.precios[id]) { r.precio = data.precios[id]; }
+        return r;
+      })};
+  }
+  function deServidor(d) {
+    var c = {}, p = {};
+    (d.renglones || []).forEach(function (r) {
+      c[r.id] = r.cantidad;
+      if (r.precio) { p[r.id] = r.precio; }
+    });
+    return {t: Date.now(), cliente: d.cliente, carrito: c, precios: p, salida: d.salida || '',
+      campos: d.campos || {}, extras: d.extras || {}, encomienda: !!d.encomienda,
+      pago_destino: !!d.pago_destino, sin_wa: !!d.sin_wa, lista: d.lista || '', srv: d.srv || null};
   }
 
   function ofrecerBorrador() {
@@ -135,14 +192,38 @@
     $('nv-borrador-txt').textContent = 'Tenés una venta sin terminar: ' + b.cliente.nombre +
       (n ? ', ' + n + (n === 1 ? ' producto' : ' productos') : '') + '.';
     $('nv-borrador').hidden = false;
+    // 19.0.1.129.102: a cart kept on this phone before this version becomes
+    // a draft on the server now, once
+    if (auto && !(b.srv && b.srv.id)) { auto.poner(null); auto.guardar(paraServidor(b)); auto.ahora(); }
     $('nv-borrador-seguir').addEventListener('click', function () {
       $('nv-borrador').hidden = true;
+      b = leerBorrador() || b;
       elegirCliente(b.cliente, b);
     });
+    // 19.0.1.129.102 «Empezar otra»: the unfinished sale is not lost, it
+    // stays in «Borradores» (a cart from before this version is saved
+    // there first)
     $('nv-borrador-descartar').addEventListener('click', function () {
-      $('nv-borrador').hidden = true;
-      borrarBorrador();
+      var btn = $('nv-borrador-descartar');
+      btn.disabled = true;
+      b = leerBorrador() || b;
+      dejarComoBorrador(b).then(function (ok) {
+        btn.disabled = false;
+        if (!ok) { error('No se pudo guardar esa venta como borrador (sin conexión): probá de nuevo o tocá «Seguir».'); return; }
+        $('nv-borrador').hidden = true;
+        borrarBorrador();
+        if (auto) { auto.poner(null); }
+        $('nv-q-cliente').focus();
+      });
     });
+  }
+
+  // the sale kept on this phone is on the server too: true when it is
+  function dejarComoBorrador(b) {
+    if (!auto || !b || !b.cliente) { return Promise.resolve(true); }
+    auto.poner(b.srv || null);
+    auto.guardar(paraServidor(b));
+    return auto.ahora().then(function (r) { return !!(r && (r.ok || r.cerrado)); });
   }
 
   function restaurar(b) {
@@ -189,23 +270,29 @@
       $('nv-clientes').innerHTML = '<p class="nv-meta">' + h(AVISO_BUSCAR) + '</p>';
       return;
     }
-    DN.api('/pedido/clientes?q=' + encodeURIComponent(q.trim())).then(function (filas) {
+    DN.api('/pedido/clientes?locales=1&q=' + encodeURIComponent(q.trim())).then(function (filas) {
       if (n !== ultimaBusqueda) { return; }
       var box = $('nv-clientes');
       if (!filas.length) { box.innerHTML = '<p class="nv-meta">Ningún cliente coincide.</p>'; return; }
       box.innerHTML = filas.map(function (f, i) {
         return '<button type="button" class="nv-item" data-i="' + i + '"><b>' + h(f.nombre) +
-          '</b><small>' + h([f.direccion || f.ciudad, f.whatsapp, f.mio ? 'tu cliente' : ''].filter(Boolean).join(' · ')) +
+          (f.local ? ' · ' + h(f.local.nombre) : '') + '</b><small>' + h([f.direccion || f.ciudad, f.whatsapp, f.mio ? 'tu cliente' : ''].filter(Boolean).join(' · ')) +
           '</small></button>';
       }).join('');
       DN.$$('button', box).forEach(function (b) {
-        b.addEventListener('click', function () { elegirCliente(filas[+b.dataset.i]); });
+        b.addEventListener('click', function () {
+          var f = filas[+b.dataset.i];
+          elegirCliente(f, null, f.local ? f.local.id : null);
+        });
       });
     }).catch(DN.fail);
   }
 
-  function elegirCliente(f, borrador) {
+  function elegirCliente(f, borrador, local) {
     error('');
+    // 19.0.1.129.102: taking a sale up again goes on with its draft
+    // (a first customer picked with nothing taken up starts a new one)
+    if (auto && (borrador || !cliente)) { auto.poner((borrador && borrador.srv) || null); }
     var lista = (borrador && borrador.lista) || '';
     DN.api('/nueva-venta/catalogo?cliente_id=' + f.id + lista).then(function (data) {
       var c = data.cliente;
@@ -218,7 +305,7 @@
       }
       cliente = {id: c.id, nombre: c.nombre};
       $('nv-cliente-id').value = c.id;
-      pintarCliente(c);
+      pintarCliente(c, local || null);
       $('nv-elegido').hidden = false;
       $('nv-buscar-cliente').hidden = true;
       $('nv-cliente-extra').hidden = false;
@@ -246,41 +333,68 @@
     }).catch(function (e) { error(e.message); });
   }
 
-  // 19.0.1.129.97: «Entregar en», a customer with shops; the first option
-  // (value "") is the customer himself. Changing it puts that place's
-  // address in «Domicilio de entrega».
-  function pintarEntregas(PFX, c) {
+  // 19.0.1.129.102: «Punto de venta / Entregar en» (models/punto_venta.py):
+  // the customer's shops; with two or more nothing is preselected and one
+  // has to be chosen; with one point only its text shows. `elegido`: the
+  // point to select now (a shop found by the search).
+  function pintarPuntos(PFX, c, elegido) {
     var box = $(PFX + '-entrega-local'), sel = $(PFX + '-entrega-id');
     if (!box || !sel) { return; }
-    var lista = c.entregas || [];
-    var antes = sel.value;
+    var pv = c.puntos || {puntos: [], elegido: '', requerido: false};
+    var ids = pv.puntos.map(function (p) { return String(p.id); });
+    // `elegido`: an id selects it, null starts without a choice (a customer
+    // just picked), undefined keeps what was chosen (the same customer again)
+    var antes = elegido ? String(elegido) : (elegido === null ? '' : sel.value);
     sel.innerHTML = '';
-    lista.forEach(function (e, i) {
+    if (pv.requerido) {
+      var vacio = document.createElement('option');
+      vacio.value = '';
+      vacio.textContent = 'Elegí el punto de venta';
+      sel.appendChild(vacio);
+    }
+    pv.puntos.forEach(function (p) {
       var o = document.createElement('option');
-      o.value = i === 0 ? '' : String(e.id);
-      o.textContent = e.nombre + (e.domicilio ? ' · ' + e.domicilio : '');
-      o.setAttribute('data-domicilio', e.domicilio || '');
+      o.value = String(p.id);
+      o.textContent = p.nombre + (p.domicilio ? ' · ' + p.domicilio : '');
+      o.setAttribute('data-domicilio', p.domicilio || '');
       sel.appendChild(o);
     });
-    if (antes && lista.some(function (e, i) { return i > 0 && String(e.id) === antes; })) {
-      sel.value = antes;
-    }
-    box.hidden = lista.length < 2;
-    sel.onchange = function () {
-      var o = sel.options[sel.selectedIndex];
-      $(PFX + '-domicilio').value = (sel.value && o) ? o.getAttribute('data-domicilio') : (c.domicilio || '');
+    sel.value = ids.indexOf(antes) !== -1 ? antes : (pv.elegido ? String(pv.elegido) : '');
+    sel.dataset.requerido = pv.requerido ? '1' : '0';
+    box.hidden = pv.puntos.length < 2;
+    var uno = pv.puntos.length === 1 ? pv.puntos[0] : null;
+    $(PFX + '-punto-txt').textContent = uno && !uno.propio
+      ? 'Entregar en: ' + uno.nombre + (uno.domicilio ? ' · ' + uno.domicilio : '') : '';
+    var domicilio = function () {
+      var o = sel.options && sel.options[sel.selectedIndex];
+      if (sel.value && o) { $(PFX + '-domicilio').value = o.getAttribute('data-domicilio') || c.domicilio || ''; }
+      $(PFX + '-punto-err').hidden = true;
     };
+    domicilio();
+    sel.onchange = domicilio;
+  }
+  function faltaPunto(PFX) {
+    var sel = $(PFX + '-entrega-id');
+    return !!sel && !!sel.dataset && sel.dataset.requerido === '1' && !sel.value;
   }
 
   // what the screen shows of him (also after «Datos del cliente»)
-  function pintarCliente(c) {
+  function pintarCliente(c, local) {
     datos = c;
     $('nv-cliente-nombre').textContent = c.nombre;
-    $('nv-cliente-meta').textContent = [c.domicilio, c.whatsapp].filter(Boolean).join(' · ');
+    // 19.0.1.129.102: the card carries his address and phone
+    $('nv-cliente-meta').textContent = '';
+    $('nv-card').hidden = false;
+    $('nv-card-dir').textContent = c.domicilio || 'Sin domicilio cargado';
+    $('nv-card-tel').textContent = [c.telefono && c.telefono !== c.whatsapp ? 'Tel. ' + c.telefono : '',
+      c.whatsapp ? 'WhatsApp ' + c.whatsapp : 'Sin WhatsApp'].filter(Boolean).join(' · ');
+    $('nv-card-wa').hidden = !c.wa_url;
+    if (c.wa_url) { $('nv-card-wa').href = c.wa_url; }
+    pintarSaldo(c);
     $('nv-lista').textContent = c.lista ? '· precios de ' + c.lista : '';
     $('nv-telefono').value = c.whatsapp || '';
     $('nv-domicilio').value = c.domicilio || '';
-    pintarEntregas('nv', c);
+    pintarPuntos('nv', c, local);
     $('nv-entrega-resumen').textContent = [c.domicilio, c.whatsapp].filter(Boolean).join(' · ') ||
       '(su ficha no tiene domicilio ni teléfono)';
     $('nv-cuenta').hidden = !c.cuenta;
@@ -292,6 +406,17 @@
     if (c.ficha) { $('nv-ficha').href = c.ficha; }
     $('nv-elegir').href = '/nueva-venta/productos?cliente_id=' + encodeURIComponent(c.id) + paramsLista();
     listo();
+  }
+
+  // 19.0.1.129.102: his balance as a chip, when the accounts app shows him
+  // to this user and the debt alert does not already say it
+  function pintarSaldo(c) {
+    var chip = $('nv-saldo');
+    var ver = c.saldo != null && !c.deuda;
+    chip.hidden = !ver;
+    if (!ver) { return; }
+    chip.textContent = c.saldo > 0.005 ? 'Debe ' + c.saldo_texto : (c.saldo < -0.005 ? 'A favor ' + c.saldo_texto : 'Al día');
+    chip.className = 'dn-chip ' + (c.saldo > 0.005 ? 'dn-chip--warn' : 'dn-chip--ok');
   }
 
   // 19.0.1.129.69 (administración only): the list of this sale, the
@@ -627,15 +752,63 @@
       $('nv-wa-area').focus();
       return;
     }
+    // 19.0.1.129.102: with two or more shops the point of sale is required
+    if (faltaPunto('nv')) {
+      $('nv-punto-err').hidden = false;
+      error('Elegí el punto de venta del cliente (arriba, debajo de su nombre).');
+      $('nv-entrega-id').focus();
+      return;
+    }
     if (form.checkValidity && !form.checkValidity()) { form.reportValidity(); return; }
     var ok = $('nv-ok');
+    if (ok.disabled) { return; }
     ok.disabled = true;
-    DN.api('/nueva-venta/crear', {body: new FormData(form), timeout: 60000}).then(function (r) {
+    // the autosave stops and the draft itself goes on as the sale
+    (auto ? auto.pausar() : Promise.resolve({id: 0})).then(function (srv) {
+      $('nv-borrador-id').value = (srv && srv.id) || '';
+      return DN.api('/nueva-venta/crear', {body: new FormData(form), timeout: 60000});
+    }).then(function (r) {
+      if (auto) { auto.soltar(); }
       borrarBorrador();
       window.location.assign(r.url);
     }).catch(function (e) {
       ok.disabled = false;
       error(e.message);
+    });
+  });
+
+  // ------------------------------------------------------------ the draft bar (129.102)
+
+  // «Nueva»: what is on the screen stays as «Borrador» and an empty sale opens
+  $('nv-b-nueva').addEventListener('click', function () {
+    var btn = $('nv-b-nueva');
+    var b = leerBorrador();
+    if (!cliente || !b) { borrarBorrador(); window.location.assign('/nueva-venta?nueva=1'); return; }
+    btn.disabled = true;
+    guardarBorrador();
+    (auto ? auto.ahora() : Promise.resolve({ok: true})).then(function (r) {
+      btn.disabled = false;
+      if (auto && !(r && (r.ok || r.cerrado))) {
+        error('No se pudo guardar el borrador (sin conexión). Esperá a que vuelva la señal y tocá «Nueva» otra vez.');
+        return;
+      }
+      if (auto) { auto.soltar(); }
+      borrarBorrador();
+      window.location.assign('/nueva-venta?nueva=1');
+    });
+  });
+  $('nv-b-descartar').addEventListener('click', function () {
+    var srv = auto && auto.srv();
+    if (!srv || !srv.id) { return; }
+    DN.confirm('¿Descartar el borrador ' + srv.nombre + '? No se puede deshacer.', 'Sí, descartar').then(function (si) {
+      if (!si) { return; }
+      auto.pausar().then(function (s) {
+        return DN.api('/nueva-venta/borrador/' + s.id + '/descartar', {body: {}});
+      }).then(function () {
+        auto.soltar();
+        borrarBorrador();
+        window.location.assign('/nueva-venta?nueva=1');
+      }).catch(function (e) { error(e.message); });
     });
   });
 
@@ -818,6 +991,7 @@
     $('nv-elegido').hidden = true;
     $('nv-cliente-extra').hidden = true;
     $('nv-cliente-acc').hidden = true;
+    $('nv-card').hidden = true;
     if (DN.deuda) { DN.deuda($('nv-deuda'), null); }
     $('nv-buscar-cliente').hidden = false;
     $('nv-q-cliente').value = '';
@@ -825,6 +999,8 @@
     listo();
     buscarClientes();
   });
+  // 19.0.1.129.102: the point of sale counts for the button and the draft
+  $('nv-entrega-id').addEventListener('change', function () { listo(); });
   // 129.49 hotfix «Agregar a este cliente» (order screen, counter
   // delivery): /nueva-venta?cliente=<id>[&salida=mostrador] starts a new
   // sale with that customer picked (the server checks he may be sold to)
@@ -844,8 +1020,23 @@
   // the cursor in the search when the sale starts empty (not when a draft
   // is offered or taken up)
   var pre = preseleccion();
+  var qs = (window.location && window.location.search) || '';
+  // 19.0.1.129.102: ?borrador=<id> takes a draft up again («Seguir»);
+  // ?nueva=1 starts empty (what was open is already in «Borradores»)
+  var seguir = /[?&]borrador=(\d+)/.exec(qs);
+  if (/[?&]nueva=1/.test(qs)) { borrarBorrador(); }
+  if ((seguir || /[?&]nueva=1/.test(qs)) && window.history && history.replaceState) {
+    try { history.replaceState(history.state, '', window.location.pathname); } catch (e) { /* old */ }
+  }
   var sinBorrador = !leerBorrador();
-  if (pre) {
+  if (seguir) {
+    sinBorrador = false;
+    DN.api('/nueva-venta/borrador/' + seguir[1]).then(function (r) {
+      var b = deServidor(r.datos);
+      try { localStorage.setItem(KEY, JSON.stringify(b)); } catch (e) { /* full or private */ }
+      elegirCliente(b.cliente, b);
+    }).catch(function (e) { error(e.message); });
+  } else if (pre) {
     var radio = pre.salida && DN.$('input[name=salida][value="' + pre.salida + '"]', form);
     if (radio) { radio.checked = true; }
     elegirCliente({id: pre.id});

@@ -98,10 +98,10 @@ async function main() {
   q.value = "alm";
   q.fire("input");
   timers.advance(300);
-  pending["/pedido/clientes?q=al"]([{ id: 1, nombre: "Viejo", ciudad: "", whatsapp: "" }]);
+  pending["/pedido/clientes?locales=1&q=al"]([{ id: 1, nombre: "Viejo", ciudad: "", whatsapp: "" }]);
   await tick(); await tick();
   out.lateOldDrawn = el("nv-clientes").innerHTML.indexOf("Viejo") !== -1;
-  pending["/pedido/clientes?q=alm"]([{ id: 2, nombre: "Almacén Nuevo", ciudad: "", whatsapp: "" }]);
+  pending["/pedido/clientes?locales=1&q=alm"]([{ id: 2, nombre: "Almacén Nuevo", ciudad: "", whatsapp: "" }]);
   await tick(); await tick();
   out.newestDrawn = el("nv-clientes").innerHTML.indexOf("Almacén Nuevo") !== -1;
   // «Cambiar»: the search is emptied, the list folds, nothing asked

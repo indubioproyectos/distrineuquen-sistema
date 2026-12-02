@@ -11,13 +11,15 @@
              t-att-data-importe="r['amount_raw']" t-att-data-facturado="r['facturado']"
              t-att-data-acobrar="r['a_cobrar']" t-att-data-cancelado="'1' if r['cancelado'] else None">
       <div class="mv-head">
-        <a t-if="ver and r['id'] in ver" class="mv-name mv-name--link dn-tap__a" t-att-href="ver_url(r['id'])"
+        <a t-if="ver and r['id'] in ver" class="mv-name mv-name--link dn-tap__a" t-att-href="r.get('seguir') or ver_url(r['id'])"
            t-att-aria-label="'Abrir la venta %s de %s' % (r['name'], r['cliente'])" t-esc="r['name']"/>
         <b t-else="" class="mv-name" t-esc="r['name']"/>
         <span t-att-class="'dn-chip dn-chip--%s' % r['estado_kind']" t-esc="r['estado']"/>
         <span t-if="r['retenido']" class="dn-chip dn-chip--warn">Retenido</span>
         <b class="mv-amount dn-num" t-esc="r['amount']"/>
       </div>
+      <!-- 19.0.1.129.102: a draft of «Nueva venta» goes on where it was -->
+      <a t-if="r.get('seguir')" class="dn-btn dn-btn--sm dn-btn--auto mv-seguir" t-att-href="r['seguir']" data-mv-seguir="">Seguir en «Nueva venta»</a>
       <div class="mv-who">
         <b t-esc="r['cliente']"/>
         <span class="mv-meta"><t t-esc="r['cuando']"/><t t-if="gerencia and r['vendedor']"> · <t t-esc="r['vendedor']"/></t></span>
@@ -94,7 +96,8 @@
   <nav class="mv-tabs mv-tabs--estado" aria-label="Estado">
     <a t-foreach="estados" t-as="e" t-att-href="url(estado=e[0])"
        t-att-class="'mv-tab mv-tab--sm' + (' on' if e[0] == estado else '')"
-       t-att-aria-current="'true' if e[0] == estado else None" t-esc="e[1]"/>
+       t-att-aria-current="'true' if e[0] == estado else None"
+       t-att-data-mv-estado="e[0]"><t t-esc="e[1]"/><t t-if="e[0] == 'borradores' and borradores_n"> (<t t-esc="borradores_n"/>)</t></a>
   </nav>
 
   <section class="mv-totales" aria-label="Totales del período" data-mv-totales="">

@@ -446,7 +446,7 @@ def _badge_armado(env):
     from .armado import DIAS_PRESUPUESTO
     limit = fields.Datetime.now() - timedelta(days=DIAS_PRESUPUESTO)
     n = env["sale.order"].sudo().search_count([
-        ("state", "in", ["draft", "sent", "sale"]),
+        ("state", "in", ["draft", "sent", "sale"]), ("distri_borrador", "=", False),
         "|", "|", ("state", "=", "sale"), ("distri_original", "!=", False),
         ("partner_id.distri_generic_partner", "=", True),
         "|", ("distri_armado", "=", "en_armado"),

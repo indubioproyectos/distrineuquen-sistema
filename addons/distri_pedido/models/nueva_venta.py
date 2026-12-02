@@ -468,6 +468,9 @@ class SaleOrderNuevaVenta(models.Model):
         o = self.sudo()
         if o.state not in ("draft", "sent"):
             return "El pedido ya está %s." % ("aprobado" if o.state == "sale" else "cancelado")
+        if o.distri_borrador:
+            # 19.0.1.129.102 (models/borrador_venta.py)
+            return "Es un borrador de «Nueva venta»: seguilo ahí y confirmalo."
         if o.partner_id.distri_generic_partner:
             return "Asigná el cliente para aprobarlo."
         if o.distri_agil_por_corregir:

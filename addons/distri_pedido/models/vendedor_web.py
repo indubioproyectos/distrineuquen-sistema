@@ -33,7 +33,8 @@ class DistriVendedorWeb(models.Model):
 
     def _compute_order_count(self):
         datos = self.env["sale.order"].sudo()._read_group(
-            [("distri_vendedor_web_id", "in", self.ids)], ["distri_vendedor_web_id"], ["__count"])
+            [("distri_vendedor_web_id", "in", self.ids), ("distri_borrador", "=", False)],
+            ["distri_vendedor_web_id"], ["__count"])
         cuenta = {vendedor.id: n for vendedor, n in datos}
         for vendedor in self:
             vendedor.order_count = cuenta.get(vendedor.id, 0)

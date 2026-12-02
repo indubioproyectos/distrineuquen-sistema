@@ -607,7 +607,7 @@
           <li t-foreach="ventas_pendientes" t-as="p" t-att-data-caja-pendiente="p['name']">
             <span class="caja-pend__txt" t-esc="p['linea']"/>
             <span class="caja-pend__acts">
-              <a t-if="p['cobrar']" class="dn-btn dn-btn--sm dn-btn--auto" t-att-href="p['cobrar']">Cobrar</a>
+              <a t-if="p['cobrar']" class="dn-btn dn-btn--sm dn-btn--auto" t-att-href="p['cobrar']" t-att-data-caja-pend-act="p.get('cobrar_label') or 'Cobrar'" t-esc="p.get('cobrar_label') or 'Cobrar'"/>
               <a t-if="p['ver']" class="dn-btn dn-btn--ghost dn-btn--sm dn-btn--auto" t-att-href="p['ver']">Ver</a>
             </span>
           </li>

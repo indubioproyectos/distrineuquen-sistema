@@ -270,6 +270,8 @@
                     t-att-data-name="s['name']"><b t-esc="s['name']"/><span class="ag-mut ag-small" t-esc="s['detail']"/></button>
           </div>
         </div>
+        <!-- 19.0.1.129.102: the customer card with «Punto de venta / Entregar en» -->
+        <div data-ag-ficha=""><t t-call="distri_pedido.agil_cliente_ficha"/></div>
         <div class="dn-field">
           <label for="ag-lp">Lista de precios</label>
           <select id="ag-lp" class="dn-input" data-ag-lista="">
@@ -393,5 +395,25 @@
   </main>
 </body>
 </html>
+  </template>
+  <!-- 19.0.1.129.102: the customer chosen for an AgilPedido order
+       (controllers/agilpedido.py _ficha_cliente): address, phone, balance
+       and his points of sale; with two or more, one has to be chosen -->
+  <template id="agil_cliente_ficha" name="AgilPedido: ficha del cliente">
+    <div t-if="ficha" class="dn-card ag-ficha" data-ag-ficha-card="">
+      <b t-esc="ficha['nombre']"/>
+      <span class="ag-mut ag-small" t-esc="ficha['domicilio'] or 'Sin domicilio cargado'"/>
+      <span class="ag-mut ag-small"><t t-if="ficha['telefono']">Tel. <t t-esc="ficha['telefono']"/> · </t><t t-if="ficha['whatsapp']">WhatsApp <t t-esc="ficha['whatsapp']"/></t><t t-else="">Sin WhatsApp</t></span>
+      <span t-att-class="'dn-chip dn-chip--%s' % ficha['saldo_kind']" t-esc="ficha['saldo']"/>
+      <div t-if="len(ficha['puntos']) > 1" class="dn-field">
+        <label for="ag-punto">Punto de venta / Entregar en</label>
+        <select id="ag-punto" class="dn-input" data-ag-punto="">
+          <option t-if="ficha['requerido']" value="">Elegí el punto de venta</option>
+          <option t-foreach="ficha['puntos']" t-as="p" t-att-value="p['id']"
+                  t-att-selected="'selected' if p['id'] == ficha['elegido'] else None"><t t-esc="p['nombre']"/><t t-if="p['domicilio']"> · <t t-esc="p['domicilio']"/></t></option>
+        </select>
+      </div>
+      <span t-elif="ficha['puntos'] and not ficha['puntos'][0]['propio']" class="ag-mut ag-small">Entregar en: <t t-esc="ficha['puntos'][0]['nombre']"/></span>
+    </div>
   </template>
 </odoo>

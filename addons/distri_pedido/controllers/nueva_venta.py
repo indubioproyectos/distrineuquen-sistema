@@ -77,8 +77,8 @@ from odoo.http import request
 from ..models import nueva_venta as nv
 from ..models.reparto import _money
 from .kit import kit_context, staff_nav, ui_v2_on
-from .main import (CTX_DATOS_DE_LA_FICHA, CTX_ENTREGA, CTX_PLANTILLAS_EXTRA, MAX_CANTIDAD,
-                   MENSAJE_CLIENTE_AJENO, MENSAJE_DISTRIBUIDORA, TomaDePedidos)
+from .main import (CTX_BORRADOR, CTX_DATOS_DE_LA_FICHA, CTX_ENTREGA, CTX_PLANTILLAS_EXTRA,
+                   MAX_CANTIDAD, MENSAJE_CLIENTE_AJENO, MENSAJE_DISTRIBUIDORA, TomaDePedidos)
 from .tablero import wants_tablero
 
 TEMPLATE = "distri_pedido.nueva_venta_page"
@@ -158,7 +158,8 @@ class NuevaVenta(http.Controller):
     def _render(self, template, values, status=200):
         user = request.env.user
         base = {
-            "dn": kit_context("nueva_venta.css", "nueva_venta.js"),
+            # 19.0.1.129.102: the autosave of the draft, before the page's script
+            "dn": kit_context("nueva_venta.css", "borrador_venta.js", "nueva_venta.js"),
             "user": user,
             "inicio": self._inicio(user),
             "csrf_token": request.csrf_token(),
@@ -188,6 +189,8 @@ class NuevaVenta(http.Controller):
                 # 19.0.1.129.53: the PC layout stays on its screen and goes
                 # on with this order (delivery, payment, summary)
                 data["order_id"] = order_id
+                # 19.0.1.129.102: «Borradores (n)» after the draft left
+                data["borradores"] = self._borradores_n(request.env.user)
             return self._json(data)
         return request.redirect(url, 303)
 
@@ -221,6 +224,7 @@ class NuevaVenta(http.Controller):
         Order = request.env["sale.order"]
         try:
             orders = Order.search([("partner_id", "child_of", cliente.id),
+                                   ("distri_borrador", "=", False),
                                    ("state", "in", ("draft", "sent", "sale"))],
                                   order="date_order desc, id desc", limit=nv.REPETIR_ULTIMOS)
         except AccessError:
@@ -301,7 +305,20 @@ class NuevaVenta(http.Controller):
                 # for every daily role; the seller only reaches his customers
                 "deuda": self._deuda(cliente, saldo),
                 # 19.0.1.129.97: «Entregar en», only for a customer with shops
-                "entregas": self._entregas(cliente)}
+                "entregas": self._entregas(cliente),
+                # 19.0.1.129.102: the customer card (phone, WhatsApp link) and
+                # «Punto de venta / Entregar en» (models/punto_venta.py)
+                "telefono": socio.phone or socio.commercial_partner_id.phone or "",
+                "wa_url": self._wa_url(socio),
+                "puntos": request.env["sale.order"]._distri_puntos_de_venta(
+                    cliente, request.env.company)}
+
+    @staticmethod
+    def _wa_url(socio):
+        digitos = "".join(c for c in (socio.distri_whatsapp
+                                      or socio.commercial_partner_id.distri_whatsapp or "")
+                          if c.isdigit())
+        return "https://wa.me/%s" % digitos if digitos else ""
 
     # 19.0.1.129.97: «Entregar en» (one of the customer's shops)
 
@@ -323,19 +340,13 @@ class NuevaVenta(http.Controller):
                  "domicilio": ", ".join(x for x in (p.street, p.city) if x)} for p in puntos]
 
     def _entrega_elegida(self, cliente, form):
-        """The shop posted as `entrega_id`, the customer itself when none.
+        """The point of sale posted as `entrega_id`. 19.0.1.129.102
+        (models/punto_venta.py): with two or more shops choosing one is
+        required; with one it is that shop; with none, the customer.
         Anything else than the customer or one of his active shops is
         refused."""
-        try:
-            entrega_id = int(form.get("entrega_id") or 0)
-        except (TypeError, ValueError):
-            entrega_id = -1
-        if not entrega_id:
-            return cliente.sudo()
-        punto = self._puntos(cliente).filtered(lambda p: p.id == entrega_id)
-        if not punto:
-            raise UserError("Ese lugar de entrega no es del cliente: elegilo de nuevo.")
-        return punto
+        return request.env["sale.order"]._distri_punto_de_venta(
+            cliente, form.get("entrega_id"), request.env.company)
 
     @staticmethod
     def _deuda(cliente, saldo=None):
@@ -413,8 +424,15 @@ class NuevaVenta(http.Controller):
             "motivo": nv.MOTIVO_ENTREGADO,
             # 19.0.1.129.59: «Cambiar el precio» and «Producto nuevo»
             "precios": nv.puede_cambiar_precios(user),
+            # 19.0.1.129.102: «Borradores (n)» of the draft bar
+            "borradores": self._borradores_n(user),
             "error": error,
         }, status=status)
+
+    @staticmethod
+    def _borradores_n(user):
+        from ..models.borrador_venta import borradores_domain
+        return request.env["sale.order"].sudo().search_count(borradores_domain(user))
 
     @http.route("/nueva-venta", type="http", auth="user", methods=["GET"], sitemap=False)
     def page(self, **kw):
@@ -620,6 +638,23 @@ class NuevaVenta(http.Controller):
                 user.name, ", ".join(sorted(socio._fields[k].string for k in valores))))
         return self._json({"ok": True, "cliente": self._cliente_json(cliente)})
 
+    @http.route("/nueva-venta/cliente/<int:partner_id>/saldo", type="http", auth="user",
+                methods=["GET"], website=True, sitemap=False)
+    def cliente_saldo(self, partner_id, **kw):
+        """19.0.1.129.102 (BUG-3 of the 129.101 E2E): the customer's balance
+        and debt alert as they are now, without his catalog: what the PC
+        screen repaints after a delivery or a charge."""
+        self._check()
+        cliente, error = self._cliente(str(partner_id))
+        if error:
+            return self._json({"ok": False, "error": error}, status=403)
+        cuenta = self._cuenta_url(cliente)
+        saldo = round(cliente.sudo().commercial_partner_id._distri_account_balance(), 2) \
+            if cuenta else None
+        return self._json({"ok": True, "id": cliente.id, "saldo": saldo,
+                           "saldo_texto": _money(abs(saldo)) if saldo is not None else "",
+                           "deuda": self._deuda(cliente, saldo)})
+
     # ---------------------------------------------------------------- AgilPedido
 
     @http.route("/nueva-venta/pegar", type="http", auth="user", methods=["POST"],
@@ -760,7 +795,8 @@ class NuevaVenta(http.Controller):
         text = SPACES_RE.sub(" ", TAG_RE.sub(" ", body or "")).replace(" Volver", "").strip()
         return text[:400] or "No se pudo cargar la venta."
 
-    def _por_pedido(self, form, cliente, renglones, precios=None, nuevos=(), lista_venta=None):
+    def _por_pedido(self, form, cliente, renglones, precios=None, nuevos=(), lista_venta=None,
+                    borrador=None):
         """«A armar» and «Presupuesto»: the order of «Tomar un pedido»,
         through /pedido's own code with what its page would post for this
         customer. Returns (order, error). 19.0.1.129.59: the prices typed by
@@ -806,7 +842,9 @@ class NuevaVenta(http.Controller):
         Order = request.env["sale.order"].sudo()
         previo = bool(clave) and bool(Order.search_count([("distri_envio_clave", "=", clave)]))
         # 19.0.1.129.40: the customer on file is the contact (main.py _datos_faltantes)
-        request.update_context(**{CTX_DATOS_DE_LA_FICHA: True})
+        request.update_context(**{CTX_DATOS_DE_LA_FICHA: True,
+                                  # 19.0.1.129.102: written on the draft
+                                  CTX_BORRADOR: borrador.id if borrador else False})
         response = pedido.enviar(**post)
         order = Order.search([("distri_envio_clave", "=", clave)], limit=1) if clave else None
         if not order:
@@ -869,6 +907,12 @@ class NuevaVenta(http.Controller):
         respuesta, error = self._respuesta_whatsapp(form, cliente, salida)
         if error:
             return self._refuse(error)
+        # 19.0.1.129.102: the draft this sale was typed on goes on as the
+        # order (same record, same number); one that already left (a second
+        # tap) answers where the first one went
+        borrador, hecho = self._borrador_de(user, form)
+        if hecho:
+            return self._done(self._url_de(hecho, salida), hecho.id)
         try:
             with request.env.cr.savepoint():
                 if respuesta == "numero":
@@ -877,7 +921,7 @@ class NuevaVenta(http.Controller):
                                                     form.get("wa_numero"), None)
                 if salida in (nv.ARMAR, nv.PRESUPUESTO):
                     order, error = self._por_pedido(form, cliente, renglones, precios, nuevos,
-                                                    lista_venta)
+                                                    lista_venta, borrador=borrador)
                     if error:
                         raise UserError(error)
                     self._extras(order, form)
@@ -889,7 +933,11 @@ class NuevaVenta(http.Controller):
                     order_id = order.id
                 else:
                     url, order, order_id = self._crear_admin(form, cliente, renglones, salida,
-                                                             precios, nuevos, lista_venta)
+                                                             precios, nuevos, lista_venta,
+                                                             borrador=borrador)
+                if borrador and order and order.id == borrador.id:
+                    # a second tap of this same form finds it (`_borrador_de`)
+                    order.sudo().distri_borrador_envio = self._envio_de(form) or False
                 if (respuesta == "sin" and order and order.state == "sale"
                         and self._sin_whatsapp(cliente)):
                     order.message_post(body="Confirmado sin WhatsApp del cliente por %s "
@@ -897,6 +945,35 @@ class NuevaVenta(http.Controller):
         except (UserError, AccessError, ValidationError) as exc:
             return self._refuse(_error_text(exc))
         return self._done(url, order_id)
+
+    def _borrador_de(self, user, form):
+        """(the draft posted as `borrador_id` when it is still one and this
+        user may take it, the order it already became by this same form: a
+        second tap). Both empty: the sale is created as before (no draft, an
+        old cached page, a draft somebody discarded or that another screen
+        already turned into an order: what was typed here is not lost)."""
+        from ..models.borrador_venta import puede_ver_borrador
+        Order = request.env["sale.order"]
+        try:
+            order = Order.browse(int(form.get("borrador_id") or 0)).exists()
+        except (TypeError, ValueError):
+            order = Order
+        if not order or not puede_ver_borrador(user, order):
+            return Order, Order
+        o = order.sudo()
+        if o._distri_es_borrador():
+            return order, Order
+        envio = self._envio_de(form)
+        if o.state != "cancel" and not o.distri_borrador and envio \
+                and o.distri_borrador_envio == envio:
+            return Order, order
+        return Order, Order
+
+    @staticmethod
+    def _envio_de(form):
+        """The form's own token («envio»), cleaned; "" when it has none."""
+        envio = re.sub(r"[^0-9a-f]", "", (form.get("envio") or "").lower())[:64]
+        return envio if len(envio) >= 16 else ""
 
     def _respuesta_whatsapp(self, form, cliente, salida):
         """19.0.1.129.35: the answer to «¿Cuál es el WhatsApp del cliente?»
@@ -932,7 +1009,7 @@ class NuevaVenta(http.Controller):
             order.message_post(body="«Nueva venta»: %s" % aviso)
 
     def _crear_admin(self, form, cliente, renglones, salida, precios=None, nuevos=(),
-                     lista_venta=None):
+                     lista_venta=None, borrador=None):
         """«Mostrador» and «Ya entregado»: a backend quotation and the
         existing step. Returns (the URL to go to, the order made now, the id
         of the sale: the one made now or, on a double tap, the first one).
@@ -956,8 +1033,12 @@ class NuevaVenta(http.Controller):
             Order._distri_fecha_entregado(form.get("fecha"))
             if not " ".join((form.get("motivo") or "").split()):
                 raise UserError("Poné el motivo de la entrega fuera del sistema.")
-        order = Order._distri_nueva_venta_presupuesto(
-            cliente, lineas, entrega=self._entrega_elegida(cliente, form))
+        entrega = self._entrega_elegida(cliente, form)
+        if borrador:
+            # 19.0.1.129.102: the draft becomes that quotation (same number)
+            order = borrador._distri_borrador_a_presupuesto(cliente, lineas, entrega=entrega)
+        else:
+            order = Order._distri_nueva_venta_presupuesto(cliente, lineas, entrega=entrega)
         if clave:
             # 19.0.1.129.32: written to the database at once, so a parallel
             # second tap waits here for the first one and then hits the
@@ -967,7 +1048,8 @@ class NuevaVenta(http.Controller):
                     order.sudo().distri_envio_clave = clave
                     order.sudo().flush_recordset(["distri_envio_clave"])
             except psycopg2.IntegrityError:
-                order.sudo().unlink()
+                if not borrador:
+                    order.sudo().unlink()
                 raise UserError(DOBLE_TOQUE) from None
         self._extras(order, form)
         if lista_venta:

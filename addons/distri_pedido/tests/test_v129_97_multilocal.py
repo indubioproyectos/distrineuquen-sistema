@@ -321,9 +321,17 @@ class TestNuevaVentaEntregarEn(PedidoAbiertoMixin, RepartoMixin, AccountTestInvo
         self.assertEqual(data["cliente"]["entregas"], [])
 
     def test_default_is_the_customer_itself(self):
+        """19.0.1.129.102 (owner): with two or more shops there is no silent
+        default any more: the point of sale has to be chosen. The customer's
+        own address is still one of the choices."""
         self.assertEqual(self.cliente.address_get(["delivery"])["delivery"], self.local_a.id,
                          "core would pick the first shop")
-        order = self._order_of(self._post("presupuesto"))
+        before = self.env["sale.order"].search_count([])
+        res = self._post("presupuesto")
+        self.assertEqual(res.status_code, 400, res.text[:300])
+        self.assertIn("Elegí el punto de venta", res.json()["error"])
+        self.assertEqual(self.env["sale.order"].search_count([]), before)
+        order = self._order_of(self._post("presupuesto", entrega_id=str(self.cliente.id)))
         self.assertEqual((order.partner_id, order.partner_shipping_id),
                          (self.cliente, self.cliente))
         self.assertEqual(_address(order), "Mitre 197, Neuquén")

@@ -211,3 +211,14 @@
 .pl-origen--distribuidora{color:var(--dn-ink,inherit)}
 .pl-origen-sub td{font-size:13px;font-weight:700;color:var(--dn-muted);padding-top:4px;padding-bottom:4px}
 .pl-origenes tr:first-child td{border-top:1px solid var(--dn-input)}
+
+/* 19.0.1.129.102: the draft bar and the customer card of the PC layout */
+.pl-dbar{margin:8px 16px 0}
+.pl-ficha-cli{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;margin-top:8px;padding:8px 12px;border:1px solid var(--dn-line,#d5dbe3);border-radius:var(--dn-r,10px);font-size:14px}
+.pl-ficha-cli__l:empty{display:none}
+.pl-ficha-cli__punto{flex:1 1 320px;margin:0}
+.pl-ficha-cli .pl-err{flex-basis:100%;margin:0}
+.pl-dbar__estado{font-size:14px;font-weight:700;color:var(--dn-muted,#5b6573)}
+.pl-dbar__estado--ok{color:var(--dn-ok-ink,#1b6e3c)}
+.pl-dbar__estado--sin{color:var(--dn-warn-ink,#8a5a00)}
+.pl-dbar__estado--err{color:var(--dn-err-ink,#a12622)}

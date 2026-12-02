@@ -176,3 +176,20 @@ body.nv--v2{background:var(--dn-bg)}
 
 /* 19.0.1.129.71: a price list heading of the cart (nueva_venta.js gruposDe) */
 .nv-grupo{display:flex;justify-content:space-between;gap:8px;font-weight:800;color:var(--dn-muted);padding:12px 2px 4px;border-bottom:1px solid var(--dn-input)}
+
+/* 19.0.1.129.102: the draft bar («Nueva», «Borradores», «Guardado 10:14»),
+   the customer card with «Punto de venta / Entregar en», and the drafts list */
+.nv-dbar{margin:8px 12px 0}
+.nv-dbar__estado{font-size:14px;font-weight:700;color:var(--dn-muted,#5b6573)}
+.nv-dbar__estado--ok{color:var(--dn-ok-ink,#1b6e3c)}
+.nv-dbar__estado--sin{color:var(--dn-warn-ink,#8a5a00)}
+.nv-dbar__estado--err{color:var(--dn-err-ink,#a12622)}
+.nv-ficha-cli{display:grid;gap:6px;padding:10px 12px;border:1px solid var(--dn-line,#d5dbe3);border-radius:var(--dn-r,10px)}
+.nv-ficha-cli__l{margin:0;font-size:15px;overflow-wrap:anywhere}
+.nv-ficha-cli__l:empty{display:none}
+.nv-ficha-cli .dn-chip{justify-self:start}
+.nv-ficha-cli__err{margin:0;color:var(--dn-err-ink,#a12622);font-weight:700}
+.nv-bo{display:grid;grid-template-columns:1fr auto;gap:8px 12px;align-items:center}
+.nv-bo__txt{display:grid;gap:2px;min-width:0;overflow-wrap:anywhere}
+.nv-bo__total{font-size:17px}
+.nv-bo__acts{grid-column:1 / -1;display:flex;gap:8px;flex-wrap:wrap}

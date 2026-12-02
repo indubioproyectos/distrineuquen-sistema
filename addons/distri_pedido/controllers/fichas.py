@@ -81,6 +81,9 @@ HECHO = {
     "anulada": "Listo: la venta quedó anulada.",
     # 19.0.1.129.68: after «Volver a borrador» → «Confirmar»
     "editada": "Listo: la venta quedó editada.",
+    # 19.0.1.129.102: the difference of a paid sale edited down
+    "devuelto": "Listo: la devolución quedó como salida de tu caja.",
+    "a_favor": "Listo: la diferencia quedó a favor del cliente.",
     # 19.0.1.129.80: «Pausar» / «Liberar» on the order screen
     "pausado": "Listo: el pedido quedó pausado. No se arma hasta que lo liberes.",
     "liberado": "Listo: el pedido sigue el circuito normal.",
@@ -526,9 +529,41 @@ class Fichas(http.Controller):
             # 129.49 hotfix: «Agregar a este cliente» (a new sale, a new invoice)
             "agregar_url": self._agregar_url(order),
             "anulada": (o.distri_anulada_motivo or "") if o.state == "cancel" else "",
+            # 19.0.1.129.102 (owner): a paid sale edited down: «Devolver en
+            # efectivo» / «Dejar a favor del cliente», never silently
+            "diferencia": self._diferencia(order),
             "ok": ok,
             "error": error,
         }, status=status)
+
+    def _diferencia(self, order):
+        """What the order screen offers for the difference in favour of the
+        customer nobody decided about yet (models/devolucion_diferencia.py),
+        for who may resolve it; None otherwise."""
+        from ..models.venta_flexible import puede_editar_ventas
+        if not puede_editar_ventas(request.env.user):
+            return None
+        importe = order._distri_diferencia_pendiente()
+        if importe <= 0.005:
+            return None
+        return {"importe": _money(importe), "url": "/pedidos/%s/diferencia" % order.id,
+                "cliente": order.sudo().partner_id.commercial_partner_id.name or ""}
+
+    @http.route("/pedidos/<int:order_id>/diferencia", type="http", auth="user", methods=["POST"],
+                sitemap=False)
+    def diferencia(self, order_id, modo="", **kw):
+        """19.0.1.129.102: «Devolver $ X en efectivo» (modo=efectivo) or
+        «Dejar a favor del cliente» (modo=a_favor)."""
+        self._check()
+        order = self._get("sale.order", order_id)
+        try:
+            with request.env.cr.savepoint():
+                order.distri_resolver_diferencia(modo)
+        except (UserError, AccessError) as exc:
+            return self._pedido_page(order.id, error=exc.args[0] if exc.args else str(exc),
+                                     status=403 if isinstance(exc, AccessError) else 400)
+        return request.redirect("/pedidos/%s?hecho=%s" % (
+            order.id, "devuelto" if modo == "efectivo" else "a_favor"), 303)
 
     def _aprobar(self, order):
         """«Aprobar» on a quotation, for whoever may confirm it in the
@@ -537,6 +572,9 @@ class Fichas(http.Controller):
         from ..models.nueva_venta import nueva_venta_on
         o = order.sudo()
         if not nueva_venta_on(request.env) or o.state not in ("draft", "sent"):
+            return None
+        # 19.0.1.129.102: a draft is confirmed from «Nueva venta» itself
+        if o.distri_borrador:
             return None
         if not self._may_reach_record(order):
             return None
@@ -665,7 +703,8 @@ class Fichas(http.Controller):
         env = request.env
         try:
             orders = env["sale.order"].search(
-                [("partner_id", "child_of", p.id)], order="date_order desc, id desc",
+                [("partner_id", "child_of", p.id), ("distri_borrador", "=", False)],
+                order="date_order desc, id desc",
                 limit=RECENT_ORDERS)
         except AccessError:
             orders = env["sale.order"].browse()

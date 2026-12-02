@@ -1096,6 +1096,7 @@ class DistriListas(models.AbstractModel):
         socio = self._socio(socio)
         pedidos = self.env["sale.order"].sudo().search([
             ("partner_id", "child_of", socio.id), ("state", "in", ("draft", "sent", "sale")),
+            ("distri_borrador", "=", False),
             ("distri_armado", "=", "pendiente"), ("locked", "=", False)], order="date_order, id")
         return pedidos.filtered(lambda p: not p.invoice_ids.filtered(
             lambda m: m.state != "cancel"))

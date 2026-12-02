@@ -28,6 +28,15 @@
  * customer's list price by default) and «Producto nuevo»
  * (/nueva-venta/producto) adds a product made on the spot at its price.
  *
+ * 19.0.1.129.102 («como Odoo»): the sale being typed is a draft on the
+ * server («Borrador», controllers/borrador_venta.py), saved a moment after
+ * every change (borrador_venta.js); localStorage stays as this PC's copy
+ * and the buffer of what could not be sent. The draft bar on top: «Nueva»
+ * (the sale stays as «Borrador»), «Borradores», «Descartar borrador» and
+ * «Guardado 10:14»; ?borrador=<id> takes one up again. The customer card
+ * carries «Punto de venta / Entregar en» (required with two or more shops)
+ * and the customer's debt is read again after a delivery or a charge.
+ *
  * The pure part (search, the lines' keyboard, shortcuts, amounts, where an
  * error goes) is window.DNPlanilla, tested in Node
  * (tests/data/planilla_v129_53.js); the rest draws it. */
@@ -466,6 +475,28 @@
   var flagsCobro = {};
   var PRECIOS = body.getAttribute('data-precios') === '1';  // 19.0.1.129.59
 
+  // 19.0.1.129.102: the draft on the server (borrador_venta.js)
+  var auto = window.DNBorrador ? window.DNBorrador.crear({
+    alCambiar: function (e) {
+      var el = $('pl-d-estado');
+      el.textContent = e.texto;
+      el.className = 'pl-dbar__estado' + (e.clase ? ' pl-dbar__estado--' + e.clase : '');
+      $('pl-d-descartar').hidden = !e.srv.id;
+      $('pl-borrador-id').value = e.srv.id || '';
+    },
+    alGuardar: function (r, srv) {
+      $('pl-d-n').textContent = r.borradores ? '(' + r.borradores + ')' : '';
+      try {
+        var b = JSON.parse(leer(KEY) || 'null');
+        if (b && !b.venta_id) { b.srv = srv; guardar(KEY, JSON.stringify(b)); }
+      } catch (e) { /* private mode */ }
+    },
+    alCerrar: function (r) {
+      if (r.cerrado) { quitar(KEY); }
+      mostrarError(r.error || 'El borrador cambió en otra pantalla.', 'pl-err-cargar');
+    }
+  }) : null;
+
   function guardar(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* private mode */ } }
   function leer(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function quitar(k) { try { localStorage.removeItem(k); } catch (e) { /* private mode */ } }
@@ -547,11 +578,19 @@
     if (restaurando || !cliente) { return; }
     var campos = {};
     CAMPOS.forEach(function (n) { var el = form.elements[n]; if (el) { campos[n] = el.value; } });
-    guardar(KEY, JSON.stringify({t: Date.now(), cliente: {id: cliente.id, nombre: cliente.nombre},
+    var data = {t: Date.now(), cliente: {id: cliente.id, nombre: cliente.nombre},
       renglones: lineas.renglones(), salida: salidaActual(), campos: campos, envio: envio,
       encomienda: $('pl-encomienda').checked, pago_destino: $('pl-pago-destino').checked,
       venta_id: venta ? venta.id : pendiente,
-      extras: PRECIOS ? lineas.extras : {}, lista: paramsLista()}));
+      extras: PRECIOS ? lineas.extras : {}, lista: paramsLista(),
+      srv: auto && !venta && !pendiente ? auto.srv() : null};
+    guardar(KEY, JSON.stringify(data));
+    // 19.0.1.129.102: while it is being typed, the same goes to its draft
+    if (auto && !venta && !pendiente && !cargando) { auto.guardar(paraServidor(data)); }
+  }
+  function paraServidor(data) {
+    return {cliente: data.cliente, renglones: data.renglones, salida: data.salida, campos: data.campos,
+      extras: data.extras, encomienda: data.encomienda, pago_destino: data.pago_destino, lista: data.lista};
   }
   function leerBorrador() {
     try {
@@ -570,7 +609,7 @@
     if (q.length < 2) { box.hidden = true; $('pl-q-cliente').setAttribute('aria-expanded', 'false'); return; }
     var html = cli.items.map(function (f, i) {
       return '<li role="option" id="pl-cli-' + i + '" data-i="' + i + '" aria-selected="' + (i === cli.idx) + '"' +
-        (i === cli.idx ? ' class="on"' : '') + '><b>' + h(f.nombre) + '</b><small>' +
+        (i === cli.idx ? ' class="on"' : '') + '><b>' + h(f.nombre) + (f.local ? ' · ' + h(f.local.nombre) : '') + '</b><small>' +
         h([f.direccion || [f.domicilio, f.ciudad].filter(Boolean).join(', '), f.whatsapp,
           f.mio ? 'tu cliente' : ''].filter(Boolean).join(' · ')) +
         '</small></li>';
@@ -588,7 +627,7 @@
     var q = $('pl-q-cliente').value.trim();
     var n = ++cli.n;
     if (q.length < 2) { cli.items = []; pintarClientes(); return; }
-    pedir('/pedido/clientes?q=' + encodeURIComponent(q)).then(function (r) {
+    pedir('/pedido/clientes?locales=1&q=' + encodeURIComponent(q)).then(function (r) {
       if (n !== cli.n) { return; }
       cli.items = Array.isArray(r.data) ? r.data : [];
       cli.idx = 0;
@@ -622,11 +661,17 @@
   function elegirDeLista(i) {
     $('pl-clientes').hidden = true;
     if (i >= cli.items.length) { abrirNuevo(); return; }
-    elegirCliente(cli.items[i]);
+    // 19.0.1.129.102: found by one of his shops: that point of sale
+    elegirCliente(cli.items[i], null, cli.items[i].local ? cli.items[i].local.id : null);
   }
 
-  function elegirCliente(f, borrador) {
+  function elegirCliente(f, borrador, local) {
     limpiarErrores();
+    // 19.0.1.129.102: taking a sale up again goes on with its draft; a first
+    // customer picked with nothing taken up starts a new one
+    if (auto && (borrador || !cliente)) {
+      auto.poner((borrador && !borrador.venta_id && borrador.srv) || null);
+    }
     $('pl-q-cliente').disabled = true;
     var lista = (borrador && borrador.lista) || '';
     return pedir('/nueva-venta/catalogo?cliente_id=' + encodeURIComponent(f.id) + lista).then(function (r) {
@@ -647,7 +692,7 @@
         mostrarError('Salieron de la venta (no están en el catálogo de este cliente): ' + fuera.join(', ') + '.',
           'pl-err-lineas');
       }
-      pintarCliente();
+      pintarCliente(local || null);
       pintarListaVenta(r.data.lista_venta, lista);
       pintarAnteriores(r.data.anteriores || []);
       if (borrador) { restaurar(borrador); }
@@ -750,39 +795,55 @@
     if (window.DN && window.DN.deuda) { window.DN.deuda(document.getElementById('pl-deuda'), d); }
   }
 
-  // 19.0.1.129.97: «Entregar en», a customer with shops; the first option
-  // (value "") is the customer himself. Changing it puts that place's
-  // address in «Domicilio de entrega».
-  function pintarEntregas(PFX, c) {
+  // 19.0.1.129.102: «Punto de venta / Entregar en» (models/punto_venta.py):
+  // the customer's shops; with two or more nothing is preselected and one
+  // has to be chosen; with one point only its text shows. `elegido`: the
+  // point to select now (a shop found by the search).
+  function pintarPuntos(PFX, c, elegido) {
     var box = $(PFX + '-entrega-local'), sel = $(PFX + '-entrega-id');
     if (!box || !sel) { return; }
-    var lista = c.entregas || [];
-    var antes = sel.value;
+    var pv = c.puntos || {puntos: [], elegido: '', requerido: false};
+    var ids = pv.puntos.map(function (p) { return String(p.id); });
+    // `elegido`: an id selects it, null starts without a choice (a customer
+    // just picked), undefined keeps what was chosen (the same customer again)
+    var antes = elegido ? String(elegido) : (elegido === null ? '' : sel.value);
     sel.innerHTML = '';
-    lista.forEach(function (e, i) {
+    if (pv.requerido) {
+      var vacio = document.createElement('option');
+      vacio.value = '';
+      vacio.textContent = 'Elegí el punto de venta';
+      sel.appendChild(vacio);
+    }
+    pv.puntos.forEach(function (p) {
       var o = document.createElement('option');
-      o.value = i === 0 ? '' : String(e.id);
-      o.textContent = e.nombre + (e.domicilio ? ' · ' + e.domicilio : '');
-      o.setAttribute('data-domicilio', e.domicilio || '');
+      o.value = String(p.id);
+      o.textContent = p.nombre + (p.domicilio ? ' · ' + p.domicilio : '');
+      o.setAttribute('data-domicilio', p.domicilio || '');
       sel.appendChild(o);
     });
-    if (antes && lista.some(function (e, i) { return i > 0 && String(e.id) === antes; })) {
-      sel.value = antes;
-    }
-    box.hidden = lista.length < 2;
-    sel.onchange = function () {
-      var o = sel.options[sel.selectedIndex];
-      $(PFX + '-domicilio').value = (sel.value && o) ? o.getAttribute('data-domicilio') : (c.domicilio || '');
+    sel.value = ids.indexOf(antes) !== -1 ? antes : (pv.elegido ? String(pv.elegido) : '');
+    sel.dataset.requerido = pv.requerido ? '1' : '0';
+    box.hidden = pv.puntos.length < 2;
+    var uno = pv.puntos.length === 1 ? pv.puntos[0] : null;
+    $(PFX + '-punto-txt').textContent = uno && !uno.propio
+      ? 'Entregar en: ' + uno.nombre + (uno.domicilio ? ' · ' + uno.domicilio : '') : '';
+    var domicilio = function () {
+      var o = sel.options && sel.options[sel.selectedIndex];
+      if (sel.value && o) { $(PFX + '-domicilio').value = o.getAttribute('data-domicilio') || c.domicilio || ''; }
+      $(PFX + '-punto-err').hidden = true;
     };
+    domicilio();
+    sel.onchange = domicilio;
+  }
+  function faltaPunto(PFX) {
+    var sel = $(PFX + '-entrega-id');
+    return !!sel && !!sel.dataset && sel.dataset.requerido === '1' && !sel.value;
   }
 
-  function pintarCliente() {
+  // the balance chip and the debt alert of the customer (also repainted
+  // after a delivery or a charge: refrescarSaldo)
+  function pintarSaldo() {
     var c = cliente;
-    $('pl-buscar-cliente').hidden = true;
-    $('pl-elegido').hidden = false;
-    $('pl-nuevo').hidden = true;
-    $('pl-cliente-nombre').textContent = c.nombre;
-    $('pl-cliente-meta').textContent = [c.domicilio, c.whatsapp].filter(Boolean).join(' · ');
     // 19.0.1.129.80: the «sirena roja» (DN.deuda) replaces the balance chip
     var chip = c.deuda ? null : chipSaldo(c);
     pintarDeuda(c.deuda);
@@ -791,6 +852,36 @@
       $('pl-saldo').textContent = chip.texto;
       $('pl-saldo').className = 'dn-chip ' + chip.clase;
     }
+  }
+  // 19.0.1.129.102 (BUG-3 of the 129.101 E2E): his debt as it is now, after
+  // a delivery or a charge on this screen (the sale stays as it is shown)
+  function refrescarSaldo() {
+    var id = cliente && cliente.id;
+    if (!id) { return; }
+    pedir('/nueva-venta/cliente/' + encodeURIComponent(id) + '/saldo').then(function (r) {
+      if (!r.data.ok || !cliente || cliente.id !== id) { return; }
+      cliente.saldo = r.data.saldo;
+      cliente.saldo_texto = r.data.saldo_texto;
+      cliente.deuda = r.data.deuda;
+      pintarSaldo();
+    });
+  }
+
+  function pintarCliente(local) {
+    var c = cliente;
+    $('pl-buscar-cliente').hidden = true;
+    $('pl-elegido').hidden = false;
+    $('pl-nuevo').hidden = true;
+    $('pl-cliente-nombre').textContent = c.nombre;
+    // 19.0.1.129.102: the card carries his address and phone
+    $('pl-cliente-meta').textContent = '';
+    $('pl-card').hidden = false;
+    $('pl-card-dir').textContent = c.domicilio || 'Sin domicilio cargado';
+    $('pl-card-tel').textContent = [c.telefono && c.telefono !== c.whatsapp ? 'Tel. ' + c.telefono : '',
+      c.whatsapp ? 'WhatsApp ' + c.whatsapp : 'Sin WhatsApp'].filter(Boolean).join(' · ');
+    $('pl-card-wa').hidden = !c.wa_url;
+    if (c.wa_url) { $('pl-card-wa').href = c.wa_url; }
+    pintarSaldo();
     $('pl-lista').hidden = !c.lista;
     $('pl-lista').textContent = c.lista ? 'Lista: ' + c.lista : '';
     $('pl-precios-de').textContent = c.lista ? '· precios de ' + c.lista : '';
@@ -804,7 +895,7 @@
       '(su ficha no tiene domicilio ni teléfono)';
     if (!$('pl-telefono').value) { $('pl-telefono').value = c.whatsapp || ''; }
     if (!$('pl-domicilio').value) { $('pl-domicilio').value = c.domicilio || ''; }
-    pintarEntregas('pl', c);
+    pintarPuntos('pl', c, local);
     if (c.sin_whatsapp && !$('pl-wa-area').value && !$('pl-wa-numero').value) {
       $('pl-wa-area').value = c.wa_area || '';
       $('pl-wa-numero').value = c.wa_numero || '';
@@ -832,6 +923,7 @@
   function cambiarCliente() {
     if (venta) { return; }
     $('pl-elegido').hidden = true;
+    $('pl-card').hidden = true;
     pintarDeuda(null);
     $('pl-anteriores').hidden = true;
     $('pl-buscar-cliente').hidden = false;
@@ -1271,6 +1363,14 @@
       mostrarError('Revisá los precios: cada uno tiene que ser un número mayor que cero.', 'pl-err-lineas');
       return;
     }
+    // 19.0.1.129.102: with two or more shops the point of sale is required
+    if (faltaPunto('pl')) {
+      $('pl-punto-err').textContent = 'Elegí el punto de venta del cliente.';
+      $('pl-punto-err').hidden = false;
+      mostrarError('Elegí el punto de venta del cliente (debajo de su nombre).', 'pl-err-cargar');
+      $('pl-entrega-id').focus();
+      return;
+    }
     if (!salidaActual()) { mostrarError('Elegí cómo sigue la venta (Alt+1 a Alt+' + ops.length + ').', 'pl-err-cargar'); irASalida(); return; }
     if (salidaActual() === 'entregado' && !$('pl-motivo').value.trim()) {
       mostrarError('Poné el motivo de la entrega fuera del sistema.', 'pl-err-cargar');
@@ -1291,7 +1391,11 @@
     var btn = $('pl-cargar');
     btn.disabled = true;
     btn.classList.add('pl-esperando');
-    pedir('/nueva-venta/crear', new FormData(form), 90000).then(function (r) {
+    // 19.0.1.129.102: the autosave stops and the draft itself goes on as the sale
+    (auto ? auto.pausar() : Promise.resolve({id: 0})).then(function (srv) {
+      $('pl-borrador-id').value = (srv && srv.id) || '';
+      return pedir('/nueva-venta/crear', new FormData(form), 90000);
+    }).then(function (r) {
       cargando = false;
       btn.classList.remove('pl-esperando');
       if (!r.data.ok || !r.data.order_id) {
@@ -1299,6 +1403,8 @@
         mostrarError(r.data.error || 'No se pudo cargar la venta.', 'pl-err-cargar');
         return;
       }
+      if (auto) { auto.soltar(); }
+      if (r.data.borradores != null) { $('pl-d-n').textContent = r.data.borradores ? '(' + r.data.borradores + ')' : ''; }
       // kept at once: a reload goes on with this sale, never loads it twice
       pendiente = r.data.order_id;
       guardarBorrador();
@@ -1606,6 +1712,7 @@
       archivos = [];
       pintarArchivos();
       var msg = r.data.message || 'Entregado.';
+      refrescarSaldo();
       return abrirVenta(venta.id).then(function () { ok(msg); });
     });
   }
@@ -1701,6 +1808,7 @@
       pintarTransf();
       mostrarVenta(d.venta, false);
       ok(d.texto);
+      refrescarSaldo();
       $('pl-nueva').focus();
     });
   }
@@ -1718,6 +1826,8 @@
   // back to an empty sale on the same screen (the customer stays chosen)
   function limpiarVenta() {
     quitar(KEY);
+    // 19.0.1.129.102: what follows is another sale, with its own draft
+    if (auto) { auto.poner(null); }
     venta = null;
     pendiente = null;
     envio = '';
@@ -1754,8 +1864,9 @@
     $('pl-salida').value = '';
     lineas.vaciar();
     if (mismoCliente && cliente) {
-      // the same customer: his catalog and data are still here
-      pintarCliente();
+      // the same customer: his catalog and data are still here (the
+      // point of sale is chosen again for the new sale)
+      pintarCliente(null);
       pintarAnteriores(anteriores);
       pintarFilas();
       pintarSalida();
@@ -1769,6 +1880,7 @@
     ['telefono', 'domicilio', 'wa_area', 'wa_numero'].forEach(function (n) { form.elements[n].value = ''; });
     lineas.setCatalogo([]);
     $('pl-elegido').hidden = true;
+    $('pl-card').hidden = true;
     pintarDeuda(null);
     $('pl-anteriores').hidden = true;
     $('pl-buscar-cliente').hidden = false;
@@ -1934,6 +2046,38 @@
   });
 
   $('pl-nueva').addEventListener('click', function () { reiniciar(false); });
+
+  // ------------------------------------------------------------ the draft bar (129.102)
+
+  // «Nueva» while a sale is being typed: it stays as «Borrador»
+  var dejando = false;
+  function nuevaVenta() {
+    if (dejando || cargando) { return; }
+    if (venta || pendiente || !cliente) { reiniciar(false); return; }
+    dejando = true;
+    guardarBorrador();
+    (auto ? auto.ahora() : Promise.resolve({ok: true})).then(function (r) {
+      dejando = false;
+      if (auto && lineas.renglones().length && !(r && (r.ok || r.cerrado))) {
+        mostrarError('No se pudo guardar el borrador (sin conexión). Esperá a que vuelva y tocá «Nueva» otra vez.', 'pl-err-cargar');
+        return;
+      }
+      reiniciar(false);
+    });
+  }
+  $('pl-d-nueva').addEventListener('click', nuevaVenta);
+  $('pl-d-descartar').addEventListener('click', function () {
+    var srv = auto && auto.srv();
+    if (!srv || !srv.id || venta || pendiente) { return; }
+    if (!window.confirm('¿Descartar el borrador ' + srv.nombre + '? No se puede deshacer.')) { return; }
+    auto.pausar().then(function (s) {
+      return pedir('/nueva-venta/borrador/' + s.id + '/descartar', new FormData());
+    }).then(function (r) {
+      if (!r.data.ok) { mostrarError(r.data.error || 'No se pudo descartar el borrador.', 'pl-err-cargar'); return; }
+      $('pl-d-n').textContent = r.data.borradores ? '(' + r.data.borradores + ')' : '';
+      reiniciar(false);
+    });
+  });
   $('pl-otra').addEventListener('click', function () { reiniciar(true); });
 
   // ------------------------------------------------------------ shortcuts
@@ -1953,7 +2097,7 @@
     }
     if (a === 'cliente') { ev.preventDefault(); if (!venta) { cliente ? cambiarCliente() : $('pl-q-cliente').focus(); } return; }
     if (a === 'productos') { ev.preventDefault(); enfocarProducto(); return; }
-    if (a === 'nueva' && venta) { ev.preventDefault(); reiniciar(false); return; }
+    if (a === 'nueva') { ev.preventDefault(); nuevaVenta(); return; }
     if (a === 'corregir' && venta && venta.entrega && venta.corregir) { ev.preventDefault(); pedirCorregir(); return; }
     if (a === 'remito' && venta && venta.remito && !$('pl-h-remito').hidden) { ev.preventDefault(); imprimirRemito(); }
   });
@@ -1974,10 +2118,25 @@
     envio = b.envio || '';
     restaurando = false;
   }
-  var borrador = leerBorrador();
+  // 19.0.1.129.102: ?borrador=<id> takes a draft up again («Seguir»);
+  // ?nueva=1 starts empty (what was open is already in «Borradores»)
+  var seguir = /[?&]borrador=(\d+)/.exec(location.search);
+  if (/[?&]nueva=1/.test(location.search)) { quitar(KEY); }
+  if (seguir || /[?&]nueva=1/.test(location.search)) {
+    try { history.replaceState(history.state, '', location.pathname); } catch (e) { /* old */ }
+  }
+  var borrador = seguir ? null : leerBorrador();
   pintarSalida();
   pintarPasos();
-  if (borrador && borrador.venta_id) {
+  if (seguir) {
+    pedir('/nueva-venta/borrador/' + seguir[1]).then(function (r) {
+      if (!r.data.ok) { mostrarError(r.data.error || 'No se pudo abrir el borrador.', 'pl-err-cliente'); return; }
+      var b = r.data.datos;
+      b.t = Date.now();
+      guardar(KEY, JSON.stringify(b));
+      elegirCliente(b.cliente, b);
+    });
+  } else if (borrador && borrador.venta_id) {
     // a sale already loaded: go on with its delivery / payment / summary
     pendiente = borrador.venta_id;
     elegirCliente(borrador.cliente, borrador).then(function (ok2) { if (ok2) { abrirVenta(borrador.venta_id, false); } });
@@ -1986,14 +2145,40 @@
     $('pl-borrador-txt').textContent = 'Tenés una venta sin terminar: ' + borrador.cliente.nombre +
       (n ? ', ' + n + (n === 1 ? ' producto' : ' productos') : '') + '.';
     $('pl-borrador').hidden = false;
+    // 19.0.1.129.102: a sale kept on this PC before this version becomes a
+    // draft on the server now, once
+    if (auto && !(borrador.srv && borrador.srv.id)) {
+      auto.poner(null);
+      auto.guardar(paraServidor(borrador));
+      auto.ahora();
+    }
     $('pl-borrador-seguir').addEventListener('click', function () {
       $('pl-borrador').hidden = true;
+      borrador = leerBorrador() || borrador;
       elegirCliente(borrador.cliente, borrador);
     });
+    // «Empezar otra»: the unfinished sale stays in «Borradores»
     $('pl-borrador-descartar').addEventListener('click', function () {
-      $('pl-borrador').hidden = true;
-      quitar(KEY);
-      $('pl-q-cliente').focus();
+      var btn = $('pl-borrador-descartar');
+      borrador = leerBorrador() || borrador;
+      btn.disabled = true;
+      var listo = Promise.resolve({ok: true});
+      if (auto) {
+        auto.poner(borrador.srv || null);
+        auto.guardar(paraServidor(borrador));
+        listo = auto.ahora();
+      }
+      listo.then(function (r) {
+        btn.disabled = false;
+        if (auto && (borrador.renglones || []).length && !(r && (r.ok || r.cerrado))) {
+          mostrarError('No se pudo guardar esa venta como borrador (sin conexión): probá de nuevo o tocá «Seguir».', 'pl-err-cliente');
+          return;
+        }
+        $('pl-borrador').hidden = true;
+        quitar(KEY);
+        if (auto) { auto.poner(null); }
+        $('pl-q-cliente').focus();
+      });
     });
     $('pl-borrador-seguir').focus();
   } else {

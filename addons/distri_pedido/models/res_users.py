@@ -140,8 +140,9 @@ class ResUsers(models.Model):
         Partner = self.env["res.partner"].sudo().with_context(active_test=False)
         if not self.ids:
             return Partner
-        domain = Domain.OR(de_vendedor(uid) for uid in self.ids) \
-            | Domain("create_uid", "in", self.ids)
+        # 19.0.1.129.102: a draft of «Nueva venta» is not an order yet
+        domain = (Domain.OR(de_vendedor(uid) for uid in self.ids)
+                  | Domain("create_uid", "in", self.ids)) & Domain("distri_borrador", "=", False)
         groups = self.env["sale.order"].sudo().with_context(active_test=False)._read_group(
             domain, ["partner_id"])
         partners = Partner.browse(partner.id for partner, in groups).commercial_partner_id

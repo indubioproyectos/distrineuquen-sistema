@@ -41,3 +41,7 @@
 .as-empty p{font-size:15px}
 .as-acts{display:flex;flex-direction:column;gap:8px;padding-top:4px}
 .as-center{align-self:center;justify-content:center;font-size:15px}
+
+/* 19.0.1.129.102: «Punto de venta / Entregar en» on the chosen candidate */
+.as-punto{display:none}
+.as-cand--on .as-punto{display:grid}

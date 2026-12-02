@@ -240,6 +240,9 @@ class SaleOrder(models.Model):
         self.ensure_one()
         if self.state == "sale":
             return True
+        # 19.0.1.129.102: a draft of «Nueva venta» is never packed
+        if self.distri_borrador:
+            return False
         return self.state in ("draft", "sent") and (
             self._distri_sin_cliente() or bool(self.distri_original)
         )

@@ -29,6 +29,11 @@ CTX_ENTREGA = "distri_nv_entrega"
 # catalog at a typed price (a product created on the spot): enviar() and
 # _plantillas_del_catalogo accept them for that one call
 CTX_PLANTILLAS_EXTRA = "distri_nv_plantillas_extra"
+# 19.0.1.129.102: the draft of «Nueva venta» (models/borrador_venta.py) this
+# order is: `enviar` writes it instead of creating another order, so the
+# sale keeps its number. Set by controllers/nueva_venta.py in the request
+# context only, never read from the post.
+CTX_BORRADOR = "distri_nv_borrador"
 
 # Mercado Pago ids are plain integers; anything else is rejected outright.
 MP_ID = re.compile(r"^\d{1,20}$")
@@ -2083,9 +2088,18 @@ class TomaDePedidos(http.Controller):
                                             hay_mayorista, descartados)
             valores_pedido["distri_envio_clave"] = clave or False
             valores_pedido["distri_envio_token"] = self._token_envio(post.get("envio")) or False
+            borrador = self._borrador_de_nueva_venta()
             try:
                 with request.env.cr.savepoint():
-                    pedido = request.env["sale.order"].sudo().create(valores_pedido)
+                    if borrador:
+                        # 19.0.1.129.102: the same record goes on
+                        borrador.order_line.unlink()
+                        borrador.write(dict(valores_pedido, distri_borrador=False,
+                                            distri_borrador_datos=False,
+                                            date_order=fields.Datetime.now()))
+                        pedido = borrador
+                    else:
+                        pedido = request.env["sale.order"].sudo().create(valores_pedido)
             except IntegrityError:
                 # the twin request committed first: Odoo retries this one,
                 # which then finds that order above
@@ -2112,6 +2126,16 @@ class TomaDePedidos(http.Controller):
                 pedido._distri_aprobar_sin_deuda()
         return self._pagina_gracias(pedido, nombre, telefono_visto, domicilio, entrega,
                                     hay_mayorista, descartados)
+
+    def _borrador_de_nueva_venta(self):
+        """19.0.1.129.102: the draft «Nueva venta» is sending (CTX_BORRADOR),
+        locked and still a draft; an empty recordset otherwise."""
+        Order = request.env["sale.order"].sudo()
+        borrador = Order.browse(request.env.context.get(CTX_BORRADOR) or []).exists()
+        if not borrador or not self._personal():
+            return Order
+        borrador._distri_bloquear()
+        return borrador if borrador._distri_es_borrador() else Order
 
     def _telefono_revisado(self, telefono, cliente, pedido):
         """19.0.1.102.0: the phone of the form, with the rules of the page
@@ -2358,9 +2382,12 @@ class TomaDePedidos(http.Controller):
 
     @http.route("/pedido/clientes", type="http", auth="user", methods=["GET"],
                 website=True, sitemap=False)
-    def clientes(self, q="", **kw):
+    def clientes(self, q="", locales="", **kw):
         """Customer search for staff on /pedido: their portfolio first, and
-        every customer when they type."""
+        every customer when they type. 19.0.1.129.102 (`locales=1`, «Nueva
+        venta»): what is typed also matches the name and the address of a
+        customer's shops; such a row is the customer with `local` (the
+        shop, to preselect as the point of sale)."""
         if not self._personal():
             return request.make_response("[]", headers=[("Content-Type", "application/json")],
                                          status=403)
@@ -2409,8 +2436,42 @@ class TomaDePedidos(http.Controller):
             "whatsapp": socio._distri_whatsapp_shown(),
             "mio": socio in mios,
         } for socio in mios | otros]
+        if texto and locales == "1":
+            filas += self._clientes_por_local(texto, base, mios)
         return request.make_response(json.dumps(filas), headers=[
             ("Content-Type", "application/json"), ("Cache-Control", "no-store")])
+
+    def _clientes_por_local(self, texto, base, mios, limite=10):
+        """19.0.1.129.102: the customers one of whose shops (delivery /
+        other contacts) matches `texto` by name or address, each as a row
+        «CUSTOMER · Shop» with the shop to preselect. Only customers the
+        search itself may return (`base`)."""
+        from ..models.venta_flexible_entrega import TIPOS_LOCAL
+        Partner = request.env["res.partner"].sudo()
+        locales = Partner.search([
+            ("parent_id", "!=", False), ("active", "=", True), ("is_company", "=", False),
+            ("type", "in", TIPOS_LOCAL),
+            "|", "|", ("name", "ilike", texto), ("street", "ilike", texto),
+            ("city", "ilike", texto)], limit=limite * 3, order="name, id")
+        permitidos = Partner.search(base + [("id", "in", locales.commercial_partner_id.ids)])
+        if self._solo_vendedor():
+            permitidos = permitidos.filtered(lambda s: not s._distri_es_distribuidora())
+        filas = []
+        for local in locales:
+            socio = local.commercial_partner_id
+            if socio not in permitidos or local.parent_id != socio:
+                continue
+            direccion = ", ".join(v for v in ((local.street or "").strip(),
+                                              (local.city or "").strip()) if v)
+            filas.append({
+                "id": socio.id, "nombre": socio.name, "ciudad": local.city or "",
+                "domicilio": local.street or "", "direccion": direccion,
+                "whatsapp": socio._distri_whatsapp_shown(), "mio": socio in mios,
+                "local": {"id": local.id, "nombre": local.name or ""},
+            })
+            if len(filas) >= limite:
+                break
+        return filas
 
     # ------------------------------------------------------- Mercado Pago
 

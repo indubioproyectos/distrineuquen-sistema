@@ -188,6 +188,9 @@ class AsignarCliente(http.Controller):
             "ciudad_chip": _chip(fila["m_ciudad"], "Ciudad"),
             "detalle": " · ".join(detalle),
             "saldo": "Saldo %s · %s" % (_money(fila["saldo"]), compras),
+            # 19.0.1.129.102: «Punto de venta / Entregar en» (two or more)
+            "puntos": request.env["sale.order"]._distri_puntos_de_venta(
+                socio, request.env.company),
             # 19.0.1.129.34: the customer's kit screen with ui_v2 on
             "ficha": record_link(request.env, "cliente", socio.id),
         }
@@ -327,6 +330,8 @@ class AsignarCliente(http.Controller):
             "order_id": order.id,
             "modo": modo,
             "partner_id": partner_id if modo == "existente" and partner_id else False,
+            # 19.0.1.129.102: the point of sale chosen on the candidate's card
+            "entrega_id": self._entrega(kw.get("entrega_id")),
             "busqueda": _clip(kw.get("busqueda")),
             "pegado": _clip(pegado),
             "pegado_guardar": bool(kw.get("pegado_guardar")),
@@ -360,6 +365,14 @@ class AsignarCliente(http.Controller):
             return self._json({"ok": True, "message": message, "url": url,
                                "aprobado": order.state == "sale"})
         return request.redirect(url, local=True)
+
+    @staticmethod
+    def _entrega(valor):
+        try:
+            punto = request.env["res.partner"].sudo().browse(int(valor or 0)).exists()
+        except (TypeError, ValueError):
+            return False
+        return punto.id or False
 
     def _refuse(self, order, text, volver, status=400):
         if self._by_fetch():

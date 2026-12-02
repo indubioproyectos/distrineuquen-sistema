@@ -366,6 +366,10 @@ class AgilPedido(http.Controller):
             bloqueo = "Se crea cuando no quedan renglones para corregir."
         elif not imp.partner_id:
             bloqueo = "Elegí el cliente para crear el presupuesto."
+        elif not imp.entrega_id and request.env["sale.order"]._distri_puntos_de_venta(
+                imp.partner_id, request.env.company)["requerido"]:
+            # 19.0.1.129.102
+            bloqueo = "Elegí el punto de venta del cliente para crear el presupuesto."
         elif not filas:
             bloqueo = "No hay renglones."
         return {
@@ -417,6 +421,8 @@ class AgilPedido(http.Controller):
             "b": board,
             "resumen": self._resumen(imp, board) if board else "",
             "sugeridos": self._sugeridos(imp) if board else [],
+            # 19.0.1.129.102: the customer card with «Punto de venta»
+            "ficha": self._ficha_cliente(imp) if board else None,
             "listas": [(p.id, p.name) for p in listas],
             "lista_cliente": lista_cliente or (lista_general(request.env).name or "General"),
             "csrf_token": request.csrf_token(),
@@ -475,8 +481,34 @@ class AgilPedido(http.Controller):
         if self._by_fetch():
             return self._json({"ok": True, "message": message, "board": self._board_html(board),
                                "resumen": self._resumen(imp, board),
-                               "cliente": imp.partner_id.display_name or ""})
+                               "cliente": imp.partner_id.display_name or "",
+                               "ficha": self._ficha_html(imp)})
         return request.redirect("/agilpedido/cargar/%s" % imp.id, local=True)
+
+    def _ficha_cliente(self, imp):
+        """19.0.1.129.102: the compact card of the customer chosen: name,
+        address, phone / WhatsApp, balance, and «Punto de venta / Entregar
+        en» (models/punto_venta.py); None without a customer."""
+        socio = imp.partner_id.sudo()
+        if not socio:
+            return None
+        puntos = request.env["sale.order"]._distri_puntos_de_venta(socio, request.env.company)
+        saldo = round(socio.commercial_partner_id._distri_account_balance(), 2)
+        return {
+            "nombre": socio.display_name or "",
+            "domicilio": ", ".join(v for v in ((socio.street or "").strip(),
+                                               (socio.city or "").strip()) if v),
+            "telefono": socio.phone or "", "whatsapp": socio._distri_whatsapp_shown() or "",
+            "saldo": ("Debe %s" % _money(saldo)) if saldo > 0.005 else (
+                "A favor %s" % _money(-saldo) if saldo < -0.005 else "Al día"),
+            "saldo_kind": "warn" if saldo > 0.005 else "ok",
+            "puntos": puntos["puntos"], "requerido": puntos["requerido"],
+            "elegido": imp.entrega_id.id or puntos["elegido"],
+        }
+
+    def _ficha_html(self, imp):
+        return str(request.env["ir.qweb"]._render("distri_pedido.agil_cliente_ficha", {
+            "ficha": self._ficha_cliente(imp)}))
 
     @http.route("/agilpedido/cargar/<int:imp_id>/datos", type="http", auth="user",
                 methods=["POST"], sitemap=False)
@@ -490,6 +522,18 @@ class AgilPedido(http.Controller):
             if socio and (socio.distri_generic_partner or socio.type != "contact"):
                 return self._refuse("Elegí un cliente real, no el contacto genérico.")
             valores["partner_id"] = socio.id or False
+            # 19.0.1.129.102: another customer, his own point of sale
+            valores["entrega_id"] = False
+        if "entrega_id" in kw:
+            cliente = request.env["res.partner"].browse(
+                valores.get("partner_id") or imp.partner_id.id)
+            punto = request.env["res.partner"].browse(_int(kw["entrega_id"])).exists()
+            if punto and cliente:
+                try:
+                    punto = request.env["sale.order"]._distri_punto_de_venta(cliente, punto.id)
+                except UserError as exc:
+                    return self._refuse(_error_text(exc))
+            valores["entrega_id"] = punto.id if punto and cliente else False
         if "pricelist_id" in kw:
             lista = request.env["product.pricelist"].browse(_int(kw["pricelist_id"])).exists()
             valores["pricelist_id"] = lista.id or False

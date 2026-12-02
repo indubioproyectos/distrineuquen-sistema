@@ -36,7 +36,8 @@ class TestV12942VentaClientes(HttpCase):
         self.assertEqual(out["askedOneLetter"], 0, "one letter asks nothing")
         self.assertIn(HINT, out["hintOneLetter"])
         self.assertEqual(out["askedBeforePause"], 0, "waits for the pause")
-        self.assertEqual(out["askedAfterPause"], ["/pedido/clientes?q=al"])
+        # 19.0.1.129.102: «Nueva venta» also asks for the customers' shops
+        self.assertEqual(out["askedAfterPause"], ["/pedido/clientes?locales=1&q=al"])
         self.assertFalse(out["lateOldDrawn"], "a late older answer is dropped")
         self.assertTrue(out["newestDrawn"])
         self.assertEqual(out["askedOnCambiar"], 0, "«Cambiar» asks nothing")

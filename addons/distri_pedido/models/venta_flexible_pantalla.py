@@ -101,7 +101,14 @@ class SaleOrderVolverABorrador(models.Model):
         posted circuit voucher). `desde`: the screen to come back to."""
         from ..controllers.kit import ui_v2_on
         order = self.sudo(False)
-        if len(order) != 1 or not ui_v2_on(order.env) or not order.distri_volver_a_borrador:
+        if len(order) != 1 or not ui_v2_on(order.env):
+            return ""
+        # 19.0.1.129.102: before the voucher (models/editar_previa.py), for
+        # administración and for a seller on his own order
+        from .venta_flexible import venta_flexible_on
+        previa = venta_flexible_on(order.env) and order._distri_previa_aplica() \
+            and not order._distri_previa_motivos()
+        if not previa and not order.distri_volver_a_borrador:
             return ""
         return "/pedidos/%s/editar%s" % (
             order.id, "?desde=%s" % quote(desde, safe="/") if desde else "")

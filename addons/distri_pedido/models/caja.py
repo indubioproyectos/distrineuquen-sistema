@@ -96,11 +96,14 @@ MOVEMENT_KINDS = [
     # 19.0.1.129.27 (#103, distri_pedido.caja_v2): cash for a driver's route,
     # it comes back in the settlement (models/caja_v2.py)
     ("adelanto", "Adelanto para la ruta"),
+    # 19.0.1.129.102 (owner): cash given back to a customer whose paid sale
+    # was edited down (models/devolucion_diferencia.py)
+    ("devolucion", "Devolución a cliente"),
 ]
 INFLOW_KINDS = ("cobro", "rendicion", "recepcion", "online", "factura")
 # the movements that hold one lab payment of their own (`payment_id`)
 PAYMENT_KINDS = ("cobro", "factura")
-OUTFLOW_KINDS = ("gasto", "proveedor", "retiro", "banco")
+OUTFLOW_KINDS = ("gasto", "proveedor", "retiro", "banco", "devolucion")
 
 EXPENSE_CONCEPTS = [
     ("flete", "Flete"),
@@ -327,7 +330,9 @@ class DistriCaja(models.Model):
             # too, and (19.0.1.118.0) one registered on the invoice
             caja.total_cobros = sum(by_kind.get(k, 0.0) for k in ("cobro", "online", "factura"))
             caja.total_rendiciones = by_kind.get("rendicion", 0.0) + by_kind.get("recepcion", 0.0)
-            caja.total_salidas = by_kind.get("gasto", 0.0) + by_kind.get("proveedor", 0.0)
+            # 19.0.1.129.102: plus the cash given back to customers
+            caja.total_salidas = (by_kind.get("gasto", 0.0) + by_kind.get("proveedor", 0.0)
+                                  + by_kind.get("devolucion", 0.0))
             caja.total_retiros = by_kind.get("retiro", 0.0) + by_kind.get("banco", 0.0)
             caja.total_ajustes = by_kind.get("ajuste", 0.0)
             caja.expected = caja.opening_float + sum(by_kind.values())

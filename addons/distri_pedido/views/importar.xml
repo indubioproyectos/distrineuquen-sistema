@@ -18,6 +18,8 @@
         <group invisible="not linea_ids">
           <field name="resumen" nolabel="1" colspan="2" readonly="1"/>
           <field name="partner_id" required="linea_ids"/>
+          <!-- 19.0.1.129.102: required when the customer has two or more shops -->
+          <field name="entrega_id" invisible="not partner_id" options="{'no_create': True}"/>
           <field name="pricelist_id"/>
         </group>
         <div class="text-muted mb8" invisible="not linea_ids">

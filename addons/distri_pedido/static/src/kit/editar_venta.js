@@ -116,6 +116,8 @@
     row.appendChild(b);
     row.appendChild(numero('cantidad', 'Cantidad', 1));
     row.appendChild(numero('precio', 'Precio', p.precio));
+    // 19.0.1.129.102: before the voucher a seller never types a price
+    if (form.getAttribute('data-sin-precios') === '1') { campo(row, 'precio').readOnly = true; }
     var btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'dn-btn dn-btn--ghost dn-btn--sm dn-btn--auto';
