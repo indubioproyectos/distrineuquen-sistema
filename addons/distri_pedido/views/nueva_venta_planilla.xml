@@ -213,7 +213,7 @@
           </t>
         </div>
         <p class="nv-meta" id="pl-salida-ayuda"></p>
-        <form id="pl-form" class="pl-form" method="post" action="/nueva-venta/crear" novalidate="novalidate">
+        <form id="pl-form" class="pl-form" data-fetch="" method="post" action="/nueva-venta/crear" novalidate="novalidate">
           <input type="hidden" name="csrf_token" t-att-value="csrf_token"/>
           <input type="hidden" name="envio" id="pl-envio" value=""/>
           <input type="hidden" name="cliente_id" id="pl-cliente-id" value=""/>
@@ -300,7 +300,7 @@
       <!-- 4. Mostrador: the depot delivery with its payment (POST /deposito/entrega/<id>) -->
       <section class="dn-card pl-card" aria-labelledby="pl-t-entrega" id="pl-card-entrega" hidden="hidden">
         <h2 class="pl-t" id="pl-t-entrega"><span class="nv-n">4</span> Entrega y cobro <small class="nv-meta" id="pl-entrega-venta"></small></h2>
-        <form id="pl-entrega-form" class="pl-form" method="post" enctype="multipart/form-data" novalidate="novalidate">
+        <form id="pl-entrega-form" class="pl-form" data-fetch="" method="post" enctype="multipart/form-data" novalidate="novalidate">
           <input type="hidden" name="csrf_token" t-att-value="csrf_token"/>
           <input type="hidden" name="mostrador" value="1"/>
           <input type="hidden" name="transferencia" id="pl-transferencia" value="no"/>
@@ -399,7 +399,7 @@
       </section>
       <section class="dn-card pl-card" aria-labelledby="pl-t-cobrar" id="pl-card-cobrar" hidden="hidden">
         <h2 class="pl-t" id="pl-t-cobrar">Cobrar <small class="nv-meta" id="pl-c-debe"></small></h2>
-        <form id="pl-cobro-form" class="pl-form" method="post" enctype="multipart/form-data" novalidate="novalidate">
+        <form id="pl-cobro-form" class="pl-form" data-fetch="" method="post" enctype="multipart/form-data" novalidate="novalidate">
           <input type="hidden" name="csrf_token" t-att-value="csrf_token"/>
           <div class="pl-grid">
             <div class="dn-field"><label for="pl-c-efectivo">Efectivo</label>

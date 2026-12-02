@@ -362,7 +362,8 @@ class Fichas(http.Controller):
             pdf, _kind = Report._render_qweb_pdf("sale.action_report_saleorder", order.ids)
             name = "%s %s" % ("Presupuesto" if doc == "presupuesto" else "Pedido", o.name)
         elif doc == "remito":
-            if o.state != "sale":
+            # only a packed order has its remito (controllers/barra_venta.py documentos)
+            if o.state != "sale" or o.distri_armado != "armado":
                 raise NotFound()
             try:
                 order._distri_check_remito_access()

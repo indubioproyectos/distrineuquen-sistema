@@ -435,6 +435,8 @@ class TestV129101Imprimir(V129101Case):
                       self._pdf(orden, "pedido"))
         self._pdf(orden, "presupuesto", 404)
         self._pdf(orden, "comprobante", 404)
+        # E2E 02/12: a confirmed order not packed yet has no remito
+        self._pdf(orden, "remito", 404)
         self.assertIn("Remito", self._pdf(armada, "remito"))
         self.assertIn("Comprobante", self._pdf(armada, "comprobante"))
         self._pdf(armada, "otro", 404)
