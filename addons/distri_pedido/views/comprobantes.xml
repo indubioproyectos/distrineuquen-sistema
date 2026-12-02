@@ -186,8 +186,9 @@
         <p class="comp-muted" data-comp-cliente-txt="">Elegí el cliente: es obligatorio. El sistema puede
           sugerirlo, pero lo confirmás vos.</p>
         <p t-if="multi" class="comp-muted" data-comp-multi-note="" hidden="hidden">Con varios archivos el
-          cliente vale para todos y cada uno se sube por separado, sin acreditar: quedan en «Para acreditar»
-          y el sistema los lee de a uno.</p>
+          cliente vale para todos y cada uno se sube por separado<t t-if="puede_acreditar"> y se acredita
+          en el momento, igual que uno solo</t><t t-else="">, sin acreditar: quedan en «Para acreditar»
+          y el sistema los lee de a uno</t>.</p>
       </div>
       <!-- 19.0.1.129.14: only grupo_pago_proveedor (the server checks again) -->
       <div t-if="puede_proveedor" class="dn-field comp-ppc">
@@ -220,7 +221,27 @@
     <ul class="comp-results" role="status" data-comp-results="" t-att-hidden="None if results else 'hidden'">
       <li t-foreach="results" t-as="r" t-att-class="'comp-r comp-r--%s comp-r--c-%s' % (r['status'], r.get('credit') or 'none')">
         <b t-esc="r['name']"/> <span t-esc="r['message']"/>
-        <form t-if="r.get('credit') == 'aviso'" class="comp-r__confirm" method="post"
+        <!-- 19.0.1.129.100: only the amount stops the credit: one question -->
+        <div t-if="r.get('credit') == 'aviso' and r.get('confirm_amount')" class="comp-r__confirm comp-r__ask">
+          <p class="comp-r__q" t-esc="r['confirm_amount']"/>
+          <form method="post" t-att-action="'/comprobantes/%d/acreditar' % r['id']">
+            <input type="hidden" name="csrf_token" t-att-value="csrf_token"/>
+            <input type="hidden" name="importe" t-att-value="r['amount_text']"/>
+            <input type="hidden" name="cliente_id" t-att-value="r['partner_id']"/>
+            <input type="hidden" name="confirmado_importe" value="1"/>
+            <button type="submit" class="dn-btn">Sí, acreditar</button>
+          </form>
+          <form method="post" class="comp-r__fix" t-att-action="'/comprobantes/%d/acreditar' % r['id']">
+            <input type="hidden" name="csrf_token" t-att-value="csrf_token"/>
+            <input type="hidden" name="cliente_id" t-att-value="r['partner_id']"/>
+            <input type="hidden" name="confirmado_importe" value="1"/>
+            <label t-att-for="'comp-fix-%d' % r['id']">Corregir importe</label>
+            <input t-att-id="'comp-fix-%d' % r['id']" class="dn-input" type="text" inputmode="decimal"
+                   name="importe" required="required" autocomplete="off" t-att-value="r['amount_text']"/>
+            <button type="submit" class="dn-btn dn-btn--outline">Acreditar con este importe</button>
+          </form>
+        </div>
+        <form t-elif="r.get('credit') == 'aviso'" class="comp-r__confirm" method="post"
               t-att-action="'/comprobantes/%d/acreditar' % r['id']">
           <input type="hidden" name="csrf_token" t-att-value="csrf_token"/>
           <input type="hidden" name="importe" t-att-value="r['amount_text']"/>

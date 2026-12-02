@@ -2012,3 +2012,51 @@ behind the report). A reversed income (refund/chargeback) confirms nothing.
 operation), else the card linked before; «Ver tarjeta» and the app's card
 detail follow it. Tests: tests/test_v129_99_estado_confirmado.py (tag
 distri_v129_99). No migration.
+
+## 19.0.1.129.100
+
+19.0.1.129.100 (owner): whoever uploads a receipt from «Comprobantes» leaves
+it credited at that moment; nothing stays in «Para acreditar» / «Esperando
+reporte MP» for a missing step. (1) With distri_pedido.verificacion_v2 the
+multi-file upload (static/src/comprobantes/comprobantes.js sendEach) now
+sends «acreditar» with each file when the user may credit
+(data-comp-credit), so each one is credited like a single upload; the
+button says «Subir y acreditar N», each thumbnail and result shows its own
+answer. In prod 5 receipts uploaded together stayed uncredited. (2) When
+only the amount stops the credit (not read, read with doubt, typed differs
+from read: `_distri_amount_warnings`), `_distri_upload_credit_now` adds
+«confirm_amount» to the «aviso» result, the question
+`distri.mp.collection._distri_amount_question` builds («No pude leer el
+importe del comprobante. ¿Confirmás $ 1.432.750 para <cliente>?»). The
+screen asks it on the spot: «Sí, acreditar» and «Corregir importe» post
+/comprobantes/<id>/acreditar with the new «confirmado_importe», which
+reaches `_distri_credit(confirmed_amount=True)`: only the amount warnings
+are confirmed (recorded in the card's «Acreditado por X … Advertencias
+confirmadas»), any other warning still needs «Acreditar igual»; every
+error of `_distri_credit_review` stays. Unanswered, the receipt stays
+pending as before. The no-JavaScript result list shows the same question.
+`_distri_amount_issue` holds the «cargado contra leído» rule both use (the
+warning texts are unchanged). Customer-sent, unknown-sender, chat-import,
+WhatsApp-forward and depot flows are unchanged.
+(3) Report ↔ credited receipt (owner, prod 02/12: credited cards stayed
+«sin_transferencia» although the report had the transfer). Bank «cvu»
+incomes carry no payer name, CUIT or customer and another operation id,
+and the receipt is credited minutes to hours after the transfer, so no
+level tied them and «near» always goes to «Revisar». New level «bank»
+(models/acreditar.py `_distri_bank_fits`, after «customer», before
+«near»; LEVEL_LABELS, auditoria.py CASCADE/LEVEL_TEXT): same amount
+(AMOUNT_TOLERANCE), the income has no payer and no customer (or names the
+card's customer), dated from BANK_BEFORE (24 h; 3 days when it names the
+customer) before the credit to BANK_AFTER (15 min) after it; the card's
+operation number only rules it out when the income is not a bank
+transfer. It ties (`_tie_credited`, no payment) only when the pair is
+unique both ways (`_distri_bank_unique`: every pending or untied
+confirmed income in the window, every credited card waiting for its
+transfer); else «Revisar» as before. Both the report import
+(`_match_credited`) and the audit (`_untied_state`) use it; the audit then
+resolves «sin_transferencia» by itself. With verificacion_v2 the round
+amount hold still applies (a round amount tied without the operation
+waits for a person). 24 h: the latest real case was credited the next
+morning (~17 h); wider windows meet older same-amount transfers of other
+customers. Tests: tests/test_v129_100_acreditar_al_subir.py (tag
+distri_v129_100). No migration.

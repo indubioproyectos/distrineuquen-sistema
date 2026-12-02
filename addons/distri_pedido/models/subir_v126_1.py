@@ -16,7 +16,10 @@ and an amount stayed uncredited and nobody was told. Owner decision:
   once with `_distri_credit` (same defenses, same warnings). A warning leaves
   the receipt uploaded and pending; «Acreditar igual» credits it without
   uploading it again (/comprobantes/<id>/acreditar). Who does not credit
-  only uploads.
+  only uploads. 19.0.1.129.100: when only the amount stops it (not read,
+  doubtful, typed differs from read) the result carries «confirm_amount»,
+  the question the screen asks on the spot («Sí, acreditar» / «Corregir
+  importe», confirmado_importe: only the amount warnings are confirmed).
 - The system SUGGESTS customers from what it reads (payer CUIT or a learned
   identity, an order or invoice number in the text, the payer name with less
   confidence; `_distri_partner_suggestions`), before the upload
@@ -291,11 +294,21 @@ class WhatsappMessageStaffUpload(models.Model):
             with self.env.cr.savepoint():
                 Collection.browse(card.id)._distri_credit(partner, amount, confirmed=confirmed)
         except CreditWarning as exc:
-            return {"credit": "aviso", "warnings": exc.warnings,
-                    "message": "Subido, falta confirmar antes de acreditar %s a %s." % (
-                        _money(amount), partner.name),
-                    "amount_text": ("%.2f" % amount).replace(".", ","),
-                    "partner_id": partner.id, "partner_name": partner.name}
+            result = {"credit": "aviso", "warnings": exc.warnings,
+                      "message": "Subido, falta confirmar antes de acreditar %s a %s." % (
+                          _money(amount), partner.name),
+                      "amount_text": ("%.2f" % amount).replace(".", ","),
+                      "partner_id": partner.id, "partner_name": partner.name}
+            # 19.0.1.129.100: only the amount stops it, one question on the
+            # spot («Sí, acreditar» / «Corregir importe», confirmado_importe)
+            try:
+                card = Collection.browse(card.id)
+                if set(exc.warnings) <= set(card._distri_amount_warnings(amount)):
+                    result["confirm_amount"] = card._distri_amount_question(amount, partner)
+            except Exception:
+                # never raises: without the question the warnings list stays
+                _logger.warning("Amount question of receipt %s failed", msg.id, exc_info=True)
+            return result
         except UserError as exc:
             return {"credit": "pendiente",
                     "message": NOT_CREDITED % (exc.args[0] if exc.args else str(exc))}

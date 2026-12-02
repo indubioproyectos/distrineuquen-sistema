@@ -77,7 +77,7 @@ DRIVER_CASH_ALERT_SUMMARY = "Efectivo del repartidor sin rendir"
 DAILY_SUMMARY = "Resumen diario de lo acreditado"
 # same customer and amount within this many days: a possible duplicate
 DUP_DAYS = 2
-CASCADE = ("operation", "operation_close", "time", "customer", "near")
+CASCADE = ("operation", "operation_close", "time", "customer", "bank", "near")
 
 ANOMALY_KINDS = [
     ("sin_transferencia", "Acreditado sin transferencia en el reporte"),
@@ -669,6 +669,9 @@ class DistriMpAudit(models.Model):
         # an income that may be several credited receipts is a tie too
         ambiguous = len(incomes) == 1 and incomes.state == "draft" and \
             len(incomes._credited_candidates()) > 1
+        if level == "bank" and not (len(incomes) == 1 and incomes._distri_bank_unique(card)):
+            # 19.0.1.129.100: only a pair unique both ways ties by itself
+            ambiguous = True
         if len(incomes) == 1 and level != "near" and not ambiguous:
             income = incomes
             if income.state == "draft":
@@ -692,7 +695,7 @@ class DistriMpAudit(models.Model):
             detail="Puede ser %s (%s): vinculalo desde la transferencia o anulá el pago." % (
                 ", ".join(incomes[:3].mapped("name")), LEVEL_TEXT.get(level, level)))
         for income in incomes.filtered(lambda i: i.state == "draft" and i.proposal != "credited"):
-            income._send_credited_review(card)
+            income._send_credited_review(card, keep_partner=level == "bank")
         stats["revisar"] += 1
         return "pendiente"
 
@@ -979,6 +982,7 @@ LEVEL_TEXT = {
     "operation_close": "número de operación con un dígito distinto y mismo importe",
     "time": "mismo importe y hora",
     "customer": "mismo importe, cliente y día",
+    "bank": "mismo importe, transferencia sin otro cliente antes de acreditarlo",
     "near": "mismo cliente e importe con hasta dos días de diferencia",
 }
 

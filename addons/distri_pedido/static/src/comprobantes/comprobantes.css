@@ -151,3 +151,9 @@ a.comp-sug__chip{text-decoration:none;color:inherit}
 .comp-thumb__st--seen{color:var(--dn-amber-text)}
 .comp-thumb__st--error{color:var(--dn-red-text)}
 .comp-thumb--bad{opacity:.75}
+/* 19.0.1.129.100: «¿Confirmás $ X para <cliente>?» on the upload result */
+.comp-r__q{margin:6px 0;font-weight:700}
+.comp-r__acts{display:flex;flex-wrap:wrap;gap:8px}
+.comp-r__fix{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.comp-r__fix[hidden]{display:none}
+.comp-r__fix label{display:flex;flex-direction:column;gap:4px}

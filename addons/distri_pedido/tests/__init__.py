@@ -210,3 +210,4 @@ from . import test_v129_97_multilocal
 from . import test_v129_97_aplicar_familia
 from . import test_v129_98_instalar
 from . import test_v129_99_estado_confirmado
+from . import test_v129_100_acreditar_al_subir

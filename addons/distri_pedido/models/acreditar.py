@@ -63,7 +63,11 @@ D10 machinery, `_tie_hand_verified`), then by the operation with one OCR
 slip and the same amount, then the same amount and the receipt's time
 within RECEIPT_TIME_CLOSE (and the payer's CUIT when both were read), then
 the same amount, the customer of the payer's known CUIT and the same day
-when the candidate is unique. A tie between several goes to «Revisar»
+when the candidate is unique, then (19.0.1.129.100, «bank») the same
+amount on an income with no other customer or payer dated up to 24 hours
+before the credit (3 days when it names the same customer), only when the
+income and the card are each other's only candidate (`_distri_bank_unique`).
+A tie between several goes to «Revisar»
 (proposal «credited») and confirming it is refused until a person ties it
 («Es un comprobante acreditado») or says it is another payment. The v124
 guard (`_bank_twin_payments`) looks only at manual payments outside the
@@ -140,13 +144,27 @@ TIE_NOTE = "Puede ser el comprobante acreditado %s (%s): vinculalo o, si es otro
            "confirmalo como otro pago."
 # 19.0.1.129.0: «same customer and amount (±$1) within ±2 days»
 NEAR_DAYS = 2
+# 19.0.1.129.100: «bank», a transfer of the report with no payer that says
+# otherwise (bank «cvu» transfers carry no name, no CUIT and another
+# operation id). The receipt is credited after the transfer is made (minutes
+# to the next morning): the income is dated up to BANK_BEFORE before the
+# credit, a little after it at most (BANK_AFTER, the report clock and the
+# upload rarely differ by more), BANK_BEFORE_CUSTOMER when the report already
+# names the same customer. Tied only when the pair is unique both ways.
+BANK_BEFORE = timedelta(hours=24)
+BANK_BEFORE_CUSTOMER = timedelta(days=3)
+BANK_AFTER = timedelta(minutes=15)
 LEVEL_LABELS = {
     "operation": "mismo número de operación",
     "operation_close": "número de operación con un dígito distinto y mismo importe",
     "time": "mismo importe y hora del comprobante",
     "customer": "mismo importe, cliente y día",
+    "bank": "mismo importe, única transferencia sin otro cliente en las 24 horas antes de "
+            "acreditarlo (3 días si el reporte trae el mismo cliente)",
     "near": "mismo cliente e importe con hasta dos días de diferencia",
 }
+# the cascade of the report against the credited cards (operation first)
+CREDITED_LEVELS = ("operation", "operation_close", "time", "customer", "bank", "near")
 
 
 def _in_groups(user, groups):
@@ -417,29 +435,59 @@ class DistriMpCollectionCredit(models.Model):
                     _money(-after)))
         return errors, warnings
 
-    def _distri_amount_warnings(self, amount):
-        """«Cargado contra leído»: an amount nobody read, read with doubt or
-        different from the one read or typed is confirmed by the person."""
+    def _distri_amount_issue(self, amount):
+        """(kind, read, typed) of «cargado contra leído» for `amount`: kind
+        «unread», «differs», «doubtful», «typed» or "" (nothing to confirm)."""
         self.ensure_one()
         receipt = self.sudo().receipt_id
         read = receipt.distri_read_amount
-        out = []
+        typed = receipt.distri_amount_typed
         if not read:
             if receipt.distri_amount_confidence != "manual" or \
                     abs((receipt.distri_amount or 0.0) - amount) > AMOUNT_TOLERANCE:
-                out.append("No se pudo leer el importe del comprobante: confirmá que %s es el "
-                           "importe que figura." % _money(amount))
+                return "unread", read, typed
         elif abs(read - amount) > AMOUNT_TOLERANCE:
-            out.append("El importe a acreditar (%s) no es el leído en el comprobante (%s): "
-                       "confirmalo mirando la foto." % (_money(amount), _money(read)))
+            return "differs", read, typed
         elif receipt.distri_amount_confidence == CONFIDENCE_LOW:
-            out.append("El importe leído (%s) es dudoso: confirmalo mirando la foto." % (
-                _money(read)))
-        typed = receipt.distri_amount_typed
-        if typed and abs(typed - amount) > AMOUNT_TOLERANCE and not out:
-            out.append("Quien subió el comprobante cargó %s y se acredita %s: confirmalo "
-                       "mirando la foto." % (_money(typed), _money(amount)))
-        return out
+            return "doubtful", read, typed
+        if typed and abs(typed - amount) > AMOUNT_TOLERANCE:
+            return "typed", read, typed
+        return "", read, typed
+
+    def _distri_amount_warnings(self, amount):
+        """«Cargado contra leído»: an amount nobody read, read with doubt or
+        different from the one read or typed is confirmed by the person."""
+        kind, read, typed = self._distri_amount_issue(amount)
+        if kind == "unread":
+            return ["No se pudo leer el importe del comprobante: confirmá que %s es el "
+                    "importe que figura." % _money(amount)]
+        if kind == "differs":
+            return ["El importe a acreditar (%s) no es el leído en el comprobante (%s): "
+                    "confirmalo mirando la foto." % (_money(amount), _money(read))]
+        if kind == "doubtful":
+            return ["El importe leído (%s) es dudoso: confirmalo mirando la foto." % (
+                _money(read))]
+        if kind == "typed":
+            return ["Quien subió el comprobante cargó %s y se acredita %s: confirmalo "
+                    "mirando la foto." % (_money(typed), _money(amount))]
+        return []
+
+    def _distri_amount_question(self, amount, partner):
+        """19.0.1.129.100: the one question of the upload screen when only
+        the amount stops the credit («¿Confirmás $ X para <cliente>?»)."""
+        kind, read, typed = self._distri_amount_issue(amount)
+        if not kind:
+            return ""
+        lead = {
+            "unread": "No pude leer el importe del comprobante.",
+            "differs": "El importe que cargaste (%s) no es el que leí en el comprobante (%s)." % (
+                _money(amount), _money(read)),
+            "doubtful": "No estoy seguro del importe que leí en el comprobante (%s)." % (
+                _money(read)),
+            "typed": "Cargaste %s y se acredita %s." % (_money(typed), _money(amount)),
+        }[kind]
+        name = partner.commercial_partner_id.name if partner else ""
+        return "%s ¿Confirmás %s para %s?" % (lead, _money(amount), name)
 
     def _distri_bank_twin_warnings(self, partner, amount):
         """A payment registered by hand in a bank journal (v124) that may be
@@ -476,10 +524,13 @@ class DistriMpCollectionCredit(models.Model):
             raise AccessError(APPROVE_DENIED.get(flow, CREDIT_DENIED))
         return self.env["distri.mp.credit"]._open(self)
 
-    def _distri_credit(self, partner, amount, confirmed=False, driver_auto=False):
+    def _distri_credit(self, partner, amount, confirmed=False, driver_auto=False,
+                       confirmed_amount=False):
         """Credits this «verify» card (see the module docstring). Raises
         UserError on an error and CreditWarning when warnings were not
-        confirmed. Returns the payment."""
+        confirmed. `confirmed_amount` (19.0.1.129.100, «Sí, acreditar» /
+        «Corregir importe» of the upload screen) confirms only the amount
+        warnings: any other one still raises. Returns the payment."""
         self.ensure_one()
         # one crediting at a time per card, and per operation number
         self.env.cr.execute("SELECT id FROM distri_mp_collection WHERE id = %s FOR UPDATE",
@@ -497,7 +548,10 @@ class DistriMpCollectionCredit(models.Model):
         if errors:
             raise UserError("\n".join(errors))
         if warnings and not confirmed:
-            raise CreditWarning(warnings)
+            amount_only = confirmed_amount and set(warnings) <= set(
+                card._distri_amount_warnings(amount))
+            if not amount_only:
+                raise CreditWarning(warnings)
         user = self.env.user
         receipt = card.receipt_id
         partner = partner.commercial_partner_id.sudo()
@@ -610,6 +664,8 @@ class DistriMpCollectionCredit(models.Model):
             return bool(operation) and operation in numbers
         if level == "operation_close":
             return close and same
+        if level == "bank":
+            return same and self._distri_bank_fits(card, close)
         if not same or (operation and not close):
             # its operation number says it is another transfer
             return False
@@ -641,6 +697,68 @@ class DistriMpCollectionCredit(models.Model):
                         and abs((self.date_day - day).days) <= NEAR_DAYS)
         return False
 
+    def _distri_bank_fits(self, card, close=False):
+        """«bank» (19.0.1.129.100, see BANK_BEFORE): this income, of the
+        same amount, may be `card`'s transfer: no payer and no customer on
+        it, or the card's customer, dated within the window before the
+        credit. `close`: an operation number of the income is the card's
+        (or one digit off)."""
+        self.ensure_one()
+        card, income = card.sudo(), self.sudo()
+        if income.kind != "income" or not income.date or not card.credited_at:
+            return False
+        customer = card.partner_id.commercial_partner_id
+        if not customer or customer.distri_generic_partner:
+            return False
+        named = income.partner_id.commercial_partner_id
+        if named and named != customer:
+            return False
+        # a payer the system could not tie to the customer is someone else's
+        # (the cascade and «near» look at it): only no payer at all, or the
+        # report naming this same customer
+        if not named and (income.payer_cuit or (income.payer_name or "").strip()):
+            return False
+        read = digits(card.payer_cuit or card.receipt_id.distri_payer_cuit)
+        if read and income.payer_cuit and read != digits(income.payer_cuit):
+            return False
+        operation = digits(card.operation)
+        # a bank transfer has the bank's id, never the receipt's number
+        if operation and not close and income.method_type != "bank_transfer":
+            return False
+        before = BANK_BEFORE_CUSTOMER if named == customer else BANK_BEFORE
+        return card.credited_at - before <= income.date <= card.credited_at + BANK_AFTER
+
+    def _distri_bank_incomes(self):
+        """The incomes of the reports (pending, or confirmed and not tied
+        to a card) that may be this credited card's transfer by «bank»."""
+        self.ensure_one()
+        card = self.sudo()
+        if not card.credited_at:
+            return self.sudo().browse()
+        incomes = self.sudo().search([
+            ("kind", "=", "income"), ("state", "in", ("draft", "confirmed")),
+            ("company_id", "=", card.company_id.id),
+            ("amount", ">=", card.amount - AMOUNT_TOLERANCE),
+            ("amount", "<=", card.amount + AMOUNT_TOLERANCE),
+            ("date", ">=", card.credited_at - BANK_BEFORE_CUSTOMER),
+            ("date", "<=", card.credited_at + BANK_AFTER)])
+        if incomes:
+            incomes -= self.sudo().search([("kind", "=", "verify"),
+                                           ("income_id", "in", incomes.ids)]).income_id
+        return incomes.filtered(lambda i: i._credited_match_level(card, "bank"))
+
+    def _distri_bank_unique(self, card, pool=None):
+        """This pending income and `card` are each other's only «bank»
+        candidate: among every credited card waiting for its transfer and
+        every income of the reports in the window."""
+        self.ensure_one()
+        income = self.sudo()
+        if income.state != "draft":
+            return False
+        pool = self._distri_credited_pool() if pool is None else pool
+        cards = pool.filtered(lambda c: income._credited_match_level(c, "bank"))
+        return cards.ids == [card.id] and card.sudo()._distri_bank_incomes().ids == [income.id]
+
     def _credited_candidates(self, pool=None):
         """The credited cards waiting for their transfer that this income
         may be, by the first level of the cascade that finds any."""
@@ -648,7 +766,7 @@ class DistriMpCollectionCredit(models.Model):
         if self.kind != "income":
             return self.browse()
         pool = self._distri_credited_pool() if pool is None else pool
-        for level in ("operation", "operation_close", "time", "customer", "near"):
+        for level in CREDITED_LEVELS:
             found = pool.filtered(lambda c: self._credited_match_level(c, level))
             if found:
                 return found
@@ -661,7 +779,7 @@ class DistriMpCollectionCredit(models.Model):
         handled = self.browse()
         pool = self._distri_credited_pool()
         todo = self
-        for level in ("operation_close", "time", "customer", "near"):
+        for level in CREDITED_LEVELS[1:]:
             if not (todo and pool):
                 break
             found = {rec.id: pool.filtered(lambda c, rec=rec: rec._credited_match_level(c, level))
@@ -671,11 +789,15 @@ class DistriMpCollectionCredit(models.Model):
                 if not cards:
                     continue
                 incomes = todo.filtered(lambda r: set(found[r.id].ids) & set(cards.ids))
-                if len(cards) == 1 and len(incomes) == 1 and level != "near":
+                unique = len(cards) == 1 and len(incomes) == 1 and level != "near"
+                if unique and level == "bank":
+                    # 19.0.1.129.100: unique among every report income too
+                    unique = rec._distri_bank_unique(cards, pool)
+                if unique:
                     rec._tie_credited(cards, level)
                     pool -= cards
                 else:
-                    rec._send_credited_review(cards)
+                    rec._send_credited_review(cards, keep_partner=level == "bank")
                 handled |= rec
             todo -= handled
         return handled
@@ -707,15 +829,17 @@ class DistriMpCollectionCredit(models.Model):
         card.message_post(body="La transferencia llegó en el reporte: %s de %s (%s)." % (
             self.name, _money(self.amount), how))
 
-    def _send_credited_review(self, cards):
+    def _send_credited_review(self, cards, keep_partner=False):
+        """«Revisar». `keep_partner` (19.0.1.129.100, an ambiguous «bank»
+        pair): the income keeps its customer, so a later «customer» level
+        does not tie the one income of several that got the card's."""
         self.ensure_one()
         names = ", ".join("%s de %s" % (c.name, c.partner_id.name or "") for c in cards[:3])
         partners = cards.partner_id.commercial_partner_id
-        self.sudo().write({
-            "proposal": "credited",
-            "partner_id": partners.id if len(partners) == 1 else False,
-            "proposal_note": TIE_NOTE % (names, _money(self.amount)),
-        })
+        values = {"proposal": "credited", "proposal_note": TIE_NOTE % (names, _money(self.amount))}
+        if not keep_partner:
+            values["partner_id"] = partners.id if len(partners) == 1 else False
+        self.sudo().write(values)
         self.message_post(body=TIE_NOTE % (names, _money(self.amount)))
 
     def _confirm_todo(self):

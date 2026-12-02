@@ -404,9 +404,12 @@ class Comprobantes(http.Controller):
 
     @http.route("/comprobantes/<int:msg_id>/acreditar", type="http", auth="user",
                 methods=["POST"], sitemap=False)
-    def credit(self, msg_id, importe="", cliente_id="", confirmado="", desde="", **kw):
+    def credit(self, msg_id, importe="", cliente_id="", confirmado="", desde="",
+               confirmado_importe="", **kw):
         """«Acreditar» (19.0.1.126.0): the amount (the one read, editable),
-        the customer and, after a warning, «Acreditar igual»."""
+        the customer and, after a warning, «Acreditar igual». 19.0.1.129.100:
+        «confirmado_importe» («Sí, acreditar» / «Corregir importe» of the
+        upload screen) confirms the amount warnings only."""
         msg = self._receipt(msg_id)
         parent = "/comprobantes/mios" if desde == "mios" else "/comprobantes"
         user = request.env.user
@@ -423,7 +426,8 @@ class Comprobantes(http.Controller):
         try:
             with request.env.cr.savepoint():
                 payment = request.env["distri.mp.collection"].browse(card.id)._distri_credit(
-                    partner, amount, confirmed=bool(confirmado))
+                    partner, amount, confirmed=bool(confirmado),
+                    confirmed_amount=bool(confirmado_importe))
         except CreditWarning as exc:
             form = msg._distri_credit_form(user) or {}
             form.update(amount_text=importe, partner_id=partner.id or "",

@@ -513,4 +513,5 @@ OTHER_LEVEL_TEXT = {
     "operation_close": "número de operación con un dígito distinto y mismo importe",
     "time": "mismo importe y hora",
     "customer": "mismo importe, cliente y día",
+    "bank": "mismo importe, transferencia sin otro cliente antes de acreditarlo",
 }

@@ -63,10 +63,17 @@
  *   up to MULTI_MAX. A file that cannot be a receipt (fileProblem: type,
  *   more than 10 MB) is marked in the list and never sent. With two or more
  *   files «Subir» sends them one per request (uploadEach), each with the
- *   customer chosen on the page and without «acreditar» (they wait in «Para
- *   acreditar» and are read in the background), and each thumbnail says its
- *   own progress and answer; a file whose request failed stays in the list
- *   to try again. One file goes as before.
+ *   customer chosen on the page, and each thumbnail says its own progress
+ *   and answer; a file whose request failed stays in the list to try again.
+ *   One file goes as before.
+ * - 19.0.1.129.100: each file of a multi-file upload also carries
+ *   «acreditar» when the user may credit (data-comp-credit): it is credited
+ *   like a single upload, and the per-file answers fill the results. A
+ *   result whose only obstacle is the amount («confirm_amount») asks right
+ *   there «¿Confirmás $ X para <cliente>?»: «Sí, acreditar» posts
+ *   /comprobantes/<id>/acreditar with «confirmado_importe» (the amount
+ *   warnings only), «Corregir importe» opens an amount field that posts the
+ *   same with the new amount. Left unanswered, the receipt stays pending.
  */
 (function () {
   'use strict';
@@ -289,7 +296,7 @@
     function updateSend() {
       var n = files.length + sharedCount;
       var label = 'Subir';
-      if (v126 && mayCredit && !(noesta && noesta.checked) && !eachOnItsOwn()) { label = 'Subir y acreditar'; }
+      if (v126 && mayCredit && !(noesta && noesta.checked)) { label = 'Subir y acreditar'; }
       if (multiNote) { multiNote.hidden = !eachOnItsOwn(); }
       if (ppcOn()) { label = 'Registrar pago a proveedor'; n = 0; }
       sendBtn.textContent = n > 1 ? label + ' ' + n : label;
@@ -721,9 +728,14 @@
       });
     });
 
-    // ---- 19.0.1.129.37: several files, one request each, never credited here
+    // ---- 19.0.1.129.37: several files, one request each (19.0.1.129.100:
+    // credited like one file when the user may credit)
     var STEP_STATE = {enviando: 'sending', nuevo: 'ok', repetido: 'seen', completar: 'seen',
                       error: 'error', falla: 'error'};
+    function stepState(result) {
+      if (result.status === 'nuevo' && result.credit && result.credit !== 'acreditado') { return 'seen'; }
+      return STEP_STATE[result.status] || 'error';
+    }
     function sendEach() {
       var batch = files.slice();
       var valid = batch.filter(function (item) { return !item.problem; }).length;
@@ -739,6 +751,7 @@
           body.append('no_en_sistema', '1');
           body.append('remitente', remitente.value.trim());
         }
+        if (mayCredit) { body.append('acreditar', '1'); }
         return body;
       };
       var done = 0, last = null;
@@ -754,7 +767,7 @@
           return ((r && r.results) || [])[0];
         });
       }, function (item, n, result) {
-        item.state = STEP_STATE[result.status] || 'error';
+        item.state = stepState(result);
         item.answer = result.message;
         if (result.status !== 'enviando') { done += 1; }
         paint();
@@ -763,10 +776,14 @@
       }).then(function (all) {
         sending = false;
         var fresh = all.filter(function (x) { return x.status === 'nuevo'; }).length;
+        var credited = all.filter(function (x) { return x.credit === 'acreditado'; }).length;
+        var asks = all.filter(function (x) { return x.credit === 'aviso'; }).length;
         var seen = all.filter(function (x) { return x.status === 'repetido'; }).length;
         var bad = all.filter(function (x) { return x.status === 'error' || x.status === 'falla'; });
         var parts = [];
         if (fresh) { parts.push(fresh === 1 ? '1 comprobante subido' : fresh + ' comprobantes subidos'); }
+        if (credited) { parts.push(credited === 1 ? '1 acreditado' : credited + ' acreditados'); }
+        if (asks) { parts.push(asks === 1 ? '1 espera tu confirmación abajo' : asks + ' esperan tu confirmación abajo'); }
         if (seen) { parts.push(seen === 1 ? '1 ya estaba cargado' : seen + ' ya estaban cargados'); }
         if (bad.length) { parts.push(bad.length === 1 ? '1 con problemas: ' + bad[0].name : bad.length + ' con problemas'); }
         paintResults(all.filter(function (x) { return x.status !== 'falla'; }));
@@ -808,14 +825,63 @@
 
     // ---- 19.0.1.126.1: the answer per file, «Acreditar igual» without uploading again
     var resultsBox = DN.$('[data-comp-results]');
+    function warningBlock(id, importe, cliente, warnings) {
+      return '<div class="comp-r__confirm"><ul>' + (warnings || []).map(function (w) { return '<li>' + DN.h(w) + '</li>'; }).join('') +
+        '</ul><button type="button" class="dn-btn" data-comp-confirm="' + DN.h(String(id)) + '" data-importe="' + DN.h(importe || '') +
+        '" data-cliente="' + DN.h(String(cliente || '')) + '">Acreditar igual</button></div>';
+    }
+    // 19.0.1.129.100: only the amount stops the credit, one question on the spot
+    function askBlock(r) {
+      var shown = String(r.amount_text || '').replace(/,00$/, '');
+      return '<div class="comp-r__confirm comp-r__ask" data-comp-ask="' + DN.h(String(r.id)) + '" data-importe="' + DN.h(r.amount_text || '') +
+        '" data-cliente="' + DN.h(String(r.partner_id || '')) + '">' +
+        '<p class="comp-r__q">' + DN.h(r.confirm_amount) + '</p>' +
+        '<div class="comp-r__acts"><button type="button" class="dn-btn" data-comp-yes="">Sí, acreditar</button>' +
+        '<button type="button" class="dn-btn dn-btn--outline" data-comp-fix="">Corregir importe</button></div>' +
+        '<div class="comp-r__fix" data-comp-fix-box="" hidden>' +
+        '<label><span>Importe correcto</span><input class="dn-input dn-num" type="text" inputmode="decimal" autocomplete="off"' +
+        ' maxlength="20" enterkeyhint="done" data-comp-fix-amt="" value="' + DN.h(shown) + '"></label>' +
+        '<button type="button" class="dn-btn" data-comp-fix-go="">Acreditar con este importe</button></div></div>';
+    }
+    function creditAsked(box, importe, btn) {
+      var buttons = DN.$$('button', box);
+      buttons.forEach(function (b) { b.disabled = true; });
+      DN.api('/comprobantes/' + box.getAttribute('data-comp-ask') + '/acreditar', {body: {
+        csrf_token: DN.$('[name=csrf_token]', form).value, importe: importe,
+        cliente_id: box.getAttribute('data-cliente'), confirmado_importe: '1'}}).then(function (r) {
+        var li = box.closest('li');
+        var warnings = (r && r.warnings) || [];
+        var message = (r && r.message) || (warnings.length ? 'Falta confirmar antes de acreditar.' : '');
+        li.querySelector('[data-comp-msg]').textContent = message;
+        if (r && r.credited) {
+          li.className = 'comp-r comp-r--nuevo comp-r--c-acreditado';
+          box.remove();
+        } else if (warnings.length) {
+          // something else than the amount: its own explicit confirmation
+          li.className = 'comp-r comp-r--nuevo comp-r--c-aviso';
+          box.insertAdjacentHTML('afterend', warningBlock(box.getAttribute('data-comp-ask'), importe,
+                                                          box.getAttribute('data-cliente'), warnings));
+          box.remove();
+        } else {
+          li.className = 'comp-r comp-r--nuevo comp-r--c-pendiente';
+          box.remove();
+        }
+        DN.toast(message || 'Listo.', r && r.credited ? 'ok' : 'err');
+        if (r && r.uploads) { paintUploads(r.uploads, r.attempts); }
+      }, function (e) {
+        buttons.forEach(function (b) { b.disabled = false; });
+        if (btn) { btn.focus(); }
+        DN.fail(e);
+      });
+    }
     function paintResults(results) {
       if (!resultsBox) { return; }
       resultsBox.innerHTML = results.map(function (r) {
         var confirm = '';
-        if (r.credit === 'aviso') {
-          confirm = '<div class="comp-r__confirm"><ul>' + (r.warnings || []).map(function (w) { return '<li>' + DN.h(w) + '</li>'; }).join('') +
-            '</ul><button type="button" class="dn-btn" data-comp-confirm="' + r.id + '" data-importe="' + DN.h(r.amount_text || '') +
-            '" data-cliente="' + DN.h(String(r.partner_id || '')) + '">Acreditar igual</button></div>';
+        if (r.credit === 'aviso' && r.confirm_amount) {
+          confirm = askBlock(r);
+        } else if (r.credit === 'aviso') {
+          confirm = warningBlock(r.id, r.amount_text, r.partner_id, r.warnings);
         }
         if (r.status === 'completar') { confirm = completeCard(r); }
         if (r.supplier_url) { confirm += '<a class="dn-btn comp-r__complete" href="' + DN.h(r.supplier_url) + '" data-dn="down">' + DN.h(r.supplier_hint || 'Cargalo como pago a proveedor') + '</a>'; }
@@ -826,6 +892,33 @@
     }
     if (resultsBox) {
       resultsBox.addEventListener('click', function (ev) {
+        var ask = ev.target.closest('[data-comp-ask]');
+        if (ask && ev.target.closest('[data-comp-yes]')) {
+          ev.preventDefault();
+          creditAsked(ask, ask.getAttribute('data-importe'), ev.target.closest('[data-comp-yes]'));
+          return;
+        }
+        if (ask && ev.target.closest('[data-comp-fix]')) {
+          ev.preventDefault();
+          var fixBox = DN.$('[data-comp-fix-box]', ask);
+          fixBox.hidden = false;
+          DN.$('[data-comp-fix-amt]', ask).focus();
+          return;
+        }
+        if (ask && ev.target.closest('[data-comp-fix-go]')) {
+          ev.preventDefault();
+          var input = DN.$('[data-comp-fix-amt]', ask);
+          var value = parseAmount(input.value);
+          if (!value) {
+            input.setAttribute('aria-invalid', 'true');
+            DN.toast('Revisá el importe. ' + AMOUNT_HELP, 'err');
+            input.focus();
+            return;
+          }
+          input.setAttribute('aria-invalid', 'false');
+          creditAsked(ask, input.value.trim(), ev.target.closest('[data-comp-fix-go]'));
+          return;
+        }
         var btn = ev.target.closest('[data-comp-confirm]');
         if (!btn) { return; }
         ev.preventDefault();
