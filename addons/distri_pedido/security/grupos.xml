@@ -196,6 +196,17 @@
     <record id="grupo_administracion" model="res.groups">
       <field name="implied_ids" eval="[(4, ref('grupo_total_deuda'))]"/>
     </record>
+    <!-- 19.0.1.129.101 (owner, 02/12): who sees every sale in «Mis ventas»
+         (models/mis_ventas.py ve_todas), not only his own. Implied by
+         administración (so gerencia); never by the seller. No user is named
+         here. -->
+    <record id="grupo_ventas_todas" model="res.groups">
+      <field name="name">Ventas: ver todas</field>
+      <field name="comment">Ve las ventas de todos los vendedores en «Mis ventas». Lo dan Administración y Gerencia; un vendedor ve solo las suyas.</field>
+    </record>
+    <record id="grupo_administracion" model="res.groups">
+      <field name="implied_ids" eval="[(4, ref('grupo_ventas_todas'))]"/>
+    </record>
     <record id="grupo_ingresos_reporte" model="res.groups">
       <field name="implied_ids" eval="[(4, ref('grupo_total_deuda'))]"/>
     </record>

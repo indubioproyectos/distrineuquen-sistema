@@ -1,8 +1,8 @@
 """Delivery at the depot and counter sales.
 
 «Entrega en depósito»: the customer picks up a packed order at the depot.
-The wizard asks the same questions as the driver's app (returns, receipt
-code, cash, transfer, comment) and records them through the same code
+The wizard asks how he pays (cash, transfer, comment) and records it through
+the same code as the driver's app
 (distri.sync.event._record_visit) on a stop of the user's depot "route" of
 the day (distri.route with kind "depot"). So delivery states, returns and
 pending receipts work exactly like on a route. The cash enters at once as
@@ -12,6 +12,19 @@ a customer payment in «Caja depósito», applied oldest invoice first; the
 «Venta en mostrador»: a quotation with a real customer is confirmed, packed
 as ordered («armado rápido»: remito, invoice and receipt code as usual) and
 delivered at the depot with the same wizard.
+
+19.0.1.129.101 (owner, 02/12): the counter must be quick. The depot delivery
+no longer asks for the receipt code nor «¿Devolvió algo?»: the visit is
+always recorded as delivered without code (`delivered_no_code`, with
+`no_code_reason` saying it is a depot delivery or a counter sale) and with
+`returns_answer` «none». What the customer does not take is fixed by editing
+the sale. The driver's app keeps both questions. `return_ids` /
+`returns_received` stay on the wizard for callers in code (no screen fills
+them any more).
+
+«Cobrar» on an order already confirmed and not packed
+(`action_distri_counter_sale` from `sale` + `pendiente`): the same counter
+sale without the confirmation step.
 """
 import uuid
 
@@ -22,8 +35,11 @@ from .reparto import DEPOT_RECEIPT_ANSWERS, TRANSFER, _money
 
 ADMIN_GROUP = "distri_pedido.grupo_administracion"
 
-WITHOUT_CODE_REASON = "El cliente no tiene el código"
+# 19.0.1.129.101: the depot never asks for the receipt code; why the visit
+# has none (distri.route.stop.no_code_reason)
+DEPOT_REASON = "Entrega en depósito (no se pide el código)"
 COUNTER_REASON = "Venta en mostrador (cliente presente)"
+EN_ARMADO = "Lo está armando %s: esperá a que termine o que lo deje para más tarde."
 
 # 19.0.1.129.95: the quick answers above «Efectivo» (S00582: the cashier typed
 # the customer's whole balance instead of the cash received)
@@ -131,31 +147,65 @@ class SaleOrderDeposito(models.Model):
             },
         }
 
+    def _distri_counter_sale_bloqueo(self):
+        """19.0.1.129.101: why «Venta en mostrador» / «Cobrar» cannot pack
+        and invoice this order now ("" when it can): a quotation, or an
+        order already confirmed that nobody packed yet."""
+        self.ensure_one()
+        if self.state not in ("draft", "sent", "sale"):
+            return "La venta está anulada."
+        if self._distri_sin_cliente():
+            return "Asigná el cliente real antes de la venta en mostrador."
+        if self.distri_armado == "en_armado":
+            return EN_ARMADO % (self.sudo().distri_armador_id.name or "otra persona")
+        if self.distri_armado != "pendiente":
+            return "El pedido ya se tomó para armar."
+        if not self.order_line.filtered(lambda l: not l.display_type and l.product_uom_qty):
+            return "El presupuesto no tiene productos."
+        if self.state == "sale":
+            if not self._distri_sin_entregar():
+                return ("El pedido ya tiene remito o comprobante sin haberse armado: "
+                        "terminá el armado y cobralo desde la entrega en depósito.")
+            if self.distri_retenido:
+                return "El pedido está pausado: liberalo antes de cobrarlo."
+            if self.distri_delivery_state in ("delivered", "dispatched") \
+                    or self.distri_entregado_fuera:
+                return "El pedido ya se entregó."
+            busy = self.distri_stop_ids.filtered(
+                lambda s: not (s.state == "not_delivered" and s.unloaded))
+            if busy:
+                return "Está en la ruta %s: sacalo de la ruta antes de cobrarlo acá." % (
+                    busy[:1].route_id.name)
+        return ""
+
     def action_distri_counter_sale(self):
         """«Venta en mostrador»: confirm, pack as ordered, deliver at the depot.
 
         The packing reuses the packer's own steps (distri_tomar and
         distri_terminar), so the remito is validated, the invoice comes out
         and the receipt code is generated exactly as after a normal packing.
+
+        19.0.1.129.101 (owner): also from an order already confirmed that
+        nobody packed («Cobrar»): the customer takes the goods now, so it is
+        marked packed complete without the packer. Refused while somebody is
+        packing it.
         """
         self.ensure_one()
         _check_admin(self.env)
-        if self.state not in ("draft", "sent"):
-            raise UserError("La venta en mostrador sale de un presupuesto sin confirmar.")
-        if self._distri_sin_cliente():
-            raise UserError("Asigná el cliente real antes de la venta en mostrador.")
-        if self.distri_armado != "pendiente":
-            raise UserError("El pedido ya se tomó para armar.")
-        if not self.order_line.filtered(lambda l: not l.display_type and l.product_uom_qty):
-            raise UserError("El presupuesto no tiene productos.")
-        self.action_confirm()
+        self._distri_bloquear()
+        error = self._distri_counter_sale_bloqueo()
+        if error:
+            raise UserError(error)
+        confirmed = self.state == "sale"
+        if not confirmed:
+            self.action_confirm()
         error = self.distri_tomar() or self.distri_terminar(1)
         if error:
             raise UserError(error)
         if self.distri_factura_error:
             raise UserError("No salió la factura: %s" % self.distri_factura_error)
-        self.message_post(body="Venta en mostrador: %s lo armó completo, tal como se pidió." %
-                               self.env.user.name)
+        self.message_post(body="Venta en mostrador%s: %s lo armó completo, tal como se pidió." % (
+            " desde una orden ya confirmada" if confirmed else "", self.env.user.name))
         return self.with_context(distri_counter_sale=True).action_distri_depot_delivery()
 
 
@@ -179,7 +229,7 @@ class DistriDepotDelivery(models.TransientModel):
     # 19.0.1.129.95: today's order minus what was returned («Pagó el pedido de hoy»)
     order_due = fields.Monetary(string="Pedido de hoy a cobrar", compute="_compute_balance")
 
-    # 26/11/2026 (owner): only «No» / «Sí», «No» preselected
+    # 19.0.1.129.101: no screen asks it any more (always «No»)
     returns_answer = fields.Selection([("none", "No"), ("yes", "Sí")],
                                       string="¿Devolvió algo?", default="none")
     return_ids = fields.One2many("distri.depot.delivery.return", "wizard_id",
@@ -188,16 +238,6 @@ class DistriDepotDelivery(models.TransientModel):
         string="Recibido en el depósito",
         help="Lo devuelto ya está en el depósito. Con esta marca sale la nota de crédito; "
              "sin ella, la devolución se controla en el «Cierre de caja depósito».")
-
-    has_code = fields.Boolean(compute="_compute_has_code")
-    code_option = fields.Selection([
-        ("code", "Ingresar el código"),
-        ("without_code", "El cliente no tiene el código · Entregar igual"),
-    ], string="Código de recibido", required=True, default="code")
-    counter_present = fields.Boolean(
-        string=COUNTER_REASON,
-        help="Venta en mostrador: el cliente está presente y no hace falta el código.")
-    code = fields.Char(string="Código", size=4)
 
     # 19.0.1.129.95: «Pagó el pedido de hoy» / «Pagó todo el saldo» fill
     # «Efectivo» (still editable); «Otro importe» clears it
@@ -225,8 +265,6 @@ class DistriDepotDelivery(models.TransientModel):
                 "order_amount": order._distri_amount_to_collect(),
                 "previous_debt": order._distri_previous_debt(),
             })
-            if values.get("counter_sale"):
-                values["counter_present"] = True
         return values
 
     @api.depends("order_amount", "previous_debt", "return_ids.amount")
@@ -265,11 +303,6 @@ class DistriDepotDelivery(models.TransientModel):
         elif self.cash_mode == "other":
             self.cash = 0.0
 
-    @api.depends("order_id")
-    def _compute_has_code(self):
-        for wizard in self:
-            wizard.has_code = bool(wizard.order_id.sudo().distri_receipt_hash)
-
     @api.onchange("cash", "transfer")
     def _onchange_payment(self):
         if self.cash or self.transfer != "no":
@@ -294,8 +327,9 @@ class DistriDepotDelivery(models.TransientModel):
                 "qty": ret.quantity,
                 "reason": ret.reason,
             } for ret in self.return_ids] if self.returns_answer == "yes" else [],
+            # 19.0.1.129.101: the depot does not ask for the receipt code
             "code": "",
-            "without_code": False,
+            "without_code": True,
             "cash": self.cash or 0.0,
             "transfer": self.transfer or "no",
             "transfer_amount": self.transfer_amount if self.transfer == "yes" else 0.0,
@@ -303,19 +337,10 @@ class DistriDepotDelivery(models.TransientModel):
             "no_payment": self.no_payment,
             "comment": self.comment or "",
         }
-        if self._uses_code():
-            payload["code"] = (self.code or "").strip()
-        else:
-            payload["without_code"] = True
         return payload
 
-    def _uses_code(self):
-        return self.code_option == "code" and not (self.counter_sale and self.counter_present)
-
     def _no_code_reason(self):
-        if self._uses_code():
-            return False
-        return COUNTER_REASON if self.counter_sale and self.counter_present else WITHOUT_CODE_REASON
+        return COUNTER_REASON if self.counter_sale else DEPOT_REASON
 
     def _check_answers(self):
         """What the app asks before «Guardar visita», with the same wording."""
@@ -324,14 +349,6 @@ class DistriDepotDelivery(models.TransientModel):
             raise UserError("Falta responder si devolvió algo.")
         if self.returns_answer == "yes" and not self.return_ids:
             raise UserError("Cargá lo que devolvió.")
-        if self.counter_present and not self.counter_sale:
-            raise UserError("«%s» es solo para la venta en mostrador." % COUNTER_REASON)
-        if self._uses_code():
-            if not self.has_code:
-                raise UserError("Este pedido no tiene código cargado. Usá «Entregar igual».")
-            if not self.order_id._distri_check_receipt_code(self.code):
-                raise UserError("El código no coincide. Pedíselo de nuevo al cliente, o elegí "
-                                "«El cliente no tiene el código · Entregar igual».")
         if self.cash < 0:
             raise UserError("Importe inválido.")
         if self.no_payment and (self.cash or self.transfer != "no"):
@@ -364,8 +381,7 @@ class DistriDepotDelivery(models.TransientModel):
             stop.sudo(), payload["visit_uuid"], payload, fields.Datetime.now())
         stop = stop.sudo(False)
         stop.invalidate_recordset()
-        if not self._uses_code():
-            stop.no_code_reason = self._no_code_reason()
+        stop.no_code_reason = self._no_code_reason()
 
         if stop.return_ids and self.returns_received:
             # the goods are here: the same user confirms them on the spot
@@ -380,10 +396,6 @@ class DistriDepotDelivery(models.TransientModel):
         parts = ["%s en el depósito (%s)." % (
             "Venta en mostrador entregada" if self.counter_sale else "Entregado",
             self.env.user.name)]
-        if stop.delivery_state == "delivered_code":
-            parts.append("Con código de recibido.")
-        else:
-            parts.append("Sin código de recibido: %s." % stop.no_code_reason)
         for ret in stop.return_ids:
             parts.append("Devolvió %g %s (%s): %s." % (
                 ret.quantity, ret.product_id.display_name, ret.reason,

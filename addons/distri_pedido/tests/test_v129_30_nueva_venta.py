@@ -281,7 +281,7 @@ class TestV12930NuevaVenta(PedidoAbiertoMixin, RepartoMixin, AccountTestInvoicin
         self.assertEqual(len(new.picking_ids), len(old.picking_ids))
         self.assertEqual(new.picking_ids.mapped("state"), old.picking_ids.mapped("state"))
         self.assertFalse(new.invoice_ids, "invoiced when its packing ends, as always")
-        self.assertIn("Pedido confirmado", self.url_open(url).text)
+        self.assertIn("Orden de venta", self.url_open(url).text)
 
     def test_double_post_gives_one_order(self):
         self._flag()

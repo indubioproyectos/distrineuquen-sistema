@@ -17,7 +17,7 @@
                 invisible="state != 'sale' or distri_armado != 'armado' or distri_partner_generic or distri_delivery_state in ('delivered', 'on_route', 'dispatched')"/>
         <button name="action_distri_counter_sale" type="object" string="Venta en mostrador"
                 groups="distri_pedido.grupo_administracion" context="{'distri_wa_ask': True}"
-                invisible="state not in ('draft', 'sent') or distri_partner_generic or distri_armado != 'pendiente'"
+                invisible="state not in ('draft', 'sent', 'sale') or distri_partner_generic or distri_armado != 'pendiente'"
                 confirm="Se confirma el pedido, se arma completo tal como se pidió, se valida el remito y sale la factura. Después se registra la entrega y el cobro. ¿Seguir?"/>
       </xpath>
     </field>
@@ -29,7 +29,6 @@
     <field name="arch" type="xml">
       <form string="Entrega en depósito">
         <field name="counter_sale" invisible="1"/>
-        <field name="has_code" invisible="1"/>
         <field name="currency_id" invisible="1"/>
         <div class="alert alert-info" role="status" invisible="not counter_sale">
           El pedido ya quedó confirmado, armado completo, con remito y factura. Registrá lo que se
@@ -44,7 +43,6 @@
           <group string="Saldo">
             <field name="order_amount"/>
             <field name="previous_debt"/>
-            <field name="returns_amount" invisible="returns_answer != 'yes'"/>
             <field name="expected_balance" class="fw-bold"/>
           </group>
         </group>
@@ -60,44 +58,9 @@
           </list>
         </field>
 
-        <separator string="¿Devolvió algo?"/>
-        <field name="returns_answer" widget="radio" options="{'horizontal': true}" required="1"
-               nolabel="1"/>
-        <div invisible="returns_answer != 'yes'">
-          <field name="return_ids" nolabel="1">
-            <list editable="bottom">
-              <field name="order_id" column_invisible="1"/>
-              <field name="currency_id" column_invisible="1"/>
-              <field name="order_line_id" options="{'no_create': True, 'no_open': True}"
-                     domain="[('order_id', '=', parent.order_id), ('display_type', '=', False), ('product_uom_qty', '&gt;', 0)]"/>
-              <field name="quantity"/>
-              <field name="reason" placeholder="Vencido, roto, no lo pidió…"/>
-              <field name="amount" sum="Total"/>
-            </list>
-          </field>
-          <group>
-            <field name="returns_received"/>
-          </group>
-          <div class="text-muted small">La nota de crédito sale solo por lo recibido en el depósito.
-            Sin la marca, la devolución queda para controlar en el cierre de caja depósito.</div>
-        </div>
-
-        <separator string="Código de recibido"/>
-        <group invisible="not counter_sale">
-          <field name="counter_present"/>
-        </group>
-        <group invisible="counter_sale and counter_present">
-          <field name="code_option" widget="radio" nolabel="1" colspan="2"/>
-          <field name="code" invisible="code_option != 'code'" required="code_option == 'code' and not (counter_sale and counter_present)"
-                 placeholder="4 dígitos"/>
-        </group>
-        <div class="text-muted small" invisible="has_code or (counter_sale and counter_present)">
-          Este pedido no tiene código cargado. Usá «Entregar igual».
-        </div>
-        <div class="text-warning small" invisible="code_option != 'without_code' or (counter_sale and counter_present)">
-          Queda como «Entregado sin código»: ante un reclamo por faltantes no hay constancia de recibido.
-        </div>
-
+        <!-- 19.0.1.129.101 (owner): the counter is quick. No receipt code and
+             no «¿Devolvió algo?»: what the customer does not take is fixed by
+             editing the sale. -->
         <separator string="¿Cómo pagó?"/>
         <!-- 19.0.1.129.95: the quick answers fill «Efectivo»; any difference with
              today's order is explained (never blocks) -->

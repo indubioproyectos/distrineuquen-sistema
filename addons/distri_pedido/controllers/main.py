@@ -2402,6 +2402,10 @@ class TomaDePedidos(http.Controller):
             "nombre": socio.name,
             "ciudad": socio.city or "",
             "domicilio": socio.street or "",
+            # 19.0.1.129.101 (owner): the address in every suggestion of
+            # «Nueva venta», phone and PC: street and localidad
+            "direccion": ", ".join(v for v in ((socio.street or "").strip(),
+                                               (socio.city or "").strip()) if v),
             "whatsapp": socio._distri_whatsapp_shown(),
             "mio": socio in mios,
         } for socio in mios | otros]

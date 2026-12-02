@@ -596,6 +596,27 @@
         <t t-esc="hora(caja.closing_ids[-1].closed_at)"/> (se contó
         <b class="dn-num" t-esc="money(caja.closing_ids[-1].counted)"/>). Contá todo de nuevo.
       </div>
+      <!-- 19.0.1.129.101 (owner; S00683): the counter sales nobody finished.
+           A warning with its tick; it never blocks the closing and is not
+           part of what the caja expects or counts. -->
+      <section t-if="ventas_pendientes" class="dn-card dn-card--warn caja-pend" data-caja-pendientes=""
+               aria-labelledby="caja-pend-t">
+        <input type="hidden" name="pendientes_mostrados" value="1"/>
+        <h2 class="caja-h2" id="caja-pend-t">Antes de cerrar: <t t-if="len(ventas_pendientes) == 1">1 venta de mostrador sin terminar</t><t t-else=""><t t-esc="len(ventas_pendientes)"/> ventas de mostrador sin terminar</t></h2>
+        <ul class="caja-pend__lista">
+          <li t-foreach="ventas_pendientes" t-as="p" t-att-data-caja-pendiente="p['name']">
+            <span class="caja-pend__txt" t-esc="p['linea']"/>
+            <span class="caja-pend__acts">
+              <a t-if="p['cobrar']" class="dn-btn dn-btn--sm dn-btn--auto" t-att-href="p['cobrar']">Cobrar</a>
+              <a t-if="p['ver']" class="dn-btn dn-btn--ghost dn-btn--sm dn-btn--auto" t-att-href="p['ver']">Ver</a>
+            </span>
+          </li>
+        </ul>
+        <label class="caja-pend__visto"><input type="checkbox" name="pendientes_vistos" value="1" required="required"
+               t-att-checked="'checked' if form.get('pendientes_vistos') == '1' else None"/>
+          Ya lo vi</label>
+        <p class="caja-muted">Podés cerrar igual: quedan anotadas en el cierre. No cambian lo que tiene que haber en la caja.</p>
+      </section>
       <section class="dn-card caja-esperado">
         <span>Tiene que haber</span><b class="dn-num" t-esc="money(caja.expected)"/>
       </section>

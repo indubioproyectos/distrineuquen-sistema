@@ -16,7 +16,7 @@ from odoo.tests import BaseCase, HttpCase, new_test_user, tagged
 from odoo.addons.account.tests.common import AccountTestInvoicingHttpCommon
 from odoo.addons.distri_pedido.controllers.kit import depot_nav, staff_nav
 from odoo.addons.distri_pedido.controllers.tablero import staff_tiles, tile_badges
-from odoo.addons.distri_pedido.models.deposito import COUNTER_REASON, WITHOUT_CODE_REASON
+from odoo.addons.distri_pedido.models.deposito import COUNTER_REASON, DEPOT_REASON
 from odoo.addons.distri_pedido.models.etiquetas import PREFIX_OF_TOWN
 from odoo.addons.distri_pedido.models.remito import numerar_remitos
 from odoo.addons.distri_pedido.models.caja_contabilidad import PARAM_JOURNAL
@@ -145,7 +145,7 @@ class TestDepositoApp(RepartoMixin, AccountTestInvoicingHttpCommon):
         return res
 
     def _deliver(self, order, **values):
-        data = {"devolvio": "none", "codigo_op": "without_code", "transferencia": "no"}
+        data = {"transferencia": "no"}
         data.update(values)
         return self._post("/deposito/entrega/%s" % order.id, data)
 
@@ -185,26 +185,23 @@ class TestDepositoApp(RepartoMixin, AccountTestInvoicingHttpCommon):
         self.assertIn('href="/despacho"', hub)
         page = self.url_open("/deposito/entrega/%s" % order.id).text
         self.assertIn("Saldo total", page)
-        self.assertIn("Ingresar el código", page)
-        self.assertIn("No tiene el código · Entregar igual", page)
-        # 26/11/2026 (owner): «¿Devolvió algo?» only «No» / «Sí», «No» preselected
-        self.assertRegex(page, r'name="devolvio" value="none" checked="checked"/><span>No</span>')
-        self.assertRegex(page, r'name="devolvio" value="yes"/><span>Sí</span>')
-        self.assertNotIn("No, recibió todo", page)
-        self.assertNotIn("Sí, devolvió", page)
-        # the backend wizard starts in «No» too
-        action = order.action_distri_depot_delivery()
-        defaults = self.env["distri.depot.delivery"].with_context(action["context"]).default_get(["returns_answer"])
-        self.assertEqual(defaults["returns_answer"], "none")
+        # 19.0.1.129.101 (owner): the depot asks neither the receipt code nor
+        # «¿Devolvió algo?»
+        for gone in ("Ingresar el código", "Entregar igual", "Código de recibido", "Devolvió",
+                     'name="devolvio"', 'name="codigo"', 'name="codigo_op"', 'name="presente"'):
+            self.assertNotIn(gone, page, gone)
+        self.assertTrue(code)
 
-        res = self._deliver(order, codigo_op="code", codigo=code, efectivo="1.300")
+        res = self._deliver(order, efectivo="1.300")
         self.assertEqual(res.status_code, 200, res.text)
         self.assertTrue(res.json()["ok"], res.text)
         self.assertTrue(res.json()["url"].startswith("/deposito?ok="))
         stop = self._stop(order)
         self.assertEqual(stop.route_id.kind, "depot")
         self.assertEqual(stop.route_id.driver_id, self.admin)
-        self.assertEqual(stop.delivery_state, "delivered_code")
+        self.assertEqual(stop.delivery_state, "delivered_no_code")
+        self.assertEqual(stop.no_code_reason, DEPOT_REASON)
+        self.assertEqual(stop.returns_answer, "none")
         self.assertEqual(stop.state, "paid")
         self.assertEqual(order.distri_delivery_state, "delivered")
         payment = stop.route_id.payment_ids
@@ -218,27 +215,31 @@ class TestDepositoApp(RepartoMixin, AccountTestInvoicingHttpCommon):
         self.assertEqual(again.status_code, 303)
         self.assertIn("aviso=", again.headers["Location"])
 
-    def test_wrong_code_is_refused_then_without_code(self):
+    def test_a_code_posted_by_an_old_page_is_ignored(self):
+        # 19.0.1.129.101: a cached page may still post the code and the
+        # returns; neither is read and no try is counted
         order = self._packed()
         code = order._distri_generate_receipt_code()
         wrong = "%04d" % ((int(code) + 1) % 10000)
+        line_a = order.order_line.filtered(lambda l: l.product_id == self.product_a)
         self._login(self.admin)
-        res = self._deliver(order, codigo_op="code", codigo=wrong, efectivo="1200")
-        self.assertEqual(res.status_code, 400)
-        self.assertIn("no coincide", res.json()["error"])
-        self.assertFalse(order.distri_stop_ids)
-        # without JavaScript: the page again with the error and the answers
-        res = self._post("/deposito/entrega/%s" % order.id, {
-            "devolvio": "none", "codigo_op": "code", "codigo": wrong, "transferencia": "no",
-            "efectivo": "1200"}, fetch=False)
-        self.assertEqual(res.status_code, 400)
-        self.assertIn("no coincide", res.text)
-        self.assertIn('value="1200"', res.text)
-        res = self._deliver(order, efectivo="1200")
+        res = self._deliver(order, codigo_op="code", codigo=wrong, efectivo="1200",
+                            devolvio="yes", recibido="1",
+                            **{"dev_%s" % line_a.id: "2", "motivo_%s" % line_a.id: "Vencido"})
         self.assertTrue(res.json()["ok"], res.text)
         stop = self._stop(order)
         self.assertEqual(stop.delivery_state, "delivered_no_code")
-        self.assertEqual(stop.no_code_reason, WITHOUT_CODE_REASON)
+        self.assertEqual(stop.no_code_reason, DEPOT_REASON)
+        self.assertFalse(stop.code_mismatch)
+        self.assertFalse(stop.return_ids)
+        self.assertEqual(stop.returns_answer, "none")
+        self.assertEqual(stop.cash_amount, 1200)
+        self.assertEqual(order.sudo().distri_receipt_attempts, 0)
+        # without JavaScript: the page again with the error and the answers
+        other = self._packed()
+        res = self._post("/deposito/entrega/%s" % other.id, {"transferencia": "no"}, fetch=False)
+        self.assertEqual(res.status_code, 400)
+        self.assertIn("No pagó nada", res.text)
 
     def test_payment_answers_like_the_backend_wizard(self):
         order = self._packed()
@@ -249,9 +250,6 @@ class TestDepositoApp(RepartoMixin, AccountTestInvoicingHttpCommon):
         res = self._deliver(order, transferencia="yes", importe_transf="1200")
         self.assertEqual(res.status_code, 400)
         self.assertIn("comprobante", res.json()["error"])
-        res = self._deliver(order, devolvio="", no_pago="1")
-        self.assertEqual(res.status_code, 400)
-        self.assertIn("devolvió", res.json()["error"])
         self.assertFalse(order.distri_stop_ids)
         res = self._deliver(order, efectivo="200", transferencia="yes", importe_transf="1.000",
                             comprobante="not_yet", comentario="paga el resto el viernes")
@@ -264,22 +262,14 @@ class TestDepositoApp(RepartoMixin, AccountTestInvoicingHttpCommon):
         self.assertTrue(stop.route_id.promise_ids, "the transfer waits for its receipt")
         self.assertEqual(stop.route_id.payment_ids.amount, 200, "only the cash is a payment")
 
-    def test_nothing_paid_and_returns(self):
+    def test_nothing_paid(self):
         order = self._packed()
-        line_a = order.order_line.filtered(lambda l: l.product_id == self.product_a)
         self._login(self.admin)
-        res = self._deliver(order, devolvio="yes", no_pago="1", **{"dev_%s" % line_a.id: "2"})
-        self.assertEqual(res.status_code, 400)
-        self.assertIn("motivo", res.json()["error"])
-        res = self._deliver(order, devolvio="yes", no_pago="1", recibido="1", **{
-            "dev_%s" % line_a.id: "2", "motivo_%s" % line_a.id: "Vencido"})
+        res = self._deliver(order, no_pago="1")
         self.assertTrue(res.json()["ok"], res.text)
         stop = self._stop(order)
         self.assertEqual(stop.state, "not_paid")
-        self.assertEqual(len(stop.return_ids), 1)
-        ret = stop.return_ids
-        self.assertEqual((ret.quantity, ret.reason, ret.settlement_state), (2, "Vencido", "received"))
-        self.assertTrue(ret.credit_note_id, "received at the depot: the credit note comes out")
+        self.assertFalse(stop.return_ids)
         self.assertFalse(stop.route_id.payment_ids)
 
     # ------------------------------------------------------------ counter sale
@@ -297,9 +287,9 @@ class TestDepositoApp(RepartoMixin, AccountTestInvoicingHttpCommon):
         self.assertEqual(order.distri_armado, "armado")
         self.assertEqual(order.distri_factura_auto_id.state, "posted")
         form = self.url_open(res.json()["url"]).text
-        self.assertIn(COUNTER_REASON, form)
+        self.assertNotIn(COUNTER_REASON, form, "nothing about the code is asked")
         self.assertIn("El pedido ya quedó confirmado", form)
-        res = self._deliver(order, mostrador="1", presente="1", bultos="2", efectivo="380")
+        res = self._deliver(order, mostrador="1", bultos="2", efectivo="380")
         self.assertTrue(res.json()["ok"], res.text)
         stop = self._stop(order)
         self.assertEqual(stop.no_code_reason, COUNTER_REASON)
@@ -359,10 +349,14 @@ class TestDepositoApp(RepartoMixin, AccountTestInvoicingHttpCommon):
             PARAM_JOURNAL, self.company_data["default_journal_cash"].code)
         order = self._packed()
         line_a = order.order_line.filtered(lambda l: l.product_id == self.product_a)
+        # 19.0.1.129.101: the depot page no longer loads returns; the wizard
+        # still takes them from code
+        action = order.with_user(self.admin).action_distri_depot_delivery()
+        wizard = self.env["distri.depot.delivery"].with_user(self.admin).with_context(
+            action["context"]).create({"returns_answer": "yes", "cash": 1000, "return_ids": [
+                Command.create({"order_line_id": line_a.id, "quantity": 1, "reason": "Roto"})]})
+        wizard.action_confirm()
         self._login(self.admin)
-        res = self._deliver(order, devolvio="yes", efectivo="1000", **{
-            "dev_%s" % line_a.id: "1", "motivo_%s" % line_a.id: "Roto"})
-        self.assertTrue(res.json()["ok"], res.text)
         box = self._stop(order).route_id
         ret = box.return_ids
         self.assertEqual(ret.settlement_state, "pending")

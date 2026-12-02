@@ -920,9 +920,16 @@ class DistriCaja(models.Model):
 
     # ------------------------------------------------------------ closing
 
-    def close_session(self, quantities, other="0", left="0", reason="", expected_seen=None):
+    def close_session(self, quantities, other="0", left="0", reason="", expected_seen=None,
+                      pendientes_vistos=False):
         """«Cerrar e imprimir»: the bill count, what stays for tomorrow, the
-        reason of a difference; then the accounting and the case."""
+        reason of a difference; then the accounting and the case.
+
+        19.0.1.129.101: the counter sales nobody finished
+        (sale.order._distri_pendientes_mostrador) are written in the closing
+        note, with whether the cashier ticked «Ya lo vi»
+        (`pendientes_vistos`). They never block the closing and never count
+        in what the caja expects, counts or its difference."""
         caja = self._check_mine_open()
         caja._sync_own_collections()
         currency = caja.currency_id
@@ -981,7 +988,24 @@ class DistriCaja(models.Model):
             _money(caja.left_for_tomorrow), _money(caja.withdrawn),
             " Cierre n.º %s: reemplaza al anterior." % (len(caja.closing_ids) + 1)
             if caja.closing_ids else ""))
+        caja._note_pendientes_mostrador(pendientes_vistos)
         return caja
+
+    def _note_pendientes_mostrador(self, vistos=False):
+        """19.0.1.129.101: what was pending at the counter when the caja
+        closed, in its chatter. Read only for the sales and for the caja's
+        amounts."""
+        self.ensure_one()
+        rows = self.env["sale.order"]._distri_pendientes_mostrador(company=self.company_id)
+        if not rows:
+            return
+        from markupsafe import Markup, escape
+        self.message_post(body=Markup(
+            "<p>Al cerrar había %s sin terminar (%s):</p><ul>%s</ul>") % (
+            "1 venta de mostrador" if len(rows) == 1 else "%s ventas de mostrador" % len(rows),
+            "%s marcó «Ya lo vi»" % self.env.user.name if vistos
+            else "sin la marca «Ya lo vi»",
+            Markup("").join(Markup("<li>%s</li>") % escape(r["linea"]) for r in rows)))
 
     def _open_difference_case(self):
         self.ensure_one()

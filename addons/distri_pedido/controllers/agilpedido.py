@@ -96,6 +96,13 @@ def _float(value, default=0.0):
         return default
 
 
+def _cliente_detalle(socio):
+    """19.0.1.129.101 (owner): the second line of a customer suggestion when
+    loading an AgilPedido order: localidad and dirección (it was localidad,
+    phone and price list)."""
+    return " · ".join(v for v in ((socio.city or "").strip(), (socio.street or "").strip()) if v)
+
+
 def _int(value):
     try:
         return int(value or 0)
@@ -395,9 +402,8 @@ class AgilPedido(http.Controller):
         if len((nombre or "").strip()) < 3:
             return []
         socios = request.env["res.partner"]._distri_buscar_clientes(nombre, limit=3)
-        return [{"id": s.id, "name": s.display_name,
-                 "detail": " · ".join(v for v in (s.city or "", _phone(s.phone) if s.phone else "")
-                                      if v)} for s in socios]
+        return [{"id": s.id, "name": s.display_name, "detail": _cliente_detalle(s)}
+                for s in socios]
 
     def _carga_page(self, imp=None, error=""):
         listas = request.env["product.pricelist"].search([], order="sequence, id")
@@ -497,9 +503,7 @@ class AgilPedido(http.Controller):
         self._importacion(imp_id)
         socios = request.env["res.partner"]._distri_buscar_clientes((q or "")[:100], limit=8)
         return self._json({"ok": True, "clientes": [{
-            "id": s.id, "name": s.display_name,
-            "detail": " · ".join(v for v in (s.city or "", _phone(s.phone) if s.phone else "",
-                                             s.property_product_pricelist.name or "") if v),
+            "id": s.id, "name": s.display_name, "detail": _cliente_detalle(s),
         } for s in socios]})
 
     @http.route("/agilpedido/cargar/<int:imp_id>/productos", type="http", auth="user",

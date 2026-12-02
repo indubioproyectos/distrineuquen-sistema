@@ -2060,3 +2060,85 @@ waits for a person). 24 h: the latest real case was credited the next
 morning (~17 h); wider windows meet older same-amount transfers of other
 customers. Tests: tests/test_v129_100_acreditar_al_subir.py (tag
 distri_v129_100). No migration.
+
+## 19.0.1.129.101
+
+«Nueva venta» redesign, phase 1 (owner, 02/12: «que funcione como el  
+formulario del sistema»; S00683: $ 380.700 in cash approved on 01/12 with  
+no record until the next day). Behind the flags already on (nueva_venta,  
+ui_v2, venta_flexible). No migration (one new group, implied).  
+(1) The header of a sale, one builder for every screen that shows a saved  
+sale (controllers/barra_venta.py `barra_de_venta`, template `ficha_barra`;  
+`barra()` of controllers/editar_venta.py now calls it): /pedidos/<id>,  
+/facturas/<id>, /nueva-venta/hecho/<id>, the PC summary of «Nueva venta»  
+(planilla.js `pintarBarra`) and /deposito/entrega/<id>. Buttons at the top  
+left, in this order: «Nueva», «Confirmar», «Cobrar», «Imprimir», «Editar»  
+(it was «Volver a borrador»), «Cancelar» (it was «Cancelar venta»). Status  
+bar at the top right: Presupuesto → Orden de venta (it was Borrador /  
+Confirmada), plus the chips Armado, Entrega, Comprobante (a link to the  
+voucher) and Pago of a confirmed sale. A button the role never has is not  
+drawn; one the state forbids is drawn disabled with a one-line reason  
+underneath, taken from the mechanism it would call  
+(`_distri_kit_bloqueo_aprobar`, `_distri_counter_sale_bloqueo`,  
+`_distri_check_depot_delivery`, `_distri_editar_motivos`,  
+`_distri_anular_plan` refusals). Each button is the entry of the existing  
+mechanism, which checks again: «Confirmar» posts /pedidos/<id>/aprobar  
+(with the WhatsApp question, the small form of the order screen,  
+#fi-aprobar); «Editar» /pedidos/<id>/editar; «Cancelar»  
+/pedidos/<id>/anular. With the header, the «Aprobar» card, «Remito PDF»,  
+«Cobrar» and «Entregar en depósito» of the order's action list, its state  
+chips and the bottom buttons of the done page are gone from their old  
+places. dn.js: `form[data-dn-confirm]` asks before posting.  
+(2) «Cobrar» on an order already confirmed and not packed (owner decision  
+1): `action_distri_counter_sale` (models/deposito.py) accepts `sale` +  
+`pendiente` besides a quotation: it skips the confirmation, packs it  
+complete with the packer's own steps, validates the remito, posts the  
+voucher and opens the depot delivery with the payment; its note says  
+«desde una orden ya confirmada». New POST /pedidos/<id>/cobrar  
+(administración, gerencia), then /deposito/entrega/<id>?mostrador=1&nv=1.  
+`_distri_counter_sale_bloqueo` says why not: somebody is packing it («Lo  
+está armando X»), paused, on a route, already delivered, generic customer,  
+no products, or invoiced without packing. /deposito/mostrador lists those  
+orders too, and the backend button shows on them.  
+(3) «Imprimir» by state: GET /pedidos/<id>/imprimir/<doc> with  
+presupuesto (a quotation) or pedido (a confirmed order), both Odoo's  
+`sale.action_report_saleorder`; remito (`report_remito_pedido`, with  
+`_distri_check_remito_access`: 403 otherwise); comprobante (the posted  
+voucher the user may read, `account.account_invoices`, straight as a PDF:  
+owner decision 9). 404 for an order the user cannot read or reach or a  
+document the state does not have. One document is a link, two a small menu.  
+(4) New group «Ventas: ver todas» (`grupo_ventas_todas`), implied by  
+Administración (so by Gerencia): «Mis ventas» shows every sale and the  
+«Vendedor» select to its members (models/mis_ventas.py `ve_todas`, it was  
+Gerencia only). Sellers still see only their own. No user is named.  
+(5) Caja closing warning (models/pendientes_mostrador.py  
+`sale.order._distri_pendientes_mostrador`): /caja/cierre lists, above the  
+count, the counter sales nobody finished, company-wide: confirmed and not  
+packed for more than 2 hours; packed and waiting at the depot («retira»  
+only when confirmed before today); delivered at the depot today with «No  
+pagó nada» and still owing. Never a customer's web order  
+(`distri_wa_state` direct), a parcel, «Ya entregado» or an order on a  
+route. The cashier ticks «Ya lo vi» (the page asks only for the tick);  
+`close_session(pendientes_vistos=…)` writes them in the caja's chatter with  
+whether it was ticked. It never blocks the closing and reads nothing of  
+what the caja expects, counts or its difference.  
+(A) Depot / counter delivery (owner, 02/12: «tiene que ser rápido»):  
+/deposito/entrega, the PC «Entrega y cobro» and the backend wizard no  
+longer ask for the receipt code nor «¿Devolvió algo?». The wizard lost  
+`code_option`, `code`, `counter_present` and `has_code`; the visit is  
+always `delivered_no_code` with `no_code_reason` «Entrega en depósito (no  
+se pide el código)» or «Venta en mostrador (cliente presente)», and  
+`returns_answer` «none» (valid values every report already reads). What an  
+old cached page still posts for them is ignored and no code try is  
+counted. What the customer does not take is fixed by editing the sale.  
+`return_ids` / `returns_received` stay on the wizard for callers in code;  
+no screen fills them. The driver's app (/reparto) keeps both questions.  
+(B) Customer search of «Nueva venta», phone and PC: every suggestion shows  
+the address, street and localidad (/pedido/clientes `direccion`).  
+(C) Loading an AgilPedido order: the second line of a customer suggestion  
+is «localidad · dirección» (it was localidad, phone and price list;  
+controllers/agilpedido.py `_cliente_detalle`).  
+Not in this version (later phases): server drafts and autosave, editing  
+before the voucher, the shop picker, the dense list, the header inside  
+«Nueva venta». Tests: tests/test_v129_101_nueva_venta_barra.py (tag  
+distri_v129_101).

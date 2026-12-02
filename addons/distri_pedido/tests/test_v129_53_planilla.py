@@ -161,8 +161,7 @@ class PlanillaCase(RepartoMixin, AccountTestInvoicingHttpCommon):
 
     def _entregar(self, order, files=None, **values):
         """What planilla.js posts for «Entregar y cobrar»."""
-        data = {"mostrador": "1", "presente": "1", "codigo_op": "code", "devolvio": "none",
-                "transferencia": "no", "bultos": "1"}
+        data = {"mostrador": "1", "transferencia": "no", "bultos": "1"}
         data.update(values)
         upload = [("comprobantes", (name, raw, mime)) for name, raw, mime in files or ()]
         return self._post("/deposito/entrega/%s?mostrador=1" % order.id, data,
@@ -257,7 +256,7 @@ class TestV12953Planilla(PlanillaCase):
         self.assertEqual(order.partner_id, self.cliente)
         self.assertEqual(sorted(order.order_line.mapped("product_uom_qty")), [1, 2])
         v = self._venta(order)
-        self.assertEqual(v["titulo"], "Pedido confirmado")
+        self.assertEqual(v["titulo"], "Orden de venta")
         self.assertIsNone(v["entrega"])
         self.assertIsNone(v["cobrar"], "no invoice until it is packed")
         self.assertIn("Pedido", [d["tipo"] for d in v["documentos"]])
@@ -286,7 +285,8 @@ class TestV12953Planilla(PlanillaCase):
         self.assertEqual(v["titulo"], "Venta en mostrador")
         self.assertFalse(v["entregado"])
         self.assertEqual(v["entrega"]["pedido"], total)
-        self.assertEqual(len(v["entrega"]["lineas"]), 2)
+        # 19.0.1.129.101: no returns at the counter, so no lines to pick from
+        self.assertEqual(set(v["entrega"]), {"pedido", "deuda", "bultos"})
         self.assertEqual(v["cobrar"]["debe"], total)
         res = self._entregar(order, efectivo="10500")
         self.assertTrue(res.json()["ok"], res.text)
@@ -352,35 +352,30 @@ class TestV12953Planilla(PlanillaCase):
         self.assertIsNone(v["cobrar"], "the transfer on its way is not offered again")
         self.assertEqual(self._assert_only_this_sale(snap, order), order.amount_total)
 
-    def test_mostrador_with_a_return_and_mixed_payment(self):
+    def test_mostrador_mixed_payment_and_no_returns_at_the_counter(self):
+        # 19.0.1.129.101 (owner): the counter asks neither returns nor the
+        # receipt code; what an old page still posts is ignored
         self._flags()
         self._login(self.admin)
         snap = self._snap()
         order = self._order_of(self._crear("mostrador"))
         line = order.order_line.filtered(lambda l: l.product_id == self.p1.product_variant_id)
-        # returns 1 gaseosa (4000): owes 6500, pays 3000 cash + 3500 transfer later
+        page = self.url_open("/nueva-venta/planilla").text
+        for gone in ('name="devolvio"', 'name="codigo_op"', 'name="presente"', "Devolvió",
+                     'id="pl-dev"'):
+            self.assertNotIn(gone, page, gone)
         res = self._entregar(order, devolvio="yes", recibido="1",
                              efectivo="3000", transferencia="yes", importe_transf="3500",
                              comprobante="despues", **{"dev_%s" % line.id: "1",
                                                        "motivo_%s" % line.id: "Vencida"})
         self.assertEqual(res.status_code, 200, res.text)
         stop = order.distri_stop_ids
-        self.assertEqual(stop.return_ids.quantity, 1)
-        self.assertEqual(stop.return_ids.reason, "Vencida")
+        self.assertFalse(stop.return_ids)
+        self.assertEqual(stop.returns_answer, "none")
+        self.assertEqual(stop.delivery_state, "delivered_no_code")
         self.assertEqual(stop.cash_amount, 3000)
         change = self._assert_only_this_sale(snap, order)
-        self.assertLessEqual(change, order.amount_total - 3000,
-                             "only the invoice, its cash and its own credit note")
-
-    def test_mostrador_return_without_reason_is_refused_inline(self):
-        self._flags()
-        self._login(self.admin)
-        order = self._order_of(self._crear("mostrador"))
-        line = order.order_line[:1]
-        res = self._entregar(order, devolvio="yes", efectivo="100",
-                             **{"dev_%s" % line.id: "1"})
-        self.assertEqual(res.status_code, 400)
-        self.assertIn("motivo", res.json()["error"])
+        self.assertLessEqual(change, order.amount_total - 3000, "only the invoice and its cash")
 
     def test_ya_entregado_and_cobrar_inline(self):
         self._flags()

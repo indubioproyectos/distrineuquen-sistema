@@ -195,7 +195,7 @@
       if (!filas.length) { box.innerHTML = '<p class="nv-meta">Ningún cliente coincide.</p>'; return; }
       box.innerHTML = filas.map(function (f, i) {
         return '<button type="button" class="nv-item" data-i="' + i + '"><b>' + h(f.nombre) +
-          '</b><small>' + h([f.ciudad, f.whatsapp, f.mio ? 'tu cliente' : ''].filter(Boolean).join(' · ')) +
+          '</b><small>' + h([f.direccion || f.ciudad, f.whatsapp, f.mio ? 'tu cliente' : ''].filter(Boolean).join(' · ')) +
           '</small></button>';
       }).join('');
       DN.$$('button', box).forEach(function (b) {

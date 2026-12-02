@@ -5,7 +5,7 @@ from odoo.exceptions import UserError
 from odoo.tests import HttpCase, new_test_user, tagged
 
 from odoo.addons.account.tests.common import AccountTestInvoicingCommon
-from odoo.addons.distri_pedido.models.deposito import COUNTER_REASON, WITHOUT_CODE_REASON
+from odoo.addons.distri_pedido.models.deposito import COUNTER_REASON, DEPOT_REASON
 from odoo.addons.distri_pedido.models.factura_directa import DIRECTA_INTERNA
 from odoo.addons.distri_pedido.models.factura_numeracion import PARAMETRO
 from odoo.addons.distri_pedido.models.remito import numerar_remitos
@@ -70,7 +70,7 @@ class TestDeposito(RepartoMixin, AccountTestInvoicingCommon):
 
     def _wizard(self, order, **vals):
         action = order.action_distri_depot_delivery()
-        values = {"returns_answer": "none", "code_option": "without_code"}
+        values = {"returns_answer": "none"}
         values.update(vals)
         returns = values.pop("returns", [])
         wizard = self.env[action["res_model"]].with_context(action["context"]).create(values)
@@ -96,9 +96,11 @@ class TestDeposito(RepartoMixin, AccountTestInvoicingCommon):
         order = self._packed()
         invoice = order.distri_factura_auto_id
         self.assertEqual(invoice.amount_residual, 1200)
-        code = order._distri_generate_receipt_code()
+        # 19.0.1.129.101: an order with a receipt code is delivered at the
+        # depot without asking for it
+        order._distri_generate_receipt_code()
 
-        wizard = self._wizard(order, code_option="code", code=code, cash=1300)
+        wizard = self._wizard(order, cash=1300)
         self.assertEqual(wizard.order_amount, 1200)
         self.assertEqual(wizard.previous_debt, 500)
         self.assertEqual(wizard.parcels, 2)
@@ -109,8 +111,9 @@ class TestDeposito(RepartoMixin, AccountTestInvoicingCommon):
         self.assertEqual(route.kind, "depot")
         self.assertEqual(route.driver_id, self.env.user)
         self.assertEqual(stop.state, "paid")
-        self.assertEqual(stop.delivery_state, "delivered_code")
-        self.assertFalse(stop.no_code_reason)
+        self.assertEqual(stop.delivery_state, "delivered_no_code")
+        self.assertEqual(stop.no_code_reason, DEPOT_REASON)
+        self.assertEqual(stop.returns_answer, "none")
         self.assertEqual(order.distri_delivery_state, "delivered")
 
         journal = self._depot_journal()
@@ -128,13 +131,16 @@ class TestDeposito(RepartoMixin, AccountTestInvoicingCommon):
         with self.assertRaises(UserError):
             order.action_distri_depot_delivery()
 
-    def test_depot_delivery_wrong_code_is_refused(self):
+    def test_depot_delivery_has_no_code_fields(self):
+        # 19.0.1.129.101 (owner): the depot no longer asks for the receipt code
+        Wizard = self.env["distri.depot.delivery"]
+        for name in ("code_option", "code", "counter_present", "has_code"):
+            self.assertNotIn(name, Wizard._fields, name)
         order = self._packed()
-        code = order._distri_generate_receipt_code()
-        wrong = "%04d" % ((int(code) + 1) % 10000)
-        with self.assertRaises(UserError):
-            self._wizard(order, code_option="code", code=wrong, cash=1200).action_confirm()
-        self.assertFalse(order.distri_stop_ids)
+        order._distri_generate_receipt_code()
+        self._wizard(order, cash=1200).action_confirm()
+        self.assertEqual(order.distri_delivery_state, "delivered")
+        self.assertEqual(order.sudo().distri_receipt_attempts, 0, "no try was counted")
 
     def test_depot_delivery_with_return_credit_note(self):
         order = self._packed()
@@ -200,14 +206,12 @@ class TestDeposito(RepartoMixin, AccountTestInvoicingCommon):
         with self.assertRaises(UserError):
             # no cash, no transfer: "No pagó nada" has to be explicit
             self._wizard(order).action_confirm()
-        with self.assertRaises(UserError):
-            self._wizard(order, counter_present=True, no_payment=True).action_confirm()
         self._wizard(order, no_payment=True).action_confirm()
         stop = self._stop(order)
         self.assertEqual(stop.delivery_state, "delivered_no_code")
-        self.assertEqual(stop.no_code_reason, WITHOUT_CODE_REASON)
+        self.assertEqual(stop.no_code_reason, DEPOT_REASON)
         self.assertEqual(stop.state, "not_paid")
-        self.assertIn("Sin código de recibido", order.message_ids[0].body)
+        self.assertNotIn("código de recibido", order.message_ids[0].body)
 
     def test_depot_delivery_refused_while_on_a_route(self):
         order = self._packed()
@@ -251,7 +255,6 @@ class TestDeposito(RepartoMixin, AccountTestInvoicingCommon):
         wizard = self.env[action["res_model"]].with_context(action["context"]).create({
             "returns_answer": "none", "cash": 380, "parcels": 2})
         self.assertTrue(wizard.counter_sale)
-        self.assertTrue(wizard.counter_present)
         wizard.action_confirm()
 
         stop = self._stop(order)
@@ -325,7 +328,7 @@ class TestDeposito(RepartoMixin, AccountTestInvoicingCommon):
         third = self._packed()
         action = third.with_user(cashier).action_distri_depot_delivery()
         self.env["distri.depot.delivery"].with_user(cashier).with_context(action["context"]).create({
-            "returns_answer": "none", "code_option": "without_code", "cash": 100,
+            "returns_answer": "none", "cash": 100,
         }).action_confirm()
         other_box = self._stop(third).route_id
         self.assertNotEqual(other_box, route)

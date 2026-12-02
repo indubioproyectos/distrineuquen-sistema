@@ -8,6 +8,13 @@ with either off every route answers 404.
                                   on the order), with the WhatsApp question
                                   of the backend wizard when it would open
                                   (models/nueva_venta.py distri_kit_aprobar)
+    /pedidos/<id>/cobrar    POST  19.0.1.129.101, «Cobrar» of the header on a
+                                  quotation or on a confirmed order nobody
+                                  packed (administración, gerencia): the
+                                  counter sale (models/deposito.py
+                                  action_distri_counter_sale: packed as
+                                  ordered, remito, voucher), then the depot
+                                  delivery form with the payment
     /pedidos/<id>/anular    GET   «Anular venta»: what will happen (the plan,
                                   models/anular_venta.py) or why it cannot
                             POST  the reason and the plan seen: run it
@@ -75,6 +82,26 @@ class VentaAcciones(http.Controller):
             return Fichas()._pedido_page(order.id, error=_error_text(exc), status=400,
                                          wa=(area, numero))
         return request.redirect("/pedidos/%s?hecho=aprobado" % order.id, 303)
+
+    # ------------------------------------------------------------ «Cobrar»
+
+    @http.route("/pedidos/<int:order_id>/cobrar", type="http", auth="user", methods=["POST"],
+                sitemap=False)
+    def cobrar(self, order_id, **kw):
+        from .deposito import is_depot
+        user = self._check()
+        if not is_depot(user):
+            raise Forbidden()
+        order = self._order(order_id)
+        try:
+            with request.env.cr.savepoint():
+                action = order.action_distri_counter_sale()
+                if (action or {}).get("res_model") != "distri.depot.delivery":
+                    raise UserError("No se pudo cobrar desde acá: abrí el pedido en el sistema.")
+        except (UserError, AccessError, ValidationError) as exc:
+            return Fichas()._pedido_page(order.id, error=_error_text(exc), status=400)
+        # the delivery form with the payment; after it, the done page
+        return request.redirect("/deposito/entrega/%s?mostrador=1&nv=1" % order.id, 303)
 
     # ------------------------------------------------------------ «Anular venta»
 

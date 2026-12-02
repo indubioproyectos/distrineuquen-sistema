@@ -85,8 +85,7 @@ class TestV12939Deposito(_DepotBase):
         action = order.with_user(self.admin).action_distri_depot_delivery()
         Wizard = self.env["distri.depot.delivery"].with_user(self.admin).with_context(
             action["context"])
-        wizard = Wizard.create({"returns_answer": "none", "code_option": "without_code",
-                                "transfer": "yes", "transfer_amount": 380.0,
+        wizard = Wizard.create({"returns_answer": "none", "transfer": "yes", "transfer_amount": 380.0,
                                 "receipt_answer": "forwarded"})
         wizard.action_confirm()
         self.assertEqual(self._stop(order).receipt_answer, "forwarded")
@@ -105,8 +104,7 @@ class TestV12939Deposito(_DepotBase):
         action = order.with_user(self.admin).action_distri_depot_delivery()
         Wizard = self.env["distri.depot.delivery"].with_user(self.admin).with_context(
             action["context"])
-        Wizard.create({"returns_answer": "none", "code_option": "without_code",
-                       "transfer": "yes", "transfer_amount": 380.0,
+        Wizard.create({"returns_answer": "none", "transfer": "yes", "transfer_amount": 380.0,
                        "receipt_answer": "forwarded"}).action_confirm()
         promise = self._promise(order)
         self.assertFalse(promise.distri_user_charge)

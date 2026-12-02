@@ -341,8 +341,7 @@
         <div class="paso-cab"><span class="cuando">Cuando un cliente retira</span><h3>Entrega en depósito</h3><span class="url">/deposito</span></div>
         <ol>
           <li>Entrá a <b>Entrega en depósito</b> y buscá el pedido o el cliente. Tocá <span class="k">Entregar</span>.</li>
-          <li>Controlá los bultos con el cliente. En <span class="txt">¿Devolvió algo?</span> ya viene marcado <span class="k2">No</span>; si devolvió, elegí <span class="k2">Sí</span>.</li>
-          <li>En la fase 1 el cliente no tiene código: tocá <span class="k2">No tiene el código · Entregar igual</span>. Desde la fase 2 lo vas a pedir con <span class="k2">Ingresar el código</span>.</li>
+          <li>Controlá los bultos con el cliente. En el depósito no se cargan devoluciones ni se pide el código de recibido: si se lleva menos, se corrige la venta.</li>
           <li>En <span class="txt">¿Cómo pagó?</span>: Efectivo, transferencia con su comprobante, o <span class="k2">No pagó nada</span>.</li>
           <li>Tocá <span class="k">Registrar entrega</span>.</li>
         </ol>
@@ -370,7 +369,6 @@
       <div class="caja-si">
         <h3><svg class="dn-i"><use href="#alert"/></svg>Si pasa esto…</h3>
         <dl>
-          <dt>«Este pedido no tiene código cargado.»</dt><dd>Usá <span class="k2">No tiene el código · Entregar igual</span>.</dd>
           <dt>La ruta no queda «Controlado»</dt><dd>Falta el tilde de alguien. Mirá qué pedido no tiene los dos controles: lo tilda el repartidor o lo tildás vos.</dd>
           <dt>La caja del depósito es de otro día</dt><dd>Dice <span class="txt">Esta caja es de un día anterior y sigue abierta.</span> Llevale ese efectivo al cajero antes de seguir.</dd>
           <dt>No encontrás el pedido para entregar</dt><dd>Solo aparecen los pedidos <b>armados</b>. Si todavía está en armado, esperá a que lo terminen.</dd>

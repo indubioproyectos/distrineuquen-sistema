@@ -25,8 +25,7 @@ class TestVfS0Comprobante(VfS0Common):
         pedido = order.with_user(user) if user else order
         action = pedido.action_distri_depot_delivery()
         self.env[action["res_model"]].with_user(user or self.env.user).with_context(
-            action["context"]).create({"returns_answer": "none", "code_option": "without_code",
-                                       "cash": 12500}).action_confirm()
+            action["context"]).create({"returns_answer": "none", "cash": 12500}).action_confirm()
         payment = order.distri_stop_ids.route_id.payment_ids
         self.assertEqual(payment.amount, 12500)
         self.assertIn(order.invoice_ids.payment_state, ("paid", "in_payment"))

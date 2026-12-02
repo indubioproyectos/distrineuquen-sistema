@@ -162,19 +162,12 @@ class NuevaVentaPlanilla(http.Controller):
         Wizard = request.env["distri.depot.delivery"].with_context(
             default_order_id=order.id, default_counter_sale=True)
         values = Wizard.default_get(["order_id", "counter_sale", "parcels", "order_amount",
-                                     "previous_debt", "counter_present"])
-        o = order.sudo()
-        lines = order.order_line.filtered(lambda l: not l.display_type and l.product_uom_qty > 0)
+                                     "previous_debt"])
+        # 19.0.1.129.101: no receipt code and no returns at the counter
         return {
             "pedido": values.get("order_amount") or 0.0,
             "deuda": values.get("previous_debt") or 0.0,
             "bultos": values.get("parcels") or 0,
-            "tiene_codigo": bool(o.distri_receipt_hash),
-            "lineas": [{
-                "id": l.id, "nombre": l.product_id.display_name, "cantidad": l.product_uom_qty,
-                "unidad": l.product_uom_id.name or "",
-                "unitario": (l.price_total / l.product_uom_qty) if l.product_uom_qty else 0.0,
-            } for l in lines],
         }
 
     def _pagos(self, o, facturas):
@@ -269,8 +262,11 @@ class NuevaVentaPlanilla(http.Controller):
         bar = barra(order, PLANILLA)
         if bar is not None:
             urls = {a["key"]: a["url"] for a in bar["acts"]}
+            # 19.0.1.129.101: the whole header (planilla.js pintarBarra);
+            # `editar` / `anular` stay for «Corregir la venta»
             resumen["barra"] = {"editar": urls.get("editar", ""), "anular": urls.get("anular", ""),
-                                "estado": estado(o)}
+                                "estado": estado(o), "acts": bar["acts"], "chips": bar["chips"],
+                                "motivos": [list(m) for m in bar["motivos"]]}
         return resumen
 
     # ---------------------------------------------------------------- «Corregir la venta»

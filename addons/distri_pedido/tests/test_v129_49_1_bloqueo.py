@@ -338,8 +338,7 @@ class TestV129491Bloqueo(PedidoAbiertoMixin, RepartoMixin, AccountTestInvoicingH
         action = order.with_user(self.admin).action_distri_depot_delivery()
         wizard = self.env[action["res_model"]].with_user(self.admin).with_context(
             action["context"]).create({
-                "returns_answer": "yes", "code_option": "without_code",
-                "returns_received": True, "cash": 0, "no_payment": True})
+                "returns_answer": "yes", "returns_received": True, "cash": 0, "no_payment": True})
         self.env["distri.depot.delivery.return"].with_user(self.admin).create({
             "wizard_id": wizard.id, "order_line_id": line.id, "quantity": 1,
             "reason": "Roto"})

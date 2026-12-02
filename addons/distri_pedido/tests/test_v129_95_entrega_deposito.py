@@ -79,8 +79,7 @@ class TestV12995EntregaDeposito(_DepotBase):
     def _wizard(self, order, **values):
         action = order.action_distri_depot_delivery()
         Wizard = self.env["distri.depot.delivery"].with_context(action["context"])
-        return Wizard.create(dict({"returns_answer": "none", "code_option": "without_code",
-                                   "transfer": "no"}, **values))
+        return Wizard.create(dict({"returns_answer": "none", "transfer": "no"}, **values))
 
     def _debt_then_order(self):
         """A first order delivered unpaid (debt 1.200), then today's (1.200)."""
@@ -166,7 +165,7 @@ class TestV12995EntregaDeposito(_DepotBase):
 
         # sent back with an error: the warning and the box as typed
         res = self._post("/deposito/entrega/%s" % order.id, {
-            "devolvio": "none", "codigo_op": "code", "codigo": "0000", "transferencia": "no",
+            "no_pago": "1", "transferencia": "no",
             "modo_efectivo": "other", "efectivo": "2.400"}, fetch=False)
         self.assertEqual(res.status_code, 400)
         self.assertIn("Cobrás $ 2.400 y el pedido es $ 1.200: $ 1.200 van a la deuda anterior.",
@@ -174,7 +173,7 @@ class TestV12995EntregaDeposito(_DepotBase):
         self.assertNotIn("Queda al día", res.text)
         self.assertIn('value="other" checked="checked"', res.text)
         res = self._post("/deposito/entrega/%s" % order.id, {
-            "devolvio": "none", "codigo_op": "code", "codigo": "0000", "transferencia": "no",
+            "no_pago": "1", "transferencia": "no",
             "modo_efectivo": "all", "efectivo": "2.400"}, fetch=False)
         self.assertIn("Queda al día", res.text)
         self.assertNotIn("van a la deuda anterior", res.text)

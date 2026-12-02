@@ -418,7 +418,7 @@ class TestV12935Venta(PedidoAbiertoMixin, RepartoMixin, AccountTestInvoicingHttp
         res = self._aprobar(quote)
         self.assertEqual(res.status_code, 303, res.text[:400])
         self.assertEqual(quote.state, "sale")
-        self.assertIn("Listo: el pedido quedó aprobado.",
+        self.assertIn("Listo: quedó confirmado como orden de venta.",
                       self.url_open(res.headers["Location"]).text)
         self.assertTrue(quote.message_ids.filtered(
             lambda m: "Aprobado por" in (m.body or "")))

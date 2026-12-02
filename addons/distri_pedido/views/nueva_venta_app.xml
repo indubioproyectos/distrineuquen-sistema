@@ -397,8 +397,10 @@
         Enviar al cliente por WhatsApp</a>
     </section>
     <t t-if="enviar_empresa" t-call="distri_pedido.enviado_empresa_js"/>
-    <!-- 19.0.1.129.42 (ui_v2): a counter sale's next steps, where pending -->
-    <t t-if="pasos">
+    <!-- 19.0.1.129.42 (ui_v2): a counter sale's next steps, where pending.
+         19.0.1.129.101: with the header, «Nueva» and «Cobrar» are up there -->
+    <t t-if="barra"/>
+    <t t-elif="pasos">
       <a t-if="pasos.get('entregar')" class="dn-btn dn-btn--lg" t-att-href="pasos['entregar']"
          data-dn="down" data-nv-paso="entregar">Entregar</a>
       <a t-if="pasos.get('cobrar')" t-att-class="'dn-btn dn-btn--lg' + (' dn-btn--outline' if pasos.get('entregar') else '')"

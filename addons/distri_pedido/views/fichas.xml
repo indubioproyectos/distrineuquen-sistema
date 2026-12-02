@@ -33,22 +33,55 @@
        editar_venta.py barra(); dn.css .dn-formbar). An act with `submit`
        is the button of the form the bar is in. -->
   <template id="ficha_barra" name="Ficha: barra de control">
+    <!-- 19.0.1.129.101 (controllers/barra_venta.py): «Nueva», «Confirmar»,
+         «Cobrar», «Imprimir», «Editar», «Cancelar» at the top left; the
+         status bar (Presupuesto → Orden de venta) and its chips (Armado,
+         Entrega, Comprobante, Pago) at the top right. A disabled button
+         says why underneath. An act with `post` is its own small form
+         (data-dn-confirm asks first, dn.js); the bar of the edit screen is
+         inside that screen's form and only has links and its `submit`. -->
     <div t-if="barra" class="dn-formbar" data-fi-barra="">
       <div class="dn-formbar__acts">
         <t t-foreach="barra['acts']" t-as="a">
-          <button t-if="a.get('submit')" type="submit"
-                  t-att-class="'dn-btn dn-btn--sm dn-btn--auto' + (' dn-btn--%s' % a['kind'] if a['kind'] else '')"
+          <t t-set="cls" t-value="'dn-btn dn-btn--sm dn-btn--auto' + (' dn-btn--%s' % a['kind'] if a['kind'] else '')"/>
+          <button t-if="a.get('submit')" type="submit" t-att-class="cls"
                   t-att-data-barra="a['key']" t-esc="a['label']"/>
-          <a t-else=""
-             t-att-class="'dn-btn dn-btn--sm dn-btn--auto' + (' dn-btn--%s' % a['kind'] if a['kind'] else '')"
-             t-att-href="a['url']" t-att-data-barra="a['key']"
+          <span t-elif="a.get('off')" t-att-class="cls + ' dn-btn--off'" aria-disabled="true"
+                t-att-title="a['motivo']" t-att-data-barra="a['key']" data-barra-off="" t-esc="a['label']"/>
+          <form t-elif="a.get('post')" method="post" t-att-action="a['url']" class="dn-formbar__form"
+                t-att-data-dn-confirm="a.get('confirm') or None" t-att-data-dn-confirm-ok="a.get('ok') or None"
+                t-att-data-fi-aprobar="'' if a['key'] == 'confirmar' else None">
+            <input type="hidden" name="csrf_token" t-att-value="csrf_token or request.csrf_token()"/>
+            <button type="submit" t-att-class="cls" t-att-data-barra="a['key']" t-esc="a['label']"/>
+          </form>
+          <details t-elif="a.get('menu')" class="dn-formbar__menu">
+            <summary t-att-class="cls" t-att-data-barra="a['key']" t-esc="a['label']"/>
+            <div class="dn-formbar__menu-list" role="menu">
+              <a t-foreach="a['menu']" t-as="m" role="menuitem" t-att-href="m['url']" target="_blank"
+                 rel="noopener" t-att-data-barra-doc="m['label']" t-esc="m['label']"/>
+            </div>
+          </details>
+          <a t-else="" t-att-class="cls" t-att-href="a['url']" t-att-data-barra="a['key']"
+             t-att-target="'_blank' if a.get('blank') else None" t-att-rel="'noopener' if a.get('blank') else None"
              t-att-data-fi-anular="'' if a['key'] == 'anular' else None"
-             t-att-data-dn="'down' if a['key'] in ('editar', 'anular') else None" t-esc="a['label']"/>
+             t-att-data-dn="'down' if a.get('down') or a['key'] in ('editar', 'anular') else None" t-esc="a['label']"/>
         </t>
       </div>
-      <ol class="dn-status" aria-label="Estado de la venta">
-        <t t-foreach="barra['estados']" t-as="e"><li t-if="e[1]" class="on" aria-current="step" t-esc="e[0]"/><li t-else="" t-esc="e[0]"/></t>
-      </ol>
+      <div class="dn-formbar__estado">
+        <ol class="dn-status" aria-label="Estado de la venta">
+          <t t-foreach="barra['estados']" t-as="e"><li t-if="e[1]" class="on" aria-current="step" t-esc="e[0]"/><li t-else="" t-esc="e[0]"/></t>
+        </ol>
+        <ul t-if="barra.get('chips')" class="dn-formbar__chips" data-barra-chips="">
+          <li t-foreach="barra['chips']" t-as="c" t-att-data-barra-chip="c['label']">
+            <span class="dn-formbar__chip-l" t-esc="c['label']"/>
+            <a t-if="c['url']" t-att-class="'dn-chip dn-chip--%s' % c['kind']" t-att-href="c['url']" t-esc="c['valor']"/>
+            <span t-else="" t-att-class="'dn-chip dn-chip--%s' % c['kind']" t-esc="c['valor']"/>
+          </li>
+        </ul>
+      </div>
+      <ul t-if="barra.get('motivos')" class="dn-formbar__motivos" data-barra-motivos="">
+        <li t-foreach="barra['motivos']" t-as="m"><b t-esc="m[0]"/>: <t t-esc="m[1]"/></li>
+      </ul>
     </div>
   </template>
 
@@ -96,7 +129,7 @@
   <main class="dn-main fi-main">
     <section class="dn-card fi-card">
       <div class="fi-head">
-        <span t-att-class="'dn-chip dn-chip--%s' % row['estado_kind']" t-esc="row['estado']"/>
+        <span t-if="not barra" t-att-class="'dn-chip dn-chip--%s' % row['estado_kind']" t-esc="row['estado']"/>
         <span t-if="row['retenido']" class="dn-chip dn-chip--warn">Pausado</span>
         <b class="fi-amount dn-num" t-esc="total"/>
       </div>
@@ -105,7 +138,8 @@
         <b t-else="" class="fi-name" t-esc="cliente"/>
         <span class="dp-meta"><t t-if="vendedor">Vendedor <t t-esc="vendedor"/></t><t t-if="vendedor and lista"> · </t><t t-if="lista">Lista <t t-esc="lista"/></t></span>
       </div>
-      <dl t-if="row['armado'] or row['entrega'] or row['pago']" class="fi-steps">
+      <!-- 19.0.1.129.101: with the header these are its chips -->
+      <dl t-if="not barra and (row['armado'] or row['entrega'] or row['pago'])" class="fi-steps">
         <div t-if="row['armado']"><dt>Armado</dt><dd><span t-att-class="'dn-chip dn-chip--%s' % row['armado_kind']" t-esc="row['armado']"/></dd></div>
         <div t-if="row['entrega']"><dt>Entrega</dt><dd><span t-att-class="'dn-chip dn-chip--%s' % row['entrega_kind']" t-esc="row['entrega']"/></dd></div>
         <div t-if="row['pago']"><dt>Pago</dt><dd><span t-att-class="'dn-chip dn-chip--%s' % row['pago_kind']" t-esc="row['pago']"/></dd></div>
@@ -117,8 +151,11 @@
     </section>
     <!-- 19.0.1.129.80: the customer's debt («sirena roja») -->
     <t t-if="deuda"><t t-call="distri_pedido.dn_deuda"><t t-set="d" t-value="deuda"/><t t-set="volver" t-value="'/pedidos/%s' % o.id"/></t></t>
-    <!-- 19.0.1.129.35 (distri_pedido.nueva_venta): «Aprobar» a quotation -->
-    <section t-if="aprobar" class="dn-card fi-card fi-aprobar" id="fi-aprobar">
+    <!-- 19.0.1.129.35 (distri_pedido.nueva_venta): «Aprobar» a quotation.
+         19.0.1.129.101: with the header it is its «Confirmar»; only the
+         WhatsApp question stays here, as the small form that button opens -->
+    <section t-if="aprobar and (not barra or (aprobar['pide_wa'] and not aprobar['bloqueo']))"
+             class="dn-card fi-card fi-aprobar" id="fi-aprobar">
       <p class="dp-hint">Es un presupuesto: todavía no se confirmó.</p>
       <p t-if="aprobar['bloqueo']" class="dp-warn" t-esc="aprobar['bloqueo']"/>
       <form t-else="" method="post" t-att-action="aprobar['url']" data-fi-aprobar="">
@@ -136,9 +173,9 @@
           <p class="dp-meta">Sin el 0 del código de área ni el 15 del número.</p>
         </t>
         <button type="submit" class="dn-btn dn-btn--lg">
-          <t t-call="distri_pedido.dn_icon"><t t-set="i" t-value="'check'"/></t>Aprobar</button>
+          <t t-call="distri_pedido.dn_icon"><t t-set="i" t-value="'check'"/></t><t t-esc="'Confirmar' if barra else 'Aprobar'"/></button>
         <button t-if="aprobar['sin_wa']" type="submit" name="sin_whatsapp" value="1"
-                class="dn-btn dn-btn--ghost" formnovalidate="formnovalidate">Aprobar sin WhatsApp</button>
+                class="dn-btn dn-btn--ghost" formnovalidate="formnovalidate"><t t-esc="'Confirmar sin WhatsApp' if barra else 'Aprobar sin WhatsApp'"/></button>
       </form>
     </section>
     <t t-call="distri_pedido.ficha_acciones"/>

@@ -1002,7 +1002,7 @@ class DistriAccountApp(models.AbstractModel):
             order = move.invoice_line_ids.sale_line_ids.order_id
             url = len(order) == 1 and order._distri_editar_url("/cuentas")
             if url:
-                detail["venta"] = {"editar_url": url, "estado": "Confirmada"}
+                detail["venta"] = {"editar_url": url, "estado": "Orden de venta"}
             if move.move_type in ("out_invoice", "out_refund"):
                 detail["vendido"] = self._app_sold(move)
             if row.get("card_id"):

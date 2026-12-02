@@ -397,6 +397,28 @@
 
   function init() {
     initNav();
+    // 19.0.1.129.101: a plain POST form that asks first (the header of a
+    // sale: «Cobrar»). Registered before DN.once, so a refused question
+    // does not disable the button.
+    DN.$$('form[data-dn-confirm]').forEach(function (form) {
+      var sure = false;
+      form.addEventListener('submit', function (ev) {
+        if (sure) { return; }
+        ev.preventDefault();
+        DN.confirm(form.getAttribute('data-dn-confirm'), form.getAttribute('data-dn-confirm-ok') || '')
+          .then(function (yes) {
+            if (!yes) { return; }
+            sure = true;
+            if (form.requestSubmit) { form.requestSubmit(); } else { form.submit(); }
+          });
+      });
+    });
+    // «Imprimir» with two documents: the menu closes after a choice or a tap outside
+    doc.addEventListener('click', function (ev) {
+      DN.$$('details.dn-formbar__menu[open]').forEach(function (d) {
+        if (!d.contains(ev.target) || ev.target.closest('.dn-formbar__menu-list a')) { d.open = false; }
+      });
+    });
     DN.$$('form[method="post"]:not([data-fetch])').forEach(DN.once);
     if (navigator.onLine === false) { DN.banner('Sin señal: esperá a que vuelva para guardar.', 'warn'); }
     doc.dispatchEvent(new Event('dn:ready'));

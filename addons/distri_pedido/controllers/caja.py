@@ -70,6 +70,9 @@ def _error_text(exc):
 
 
 HISTORY_DAYS = 60  # «Cajas cerradas» and «Historial de cajas» look this far back
+# 19.0.1.129.101: the closing page showed unfinished counter sales
+PENDIENTES_SIN_VER = ("Antes de cerrar, mirá las ventas de mostrador sin terminar y marcá "
+                      "«Ya lo vi». Podés cerrar igual: quedan anotadas en el cierre.")
 
 
 def _dia(day, short=False):
@@ -564,6 +567,10 @@ class Caja(http.Controller):
             # next to the count (views/caja.xml, .caja-pc-only)
             "movimientos": self._movements_view(caja)[:6],
             "pendientes": len(routes) + len(boxes),
+            # 19.0.1.129.101: «Antes de cerrar»: the counter sales nobody
+            # finished (models/pendientes_mostrador.py). A warning: the
+            # cashier ticks «Ya lo vi», the closing is never blocked by them.
+            "ventas_pendientes": self._ventas_pendientes(),
             "cerradas": Caja.sudo().search([
                 ("user_id", "=", request.env.user.id), ("state", "=", "closed"),
                 ("company_id", "=", request.env.company.id), ("date", ">=", self._since())],
@@ -571,8 +578,26 @@ class Caja(http.Controller):
             "dias": HISTORY_DAYS,
         }, status=status)
 
+    def _ventas_pendientes(self):
+        """The rows of the warning, each with «Ver» (the order screen, for
+        who uses it) and «Cobrar» (the depot delivery of a packed one, for
+        the depot role)."""
+        from .deposito import is_depot
+        from .fichas import may_use
+        from .kit import ui_v2_on
+        env = request.env
+        rows = env["sale.order"]._distri_pendientes_mostrador()
+        ver = ui_v2_on(env) and may_use(env.user)
+        depot = is_depot(env.user)
+        for row in rows:
+            row["ver"] = row["ver"] if ver else ""
+            row["cobrar"] = ("/deposito/entrega/%s" % row["id"]
+                             if depot and row["kind"] == "sin_entregar" else "")
+        return rows
+
     @http.route("/caja/cierre", type="http", auth="user", methods=["POST"], sitemap=False)
-    def close(self, otros="", queda="", motivo="", esperado="", **kw):
+    def close(self, otros="", queda="", motivo="", esperado="", pendientes_mostrados="",
+              pendientes_vistos="", **kw):
         self._check()
         caja = self._caja()
         if not caja:
@@ -580,9 +605,15 @@ class Caja(http.Controller):
         form = request.httprequest.form
         quantities = {key[5:]: form.get(key) for key in form if key.startswith("cant_")}
         try:
+            # 19.0.1.129.101: the page showed the warning and the cashier did
+            # not tick it. Only the tick is asked: with it the caja closes,
+            # whatever is pending.
+            if pendientes_mostrados == "1" and pendientes_vistos != "1":
+                raise CajaQuestion(PENDIENTES_SIN_VER, "pendientes_vistos")
             with request.env.cr.savepoint():
                 closed = caja.close_session(quantities, other=otros, left=queda, reason=motivo,
-                                            expected_seen=esperado)
+                                            expected_seen=esperado,
+                                            pendientes_vistos=pendientes_vistos == "1")
         except (UserError, AccessError) as exc:
             return self._refuse(exc, lambda text, field: self._closing(
                 caja, error=text, field=field, form=self._form(), status=400))

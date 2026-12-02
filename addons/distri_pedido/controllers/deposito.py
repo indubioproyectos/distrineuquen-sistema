@@ -51,7 +51,7 @@ from urllib.parse import urlencode
 
 from werkzeug.exceptions import Forbidden, NotFound
 
-from odoo import Command, http
+from odoo import http
 from odoo.exceptions import AccessError, UserError, ValidationError
 from odoo.http import request
 
@@ -61,7 +61,7 @@ from ..models.comprobantes_mostrador import (
     ANSWER_LATER, ANSWER_UPLOAD, CTX_UPLOAD, LATER_ANSWER, bad_files_text, check_receipt_files,
     upload_summary)
 from ..models.deposito import (
-    ADMIN_GROUP, CASH_MODES, COUNTER_REASON, depot_cash_status, depot_cash_warning)
+    ADMIN_GROUP, CASH_MODES, depot_cash_status, depot_cash_warning)
 from ..models.deposito_acreditar import depot_credit_text
 from ..models.reparto import DEPOT_RECEIPT_ANSWERS, DEPOT_TO_CASHIER, _money
 from ..models.reparto_cliente import today_ar
@@ -110,20 +110,6 @@ def pickup_count(env):
 
 def _error_text(exc):
     return exc.args[0] if exc.args else str(exc)
-
-
-def _qty(text):
-    """A returned quantity («2», «1,5»); 0 when empty."""
-    raw = str(text or "").strip().replace(",", ".")
-    if not raw:
-        return 0.0
-    try:
-        value = float(raw)
-    except ValueError:
-        raise UserError("Revisá la cantidad devuelta: «%s»." % text) from None
-    if value < 0:
-        raise UserError("La cantidad devuelta no puede ser negativa.")
-    return value
 
 
 class Deposito(http.Controller):
@@ -321,16 +307,13 @@ class Deposito(http.Controller):
         # order_id and counter_sale must be asked for: the wizard's
         # default_get computes the amounts from them
         values = Wizard.default_get(["order_id", "counter_sale", "parcels", "order_amount",
-                                     "previous_debt",
-                                     "counter_present", "code_option", "transfer"])
-        o = order.sudo()
+                                     "previous_debt", "transfer"])
         lines = order.order_line.filtered(lambda l: not l.display_type and l.product_uom_qty > 0)
         v137 = self._v137()
-        # 26/11/2026 (owner): «¿Devolvió algo?» comes preselected in «No»
+        # 19.0.1.129.101 (owner): neither «¿Devolvió algo?» nor the receipt
+        # code are asked at the depot any more
         form = form if form is not None else {
-            "devolvio": "none", "codigo_op": "code", "transferencia": "no",
-            "presente": "1" if values.get("counter_present") else "",
-            "bultos": str(values.get("parcels") or ""),
+            "transferencia": "no", "bultos": str(values.get("parcels") or ""),
         }
         if v137 and form.get("comprobante") not in (ANSWER_UPLOAD, ANSWER_LATER):
             form = dict(form, comprobante=ANSWER_UPLOAD)
@@ -352,9 +335,7 @@ class Deposito(http.Controller):
                 "uom": l.product_uom_id.name or "", "total": l.price_total,
                 "unit": (l.price_total / l.product_uom_qty) if l.product_uom_qty else 0.0,
             } for l in lines],
-            "has_code": bool(o.distri_receipt_hash),
-            "locked": bool(o.distri_receipt_hash and o.distri_receipt_locked),
-            "answers": DEPOT_RECEIPT_ANSWERS, "counter_reason": COUNTER_REASON,
+            "answers": DEPOT_RECEIPT_ANSWERS,
             "error": error, "form": form,
             # 19.0.1.129.37 (nueva_venta): «Subir comprobante» / «Lo manda después»
             "v137": v137,
@@ -363,7 +344,17 @@ class Deposito(http.Controller):
             "nv": bool(nv and mostrador),
             # 129.49 hotfix: «Agregar a este cliente» at the counter
             "agregar_url": agregar_url(order, mostrador=True) if mostrador else "",
+            # 19.0.1.129.101: the header of the sale (this screen is its «Cobrar»)
+            "barra": self._barra(order),
         }, status=status)
+
+    def _barra(self, order):
+        from .editar_venta import barra
+        bar = barra(order, "")
+        if bar:
+            bar["acts"] = [a for a in bar["acts"] if a["key"] != "cobrar"]
+            bar["motivos"] = [(a["label"], a["motivo"]) for a in bar["acts"] if a["off"]]
+        return bar
 
     def _typed_paid(self, form):
         """(cash + transfer typed on the page, with transfer); 0 for what does
@@ -394,13 +385,10 @@ class Deposito(http.Controller):
     def _wizard_values(self, order, form, mostrador):
         """The page's answers as the wizard's fields (models/deposito.py).
         Only what the page cannot leave to the model: amounts typed the
-        Argentine way and the return rows."""
+        Argentine way. 19.0.1.129.101: a receipt code or returns posted by
+        an old cached page are ignored."""
         transfer = form.get("transferencia") if form.get("transferencia") in ("no", "yes") else "no"
-        returns_answer = form.get("devolvio") if form.get("devolvio") in ("none", "yes") else False
         values = {
-            "returns_answer": returns_answer,
-            "code_option": "without_code" if form.get("codigo_op") == "without_code" else "code",
-            "code": (form.get("codigo") or "").strip()[:4],
             "cash": parse_amount(request.env, form.get("efectivo"), allow_zero=True),
             # 19.0.1.129.95: «Pagó el pedido de hoy» / «Pagó todo el saldo» / «Otro importe»
             "cash_mode": (form.get("modo_efectivo")
@@ -408,7 +396,6 @@ class Deposito(http.Controller):
             "transfer": transfer,
             "no_payment": form.get("no_pago") == "1",
             "comment": " ".join((form.get("comentario") or "").split())[:250] or False,
-            "returns_received": form.get("recibido") == "1",
         }
         if transfer == "yes":
             raw = (form.get("importe_transf") or "").strip()
@@ -416,25 +403,10 @@ class Deposito(http.Controller):
             answer = form.get("comprobante")
             values["receipt_answer"] = answer if answer in dict(DEPOT_RECEIPT_ANSWERS) else False
         if mostrador:
-            values["counter_present"] = form.get("presente") == "1"
             try:
                 values["parcels"] = int(form.get("bultos") or 0)
             except ValueError:
                 raise UserError("Poné en cuántos bultos quedó el pedido.") from None
-        if returns_answer == "yes":
-            rows = []
-            for line in order.order_line.filtered(
-                    lambda l: not l.display_type and l.product_uom_qty > 0):
-                quantity = _qty(form.get("dev_%s" % line.id))
-                if not quantity:
-                    continue
-                reason = " ".join((form.get("motivo_%s" % line.id) or "").split())[:120]
-                if not reason:
-                    raise UserError("Poné el motivo de lo que devolvió (%s)."
-                                    % line.product_id.display_name)
-                rows.append(Command.create({"order_line_id": line.id, "quantity": quantity,
-                                            "reason": reason}))
-            values["return_ids"] = rows
         return values
 
     @http.route("/deposito/entrega/<int:order_id>", type="http", auth="user", methods=["POST"],
@@ -487,8 +459,13 @@ class Deposito(http.Controller):
     # ---------------------------------------------------------------- counter sale
 
     def _mostrador(self, q="", error="", status=200):
-        domain = [("state", "in", ("draft", "sent")), ("distri_armado", "=", "pendiente"),
-                  ("partner_id.distri_generic_partner", "=", False)]
+        # 19.0.1.129.101: also the orders already confirmed that nobody
+        # packed, delivered or put on a route («Cobrar»)
+        domain = [("state", "in", ("draft", "sent", "sale")), ("distri_armado", "=", "pendiente"),
+                  ("partner_id.distri_generic_partner", "=", False),
+                  ("distri_entregado_fuera", "=", False), ("distri_parcel_dispatched", "=", False),
+                  ("distri_stop_ids", "not any", ["|", ("state", "!=", "not_delivered"),
+                                                  ("unloaded", "=", False)])]
         q = (q or "").strip()
         if q:
             domain += ["|", ("name", "ilike", q), ("partner_id", "ilike", q)]
@@ -496,13 +473,16 @@ class Deposito(http.Controller):
                                                   limit=LIMIT)
         orders = orders.filtered(lambda o: o.order_line.filtered(
             lambda l: not l.display_type and l.product_uom_qty))
+        orders = orders.filtered(
+            lambda o: o.state != "sale" or not o._distri_counter_sale_bloqueo())
         from ..models.pedido_whatsapp import is_staff
         from .fichas import record_link
         return self._render("distri_pedido.deposito_mostrador", {
             "q": q, "error": error, "confirmar": COUNTER_CONFIRM,
             "rows": [{
                 "id": o.id, "cliente": o.partner_id.name or "",
-                "meta": " · ".join((o.name, "%s %s" % (
+                "meta": " · ".join(("%s%s" % (o.name, " · Orden de venta" if o.state == "sale"
+                                             else ""), "%s %s" % (
                     len(o.order_line.filtered(lambda l: not l.display_type)),
                     "producto" if len(o.order_line.filtered(lambda l: not l.display_type)) == 1
                     else "productos"), _money(o.amount_total))),

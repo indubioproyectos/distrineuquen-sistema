@@ -26,6 +26,9 @@ from .semaforo import AR_TZ, UTC
 
 VENDEDOR_GROUP = "distri_pedido.grupo_vendedor"
 GERENCIA_GROUP = "distri_pedido.grupo_gerencia"
+# 19.0.1.129.101 (owner): «Ventas: ver todas», implied by administración (so
+# gerencia): every sale and the «Vendedor» select
+TODAS_GROUP = "distri_pedido.grupo_ventas_todas"
 
 LIMIT = 300
 PERIODOS = [("hoy", "Hoy"), ("semana", "Esta semana"), ("mes", "Este mes")]
@@ -54,15 +57,17 @@ ENTREGA_LABEL = {
 PAGO_PAID = ("paid", "in_payment", "reversed")
 
 
-def es_gerencia(user):
-    return not user.share and user.has_group(GERENCIA_GROUP)
+def ve_todas(user):
+    """19.0.1.129.101: sees the sales of every seller (group «Ventas: ver
+    todas»; gerencia keeps it even if the implication were removed)."""
+    return not user.share and (user.has_group(TODAS_GROUP) or user.has_group(GERENCIA_GROUP))
 
 
 def puede_ver_mis_ventas(user):
     """Internal sellers and Gerencia (Administración implies the seller
     group: it sees its own orders, like any seller)."""
     return not user.share and not user._is_public() and (
-        user.has_group(VENDEDOR_GROUP) or user.has_group(GERENCIA_GROUP))
+        user.has_group(VENDEDOR_GROUP) or ve_todas(user))
 
 
 def rango_periodo(periodo, now=None):
@@ -174,9 +179,11 @@ def _vendedor_nombre(order):
 
 def buscar(env, q="", periodo=DEFAULT_PERIODO, estado=DEFAULT_ESTADO, vendedor=None, now=None):
     """The orders of the page and its totals. `vendedor` (a res.users id)
-    counts only for Gerencia; anybody else always gets his own orders."""
+    counts only for who sees every sale (`ve_todas`: administración,
+    gerencia); anybody else always gets his own orders. The key `gerencia`
+    of the result keeps its name for the template."""
     user = env.user
-    gerencia = es_gerencia(user)
+    gerencia = ve_todas(user)
     periodo = periodo if periodo in dict(PERIODOS) else DEFAULT_PERIODO
     estado = estado if estado in dict(ESTADOS) else DEFAULT_ESTADO
     start, end = rango_periodo(periodo, now)

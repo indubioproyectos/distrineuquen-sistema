@@ -1024,12 +1024,19 @@ class NuevaVenta(http.Controller):
             "pasos": pasos,
             # 19.0.1.129.68 (venta_flexible): the control bar («Volver a
             # borrador», «Cancelar venta», «Nuevo») and the sale's state
-            "barra": self._barra(order),
+            "barra": self._barra(order, pasos),
         })
 
-    def _barra(self, order):
+    def _barra(self, order, pasos=None):
+        """19.0.1.129.101: the header; after a counter sale its «Cobrar»
+        is the delivery that comes back to this page (`pasos`)."""
         from .editar_venta import barra
-        return barra(order, "/nueva-venta/hecho/%s" % order.id)
+        bar = barra(order, "/nueva-venta/hecho/%s" % order.id)
+        entregar = (pasos or {}).get("entregar")
+        for act in (bar or {}).get("acts", []):
+            if entregar and act["key"] == "cobrar" and act["url"].startswith("/deposito/entrega/"):
+                act["url"] = entregar
+        return bar
 
     def _envios(self, o):
         """19.0.1.129.59.1 (#6): the WhatsApp sends of the last page, as
@@ -1059,7 +1066,7 @@ class NuevaVenta(http.Controller):
                     if o.distri_entregado_fuera_fecha else "", o.distri_entregado_fuera_motivo
                     or ""))
         if o.state == "sale":
-            return "Pedido confirmado", "Va a Armado. La factura sale al terminar el armado."
+            return "Orden de venta", "Confirmada: va a Armado. La factura sale al terminar el armado."
         if o.state in ("draft", "sent"):
             return "Presupuesto guardado", "Queda sin confirmar, como un presupuesto."
         return "Venta", ""

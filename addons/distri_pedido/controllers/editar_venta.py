@@ -36,10 +36,11 @@ to the writer `sale.order.distri_editar_venta`. «Descartar» is a link: until
 The control bar (owner, 29/11: «como un formulario del sistema»): the
 buttons that control the sale at the top left, its state at the top right.
 `barra()` is that bar for the screens that show a sale (the order, the
-voucher, the done page of «Nueva venta»): «Volver a borrador», «Cancelar
-venta» (the existing «Anular venta», with its own permission) and «Nuevo»
-(«Nueva venta»). With the flag OFF there is no bar: the pages are those of
-19.0.1.129.60.
+voucher, the done page of «Nueva venta»). Since 19.0.1.129.101 it is built
+by controllers/barra_venta.py: «Nueva», «Confirmar», «Cobrar», «Imprimir»,
+«Editar» (this screen; it was «Volver a borrador») and «Cancelar» (the
+existing «Anular venta», with its own permission). With the flag OFF there
+is no bar: the pages are those of 19.0.1.129.60.
 """
 from urllib.parse import quote
 
@@ -57,7 +58,6 @@ from .kit import kit_context, ui_v2_on
 # that carry the button
 DESDE = ("/pedidos/", "/facturas/", "/nueva-venta/hecho/", "/nueva-venta/planilla", "/cuentas",
          "/mis-ventas")
-ESTADOS = (("draft", "Borrador"), ("sale", "Confirmada"))
 NO_NUMEROS = "Revisá las cantidades, los precios y lo cobrado: tienen que ser números."
 EDITADA = "Listo: la venta quedó editada."
 MAX_PRODUCTOS = 20
@@ -83,31 +83,18 @@ def editar_url(order, desde=""):
 
 
 def estado(order):
-    return "Anulada" if order.state == "cancel" else dict(ESTADOS).get(
-        "sale" if order.state == "sale" else "draft")
+    """19.0.1.129.101: «Presupuesto», «Orden de venta» or «Anulada»."""
+    from .barra_venta import estado as paso
+    return paso(order)
 
 
 def barra(order, desde=""):
-    """The control bar of a screen that shows this sale: {acts, estados},
-    or None with the flag OFF."""
-    from ..models import nueva_venta as nv
-    from ..models.anular_venta import puede_anular
-    env = request.env
-    if not venta_flexible_on(env):
-        return None
-    o, user, acts = order.sudo(), env.user, []
-    url = editar_url(order, desde)
-    if url:
-        acts.append({"key": "editar", "label": "Volver a borrador", "url": url, "kind": ""})
-    if nv.nueva_venta_on(env) and ui_v2_on(env) and puede_anular(user) and o.state != "cancel":
-        acts.append({"key": "anular", "label": "Cancelar venta", "kind": "ghost",
-                     "url": "/pedidos/%s/anular" % o.id})
-    if nv.nueva_venta_on(env) and nv.puede_nueva_venta(user):
-        acts.append({"key": "nuevo", "label": "Nuevo", "url": "/nueva-venta", "kind": "ghost"})
-    actual = estado(o)
-    estados = [label for _key, label in ESTADOS] + (["Anulada"] if actual == "Anulada" else [])
-    return {"acts": acts, "editar": bool(url),
-            "estados": [(label, label == actual) for label in estados]}
+    """The header of a screen that shows this sale, or None with the flag
+    OFF. 19.0.1.129.101: built by controllers/barra_venta.py
+    (`barra_de_venta`): «Nueva», «Confirmar», «Cobrar», «Imprimir»,
+    «Editar», «Cancelar», the status bar and its chips."""
+    from .barra_venta import barra_de_venta
+    return barra_de_venta(order, desde)
 
 
 def _numero(value, decimales=2):

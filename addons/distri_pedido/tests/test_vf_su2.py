@@ -18,7 +18,8 @@ from odoo.addons.distri_pedido.tests.test_vf_su import VfSuCommon
 
 CSRF_RE = re.compile(r'name="csrf-token" content="([^"]+)"')
 FETCH = {"X-Distri-Fetch": "1"}
-BARRA_RE = re.compile(r'<div class="dn-formbar".*?</ol>\s*</div>', re.S)
+# 19.0.1.129.101: the header also carries chips and reasons after the status
+BARRA_RE = re.compile(r'<div class="dn-formbar".*?(?=<main)', re.S)
 BOTON = "Volver a borrador"
 
 
@@ -88,7 +89,10 @@ class TestVfSu2Entradas(VfSu2Case):
         self._login(self.duena)
         # the order («Mis ventas» opens it)
         html = self._get("/pedidos/%s" % order.id)
-        self.assertEqual(self._barra(html), (["editar", "anular", "nuevo"], ["Confirmada"]))
+        # 19.0.1.129.101: «Nueva», «Cobrar», «Imprimir», «Editar», «Cancelar»
+        keys, on = self._barra(html)
+        self.assertEqual(on, ["Orden de venta"])
+        self.assertEqual(keys, ["nuevo", "cobrar", "imprimir", "editar", "anular"])
         self.assertIn('href="%s" data-barra="editar"' % self._url(order), html)
         self.assertIn('href="/pedidos/%s/anular" data-barra="anular"' % order.id, html)
         self.assertIn('href="/nueva-venta" data-barra="nuevo"', html)
@@ -98,7 +102,7 @@ class TestVfSu2Entradas(VfSu2Case):
         # the done page of «Nueva venta» (phone)
         hecho = "/nueva-venta/hecho/%s" % order.id
         html = self._get(hecho)
-        self.assertEqual(self._barra(html)[1], ["Confirmada"])
+        self.assertEqual(self._barra(html)[1], ["Orden de venta"])
         self.assertIn('href="%s" data-barra="editar"' % self._url(order, hecho), html)
         # the voucher
         html = self._get("/facturas/%s" % voucher.id)
@@ -106,17 +110,19 @@ class TestVfSu2Entradas(VfSu2Case):
             order, "/facturas/%s" % voucher.id), html)
         # the PC summary of «Nueva venta»
         venta = self.url_open("/nueva-venta/planilla/venta/%s" % order.id).json()
-        self.assertEqual(venta["barra"], {
+        self.assertEqual({k: venta["barra"][k] for k in ("editar", "anular", "estado")}, {
             "editar": self._url(order, "/nueva-venta/planilla"),
-            "anular": "/pedidos/%s/anular" % order.id, "estado": "Confirmada"})
+            "anular": "/pedidos/%s/anular" % order.id, "estado": "Orden de venta"})
+        self.assertEqual([a["key"] for a in venta["barra"]["acts"]],
+                         ["nuevo", "cobrar", "imprimir", "editar", "anular"])
         page = self._get("/nueva-venta/planilla")
-        for key in ('id="pl-barra"', 'id="pl-b-editar"', 'id="pl-b-anular"', 'id="pl-b-nuevo"'):
+        for key in ('id="pl-barra"', 'id="pl-b-acts"', 'id="pl-b-estado"'):
             self.assertIn(key, page)
         # the voucher's row in «Cuentas»
         App = self.env["distri.account.app"].with_user(self.duena)
         key = "account.move:%s" % voucher.id
         self.assertEqual(App.app_line(self.cliente.id, key)["venta"], {
-            "editar_url": self._url(order, "/cuentas"), "estado": "Confirmada"})
+            "editar_url": self._url(order, "/cuentas"), "estado": "Orden de venta"})
         self.assertNotIn("venta", App.app_line(
             self.cliente.id, "account.move:%s" % _payment.move_id.id), "a payment is not a sale")
         self.assertEqual(screen_parents("/pedidos/%s/editar" % order.id), ("/pedidos/<id>",))
@@ -127,7 +133,12 @@ class TestVfSu2Entradas(VfSu2Case):
         key = "account.move:%s" % voucher.id
         self._login(self.cajera)
         html = self._get("/pedidos/%s" % order.id)
-        self.assertEqual(self._barra(html), (["anular", "nuevo"], ["Confirmada"]))
+        keys, on = self._barra(html)
+        self.assertEqual(on, ["Orden de venta"])
+        self.assertNotIn("editar", keys)
+        self.assertIn("anular", keys)
+        self.assertIn('data-barra-off=""', html, "cancelling a sale with its voucher is the "
+                                                   "editors': the button says why")
         for url in ("/pedidos/%s" % order.id, "/nueva-venta/hecho/%s" % order.id,
                     "/facturas/%s" % voucher.id):
             self.assertNotIn(BOTON, self._get(url), url)

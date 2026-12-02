@@ -116,7 +116,7 @@ class TestVfS5bAnular(VfS5bMixin, VfSuCommon):
         back = self._packed()
         action = back.action_distri_depot_delivery()
         wizard = self.env[action["res_model"]].with_context(action["context"]).create({
-            "returns_answer": "yes", "code_option": "without_code", "returns_received": True,
+            "returns_answer": "yes", "returns_received": True,
             "cash": 0, "no_payment": True})
         self.env["distri.depot.delivery.return"].create({
             "wizard_id": wizard.id, "order_line_id": self._line(back, self.p2).id,

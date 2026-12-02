@@ -77,7 +77,7 @@ RECENT_ORDERS = 10
 OPEN_INVOICES = 20
 # 19.0.1.129.35: /pedidos/<id>?hecho=… after «Aprobar» or «Anular venta»
 HECHO = {
-    "aprobado": "Listo: el pedido quedó aprobado.",
+    "aprobado": "Listo: quedó confirmado como orden de venta.",
     "anulada": "Listo: la venta quedó anulada.",
     # 19.0.1.129.68: after «Volver a borrador» → «Confirmar»
     "editada": "Listo: la venta quedó editada.",
@@ -296,6 +296,10 @@ class Fichas(http.Controller):
         vivo = o.state != "cancel"
         generic = not o.partner_id or o.partner_id.distri_generic_partner
         acts, liberar = [], ""
+        # 19.0.1.129.101: with the header (venta_flexible) «Cobrar»,
+        # «Imprimir» and the depot delivery are up there
+        from ..models.venta_flexible import venta_flexible_on
+        barra = venta_flexible_on(env)
         if puede_revisar(env):
             if vivo and generic and o.partner_id and puede_asignar(env):
                 acts.append({"label": "Asignar cliente", "icon": "user", "kind": "outline",
@@ -307,11 +311,11 @@ class Fichas(http.Controller):
             if o.distri_revisar_wa_url:
                 acts.append({"label": "Abrir chat", "icon": "chat", "kind": "ghost",
                              "url": o.distri_revisar_wa_url, "blank": True})
-        if is_depot(user) and env["sale.order"].sudo().search_count(
+        if not barra and is_depot(user) and env["sale.order"].sudo().search_count(
                 deliverable_domain() + [("id", "=", o.id)], limit=1):
             acts.append({"label": "Entregar en depósito", "icon": "store", "kind": "",
                          "url": "/deposito/entrega/%s" % o.id})
-        if vivo and o.state == "sale":
+        if vivo and o.state == "sale" and not barra:
             cobro = self._collect_link(commercial)
             if cobro:
                 acts.append({"label": "Cobrar", "icon": "cash", "kind": "ghost", "url": cobro})
@@ -321,7 +325,7 @@ class Fichas(http.Controller):
                          "url": cuenta})
         # 19.0.1.129.59.1 (#13): the order's remito, for who may print it
         # (models/hoja_ruta.py _distri_check_remito_access)
-        if o.state == "sale" and order._distri_may_print_remito():
+        if o.state == "sale" and not barra and order._distri_may_print_remito():
             acts.append({"label": "Remito PDF", "icon": "doc", "kind": "ghost", "blank": True,
                          "url": "/report/pdf/distri_pedido.remito_pedido_documento/%s" % o.id})
         return acts, liberar
@@ -336,6 +340,51 @@ class Fichas(http.Controller):
         # 19.0.1.129.35: the result of «Aprobar» / «Anular venta» (a fixed
         # text per key: nothing of the URL is shown)
         return self._pedido_page(order_id, desde, ok=HECHO.get(hecho, ""))
+
+    @http.route("/pedidos/<int:order_id>/imprimir/<string:doc>", type="http", auth="user",
+                methods=["GET"], sitemap=False)
+    def imprimir(self, order_id, doc, **kw):
+        """19.0.1.129.101: «Imprimir» of the header, by state: the quotation
+        («presupuesto») or the order («pedido») with Odoo's own report, the
+        remito (who may print it: models/hoja_ruta.py
+        _distri_check_remito_access) and the posted voucher («comprobante»,
+        for who may read it), each as a PDF. 404 for an order the user
+        cannot read or reach, or a document the sale does not have in this
+        state; 403 for a remito he may not print."""
+        from .barra_venta import comprobante_de
+        self._check()
+        order = self._get("sale.order", order_id)
+        o = order.sudo()
+        Report = request.env["ir.actions.report"]
+        if doc in ("presupuesto", "pedido"):
+            if (o.state in ("draft", "sent")) != (doc == "presupuesto") or o.state == "cancel":
+                raise NotFound()
+            pdf, _kind = Report._render_qweb_pdf("sale.action_report_saleorder", order.ids)
+            name = "%s %s" % ("Presupuesto" if doc == "presupuesto" else "Pedido", o.name)
+        elif doc == "remito":
+            if o.state != "sale":
+                raise NotFound()
+            try:
+                order._distri_check_remito_access()
+            except AccessError as exc:
+                raise Forbidden(exc.args[0] if exc.args else None) from None
+            pdf, _kind = Report._render_qweb_pdf("distri_pedido.report_remito_pedido", order.ids)
+            name = "Remito %s" % (o._distri_remitos_texto() or o.name)
+        elif doc == "comprobante":
+            move = comprobante_de(order)
+            if o.state != "sale" or not move:
+                raise NotFound()
+            # sudo: `move` is a voucher the user may read; the report also
+            # stores its PDF on the voucher
+            pdf, _kind = Report.sudo()._render_qweb_pdf("account.account_invoices", move.ids)
+            name = "Comprobante %s" % (move.name or o.name)
+        else:
+            raise NotFound()
+        filename = "%s.pdf" % name.replace("/", "-")
+        return request.make_response(pdf, headers=[
+            ("Content-Type", "application/pdf"), ("Content-Length", str(len(pdf))),
+            ("Content-Disposition", http.content_disposition(filename, "inline")),
+            ("Cache-Control", "no-store")])
 
     @http.route("/pedidos/<int:order_id>/pausar", type="http", auth="user", methods=["POST"],
                 sitemap=False)

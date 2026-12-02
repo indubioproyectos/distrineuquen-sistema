@@ -142,6 +142,8 @@
     <t t-set="titulo" t-value="'Entrega en depósito'"/>
     <t t-set="sub" t-value="'%s · %s%s' % (order.name, order.partner_id.name, (' · %s %s' % (v.get('parcels'), 'bulto' if v.get('parcels') == 1 else 'bultos')) if v.get('parcels') else '')"/>
   </t>
+  <!-- 19.0.1.129.101: the header of the sale -->
+  <t t-call="distri_pedido.ficha_barra"/>
   <main class="dn-main">
     <form id="dp-entrega" class="dp-form" method="post" t-att-action="'/deposito/entrega/%s' % order.id"
           t-att-enctype="'multipart/form-data' if v137 else None"
@@ -164,7 +166,6 @@
         <dl class="dp-kv">
           <dt>Pedido de hoy</dt><dd t-esc="money(v.get('order_amount') or 0)"/>
           <dt>Deuda anterior (no es de este pedido)</dt><dd t-esc="money(v.get('previous_debt') or 0)"/>
-          <dt>Devolución</dt><dd data-dp-devolucion="">$ 0</dd>
         </dl>
         <div class="dp-hr"/>
         <div class="dp-total"><b>Saldo total</b><b data-dp-saldo="" t-esc="money(saldo)"/></div>
@@ -182,54 +183,8 @@
         </div>
       </section>
 
-      <section class="dn-card dp-card">
-        <h2>¿Devolvió algo?</h2>
-        <div class="dp-seg" role="radiogroup" aria-label="¿Devolvió algo?">
-          <label><input type="radio" name="devolvio" value="none" t-att-checked="'checked' if form.get('devolvio') == 'none' else None"/><span>No</span></label>
-          <label><input type="radio" name="devolvio" value="yes" t-att-checked="'checked' if form.get('devolvio') == 'yes' else None"/><span>Sí</span></label>
-        </div>
-        <div data-dp-show="devolvio=yes" t-att-hidden="None if form.get('devolvio') == 'yes' else 'hidden'">
-          <p class="dp-fl">Cuánto devolvió de cada producto</p>
-          <div t-foreach="lineas" t-as="l" class="dp-ret">
-            <label class="dp-ret__name" t-att-for="'dp-dev-%s' % l['id']"><t t-esc="l['name']"/>
-              <small>Pidió <t t-esc="'%g' % l['qty']"/> <t t-esc="l['uom']"/> · <t t-esc="money(l['unit'])"/> c/u</small></label>
-            <input class="dn-input dn-num" type="text" inputmode="decimal" autocomplete="off" placeholder="0"
-                   t-att-id="'dp-dev-%s' % l['id']" t-att-name="'dev_%s' % l['id']" t-att-data-dp-unit="l['unit']"
-                   t-att-value="form.get('dev_%s' % l['id'])"/>
-            <input class="dn-input dp-ret__motivo" type="text" maxlength="120" placeholder="Motivo: vencido, roto, no lo pidió…"
-                   t-att-name="'motivo_%s' % l['id']" t-att-aria-label="'Motivo de la devolución de %s' % l['name']"
-                   t-att-value="form.get('motivo_%s' % l['id'])"/>
-          </div>
-          <label class="dp-chk"><input type="checkbox" name="recibido" value="1" t-att-checked="'checked' if form.get('recibido') == '1' else None"/>Recibido en el depósito</label>
-          <p class="dp-hint">La nota de crédito sale solo por lo recibido en el depósito. Sin la marca, la devolución
-            queda para controlar en el cierre de caja depósito.</p>
-        </div>
-      </section>
-
-      <section class="dn-card dp-card">
-        <h2>Código de recibido</h2>
-        <label t-if="mostrador" class="dp-chk"><input type="checkbox" name="presente" value="1"
-               t-att-checked="'checked' if form.get('presente') == '1' else None"/><t t-esc="counter_reason"/></label>
-        <div class="dp-card" t-att-data-dp-show="'presente=' if mostrador else None"
-             t-att-hidden="'hidden' if mostrador and form.get('presente') == '1' else None">
-          <div class="dp-seg" role="radiogroup" aria-label="Código de recibido">
-            <label><input type="radio" name="codigo_op" value="code" t-att-checked="'checked' if form.get('codigo_op') != 'without_code' else None"/><span>Ingresar el código</span></label>
-            <label><input type="radio" name="codigo_op" value="without_code" t-att-checked="'checked' if form.get('codigo_op') == 'without_code' else None"/><span>No tiene el código · Entregar igual</span></label>
-          </div>
-          <div class="dn-field" data-dp-show="codigo_op=code" t-att-hidden="'hidden' if form.get('codigo_op') == 'without_code' else None">
-            <label for="dp-codigo">Código que te dice el cliente</label>
-            <input id="dp-codigo" class="dn-input dn-input--big dn-num dp-code" type="text" inputmode="numeric"
-                   pattern="[0-9]*" maxlength="4" name="codigo" placeholder="4 dígitos" autocomplete="off"
-                   t-att-value="form.get('codigo')"/>
-          </div>
-          <p t-if="not has_code" class="dp-hint">Este pedido no tiene código cargado. Usá «Entregar igual».</p>
-          <p t-elif="locked" class="dp-warn">El código de este pedido está bloqueado por intentos equivocados: lo
-            desbloquea administración desde el pedido, o usá «Entregar igual».</p>
-          <p class="dp-warn" data-dp-show="codigo_op=without_code" t-att-hidden="None if form.get('codigo_op') == 'without_code' else 'hidden'">Queda
-            como «Entregado sin código»: ante un reclamo por faltantes no hay constancia de recibido.</p>
-        </div>
-      </section>
-
+      <!-- 19.0.1.129.101 (owner): quick counter. No «¿Devolvió algo?» and no
+           receipt code here: what he does not take is fixed with «Editar». -->
       <section class="dn-card dp-card">
         <h2>¿Cómo pagó?</h2>
         <!-- 19.0.1.129.95: quick answers that fill «Efectivo» (still editable) -->

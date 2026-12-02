@@ -291,6 +291,34 @@ body.dn-has-foot #dn-toast{--dn-toast-b:160px}
   overflow:hidden;font-size:13px;font-weight:700}
 .dn-status li{padding:6px 12px;color:var(--dn-muted);background:var(--dn-card)}
 .dn-status li.on{background:var(--dn-navy);color:#fff}
+/* 19.0.1.129.101: the header of a sale (controllers/barra_venta.py). A
+   disabled button with its reason underneath, «Imprimir» as a small menu,
+   and the chips (Armado, Entrega, Comprobante, Pago) under the status bar.
+   On a phone the status goes to a second line. */
+.dn-formbar__form{display:contents}
+.dn-btn--off{background:var(--dn-tint);color:var(--dn-muted);border:1px dashed var(--dn-line);cursor:not-allowed;
+  font-weight:700}
+.dn-formbar__menu{position:relative}
+.dn-formbar__menu>summary{list-style:none;cursor:pointer}
+.dn-formbar__menu>summary::-webkit-details-marker{display:none}
+.dn-formbar__menu>summary::after{content:" ▾"}
+.dn-formbar__menu-list{position:absolute;z-index:5;top:calc(100% + 4px);left:0;min-width:180px;display:flex;
+  flex-direction:column;background:var(--dn-card);border:1px solid var(--dn-line);border-radius:12px;
+  box-shadow:0 6px 20px rgba(0,0,0,.15);overflow:hidden}
+.dn-formbar__menu-list a{padding:12px 14px;min-height:44px;color:var(--dn-navy);font-weight:700;text-decoration:none}
+.dn-formbar__menu-list a+a{border-top:1px solid var(--dn-line)}
+.dn-formbar__estado{display:flex;flex-direction:column;align-items:flex-end;gap:6px;margin-left:auto}
+.dn-formbar__chips{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px 10px;list-style:none;margin:0;padding:0;
+  font-size:13px}
+.dn-formbar__chips li{display:flex;align-items:center;gap:4px}
+.dn-formbar__chip-l{color:var(--dn-muted)}
+.dn-formbar__chips a.dn-chip{text-decoration:underline}
+.dn-formbar__motivos{flex-basis:100%;list-style:none;margin:0;padding:0;font-size:14px;color:var(--dn-muted)}
+.dn-formbar__motivos li+li{margin-top:2px}
+@media (max-width:600px){
+  .dn-formbar__estado{flex-basis:100%;align-items:flex-start;margin-left:0}
+  .dn-formbar__chips{justify-content:flex-start}
+}
 /* 19.0.1.129.74 (owner: «los módulos se sienten como unidades estancas»):
    the whole card opens its detail, not only its number. The card is
    .dn-tap; its title link .dn-tap__a stretches over it (::after). Other

@@ -110,7 +110,7 @@ class TestVfS5aGuardia(VfSuCommon):
         line, on_hand = self._line(order, self.p2), self._on_hand(self.p2)
         action = order.action_distri_depot_delivery()
         wizard = self.env[action["res_model"]].with_context(action["context"]).create({
-            "returns_answer": "yes", "code_option": "without_code", "returns_received": True,
+            "returns_answer": "yes", "returns_received": True,
             "cash": 0, "no_payment": True})
         self.env["distri.depot.delivery.return"].create({
             "wizard_id": wizard.id, "order_line_id": line.id, "quantity": 1, "reason": "Roto"})

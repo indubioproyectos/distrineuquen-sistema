@@ -21,8 +21,7 @@ class VfS4Common(VfS2bCommon):
         order = self._packed()
         action = (order.with_user(user) if user else order).action_distri_depot_delivery()
         self.env[action["res_model"]].with_user(user or self.env.user).with_context(
-            action["context"]).create({"returns_answer": "none", "code_option": "without_code",
-                                       "cash": cash}).action_confirm()
+            action["context"]).create({"returns_answer": "none", "cash": cash}).action_confirm()
         box = order.distri_stop_ids.route_id.sudo()
         payment = box.payment_ids.filtered(lambda p: p.memo.endswith(order.name))
         self.assertEqual((len(payment), payment.amount), (1, cash))
