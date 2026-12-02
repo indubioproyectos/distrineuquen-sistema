@@ -1594,9 +1594,6 @@
     var fd = new FormData($('pl-entrega-form'));
     if (!conTransf) { fd.delete('comprobante'); fd.delete('importe_transf'); }
     if (conTransf && subir) { archivos.forEach(function (f) { fd.append('comprobantes', f, f.name); }); }
-    if ($('pl-dev').hidden) {
-      Array.prototype.forEach.call(document.querySelectorAll('#pl-dev-filas input'), function (el) { fd.delete(el.name); });
-    }
     entregando = true;
     var btn = $('pl-entregar');
     btn.disabled = true;
@@ -1730,7 +1727,6 @@
     modoPago = 'efectivo';
     body.classList.remove('pl--cargada');
     ['pl-entrega-form', 'pl-cobro-form'].forEach(function (id) { $(id).reset(); });
-    $('pl-dev').hidden = true;
     pintarArchivos();
     pintarTransf();
     ['pl-card-entrega', 'pl-card-cobrar', 'pl-card-hecho', 'pl-corregir', 'pl-corregida'].forEach(function (id) {
