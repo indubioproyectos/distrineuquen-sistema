@@ -1996,3 +1996,19 @@ webview). Visitors still get no block and no manifest (129.47).
 static/src/kit/ajustes.css: `.dn-aj [hidden]` wins over the flex display
 of the sheet's sections and buttons. Tests:
 tests/test_v129_98_instalar.py (tag distri_v129_98). No migration.
+
+## 19.0.1.129.99
+
+19.0.1.129.99 (owner): «Pago confirmado» (✓) on the customer statement for
+every payment of a confirmed Mercado Pago report income (kind «income»,
+state «confirmed», not reversed), e.g. registered by action_confirm or the
+board, not only for verify cards the audit marked «verificado». In prod
+155 of 334 report-confirmed payments in 14 days showed without it.
+models/estado_cuenta.py `_distri_statement_rows`: such a row is
+`confirmed` and never `audit_pending`; a verify card still «pendiente»
+loses to the confirmed income of the same payment (the audit only lags
+behind the report). A reversed income (refund/chargeback) confirms nothing.
+`card_id` prefers the confirmed income card (it carries the receipt and the
+operation), else the card linked before; «Ver tarjeta» and the app's card
+detail follow it. Tests: tests/test_v129_99_estado_confirmado.py (tag
+distri_v129_99). No migration.

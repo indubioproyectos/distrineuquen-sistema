@@ -744,7 +744,13 @@ class ResPartnerEstadoCuenta(models.Model):
         if move_ids:
             cards = self.env["distri.mp.collection"].sudo().search(
                 [("payment_id.move_id", "in", move_ids)])
+            # 19.0.1.129.99: the confirmed income of the report is the card
+            # the row links to when there is one (it carries the receipt and
+            # the operation too); otherwise the card linked before
             by_move = {c.payment_id.move_id.id: c.id for c in cards}
+            incomes = cards.filtered(
+                lambda c: c.kind == "income" and c.state == "confirmed" and not c.reversal)
+            by_move.update({c.payment_id.move_id.id: c.id for c in incomes})
             # 19.0.1.126.0: the receipt cards credited at once. «confirmed»
             # (shown to everybody as «Pago confirmado»): the report tied it;
             # «audit_pending» (staff only, «a verificar con MP»): not yet
@@ -755,6 +761,15 @@ class ResPartnerEstadoCuenta(models.Model):
                     confirmed.add(move)
                 elif card.audit_state == "pendiente":
                     pending.add(move)
+            # 19.0.1.129.99: a payment of a confirmed income of the report
+            # (action_confirm, the board) is the money seen in the report, so
+            # it is confirmed even without a verify card. It wins over a
+            # verify card still «pendiente»: the audit only lags behind the
+            # report (it ties the card on its next run), the money is there.
+            # A reversed income (refund or chargeback) confirms nothing.
+            report_confirmed = set(incomes.mapped("payment_id.move_id").ids)
+            confirmed |= report_confirmed
+            pending -= report_confirmed
             for row in rows:
                 if row["res_model"] == "account.move" and row["res_id"] in by_move:
                     row["card_id"] = by_move[row["res_id"]]
