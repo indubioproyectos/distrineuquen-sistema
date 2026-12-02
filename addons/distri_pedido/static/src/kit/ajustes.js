@@ -6,9 +6,12 @@
  * - «Tamaño de letra»: --dn-scale on <html>, saved per device in
  *   localStorage «dn:letra» (the macro applies it before paint).
  * - «Instalar la app»: Android/Chrome beforeinstallprompt; on iOS the short
- *   Safari instructions; hidden when the app already runs installed. A page
- *   without a manifest gets the one in data-manifest. 19.0.1.129.47: only
- *   for logged-in users (the macro renders neither for visitors).
+ *   Safari instructions. A page without a manifest gets the one in
+ *   data-manifest. 19.0.1.129.47: only for logged-in users (the macro
+ *   renders neither for visitors). 19.0.1.129.98: always shown to them;
+ *   installed already -> «Ya tenés la app instalada.»; no prompt from
+ *   Chrome -> the button shows the manual steps (menu ⋮), or «Abrir en
+ *   Chrome» inside an in-app browser (WhatsApp, Instagram, Facebook).
  * - Armado preferences post to /armado/preferencias; with fetch the page
  *   reloads to show the new view.
  */
@@ -18,6 +21,7 @@
   var doc = document;
   var root = doc.documentElement;
   var deferred = null;
+  var steps = false;
   var el, scrimClick;
 
   function store(v) { try { localStorage.setItem(KEY, v); } catch (e) { /* private mode */ } }
@@ -27,6 +31,11 @@
   }
   function ios() {
     return /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  }
+  // WhatsApp / Instagram / Facebook browsers and Android webviews: they never install
+  function inApp() {
+    var ua = navigator.userAgent || '';
+    return /WhatsApp|FBAN|FBAV|Instagram/i.test(ua) || (/Android/i.test(ua) && /; wv\)/.test(ua));
   }
 
   window.addEventListener('beforeinstallprompt', function (ev) { ev.preventDefault(); deferred = ev; paintInstall(); });
@@ -39,10 +48,23 @@
     var btn = el.querySelector('[data-aj-instalar]');
     // 19.0.1.129.47: visitors get no install block
     if (!box || !tip || !btn) { return; }
-    var isIos = ios() && !standalone();
-    box.hidden = standalone() || !(deferred || isIos);
-    btn.hidden = !deferred;
+    var ya = el.querySelector('.dn-aj__ya');
+    var pasos = el.querySelector('.dn-aj__pasos');
+    var chrome = el.querySelector('.dn-aj__chrome');
+    var wv = el.querySelector('.dn-aj__webview');
+    var inst = standalone();
+    var isIos = ios() && !inst;
+    box.hidden = false;
+    btn.hidden = inst || (isIos && !deferred);
     tip.hidden = !isIos || !!deferred;
+    if (ya) { ya.hidden = !inst; }
+    if (pasos) { pasos.hidden = inst || isIos || !!deferred || !steps; }
+    if (chrome && wv) {
+      var w = inApp();
+      chrome.hidden = w;
+      wv.hidden = !w;
+    }
+    btn.setAttribute('aria-expanded', pasos && !pasos.hidden ? 'true' : 'false');
   }
 
   function paintLetter() {
@@ -95,9 +117,15 @@
         paintLetter();
         return;
       }
-      if (ev.target.closest('[data-aj-instalar]') && deferred) {
-        deferred.prompt();
-        deferred.userChoice.then(function () { deferred = null; paintInstall(); });
+      if (ev.target.closest('[data-aj-instalar]')) {
+        if (deferred) {
+          deferred.prompt();
+          deferred.userChoice.then(function () { deferred = null; paintInstall(); });
+        } else {
+          // no prompt from the browser: the manual steps (tap again hides them)
+          steps = !steps;
+          paintInstall();
+        }
       }
     });
     el.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') { close(false); } });

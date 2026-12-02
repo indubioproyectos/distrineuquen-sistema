@@ -1980,3 +1980,19 @@ the payment rule over the account family:
   shop, and its Online history, which stays on it).
 - Tests: tests/test_v129_97_aplicar_familia.py (tags distri_v129_97,
   distri_v129_97_familia).
+
+## 19.0.1.129.98
+
+19.0.1.129.98 (owner): «Instalar la app» is always in the «Ajustes» sheet
+of logged-in customers and staff (views/kit.xml dn_ajustes,
+static/src/kit/ajustes.js paintInstall). Android Chrome often fires no
+beforeinstallprompt, so the block stayed hidden and nobody saw it. Now:
+with the deferred prompt the button calls prompt() as before; running
+installed already shows «Ya tenés la app instalada.»; iPhone shows the
+Safari tip; otherwise the button shows the manual steps (Chrome menu ⋮,
+«Instalar app» / «Agregar a la pantalla principal»), or «Abrir en Chrome»
+inside an in-app browser (WhatsApp, Instagram, Facebook, Android
+webview). Visitors still get no block and no manifest (129.47).
+static/src/kit/ajustes.css: `.dn-aj [hidden]` wins over the flex display
+of the sheet's sections and buttons. Tests:
+tests/test_v129_98_instalar.py (tag distri_v129_98). No migration.

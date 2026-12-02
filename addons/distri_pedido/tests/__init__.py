@@ -208,3 +208,4 @@ from . import test_v129_95_entrega_deposito
 from . import test_v129_96_aplicar_a_cuenta
 from . import test_v129_97_multilocal
 from . import test_v129_97_aplicar_familia
+from . import test_v129_98_instalar

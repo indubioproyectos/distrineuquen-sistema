@@ -127,11 +127,21 @@
         </section>
         <!-- 19.0.1.129.47: not for visitors (public user, e.g. on /pedido):
              no block and no manifest for them; logged-in customers and
-             staff keep it -->
-        <section t-if="not aj['publico']" class="dn-aj__sec dn-aj__inst" hidden="hidden">
-          <button type="button" class="dn-aj__btn" data-aj-instalar="">Instalar la app</button>
+             staff keep it. 19.0.1.129.98: always shown to them; without
+             Chrome's install prompt the button shows the manual steps
+             (static/src/kit/ajustes.js paintInstall) -->
+        <section t-if="not aj['publico']" class="dn-aj__sec dn-aj__inst">
+          <button type="button" class="dn-aj__btn" data-aj-instalar="" aria-controls="dn-aj-pasos">Instalar la app</button>
+          <p class="dn-aj__nota dn-aj__ya" hidden="hidden">Ya tenés la app instalada.</p>
           <p class="dn-aj__ios" hidden="hidden">En el iPhone, desde Safari: tocá <b>Compartir</b>
             y después <b>Agregar a inicio</b>.</p>
+          <div id="dn-aj-pasos" class="dn-aj__nota dn-aj__pasos" hidden="hidden" aria-live="polite">
+            <p class="dn-aj__chrome">Tocá el menú <b>⋮</b> de Chrome (arriba a la derecha) y elegí
+              <b>«Instalar app»</b> o <b>«Agregar a la pantalla principal»</b>. Si ya la instalaste,
+              buscá el ícono <b>Distri</b> en el celular.</p>
+            <p class="dn-aj__webview" hidden="hidden">Estás dentro de otra app. Tocá <b>⋮</b> y elegí
+              <b>«Abrir en Chrome»</b>, después instalá desde ahí.</p>
+          </div>
         </section>
         <nav t-if="not aj['publico']" class="dn-aj__links">
           <a t-if="aj_inicio" t-att-href="aj_inicio" class="dn-aj__inicio">Inicio: todas tus pantallas</a>

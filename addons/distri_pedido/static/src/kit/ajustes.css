@@ -54,7 +54,13 @@ body.dn-home-float .dbar{padding-right:180px}
 .dn-aj__btn:active{background:var(--dn-primary-press,#0a6b5c)}
 .dn-aj__salir{background:#fff;color:#a1281e;border:2px solid #e3b7b2}
 .dn-aj__salir:active{background:#fdecea}
-.dn-aj__ios{margin:0;font-size:15px;padding:10px 12px;border-radius:10px;background:#e6ebf2;color:#10243f}
+.dn-aj__ios,.dn-aj__nota{margin:0;font-size:15px;padding:10px 12px;border-radius:10px;background:#e6ebf2;color:#10243f}
+/* 19.0.1.129.98: «Instalar la app» always shown to logged-in users; its
+   notes («Ya tenés la app», the manual Chrome steps) toggle with [hidden],
+   which must win over the display of .dn-aj__sec / .dn-aj__btn */
+.dn-aj [hidden]{display:none}
+.dn-aj__nota p{margin:0}
+.dn-aj__nota p+p{margin-top:6px}
 .dn-aj__links{display:flex;flex-direction:column}
 .dn-aj__links a{display:flex;align-items:center;min-height:48px;padding:0 4px;border-bottom:1px solid #dde3ec;color:var(--dn-primary,#00806f);
   font-weight:700;text-decoration:none}
