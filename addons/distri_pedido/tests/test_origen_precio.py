@@ -9,10 +9,10 @@ came from (models/origen_precio.py).
 - A typed price keeps the origin of the list it replaced; «Actualizar
   precios» / the «Nueva venta» list chooser recompute it (not for a typed
   price, which they keep).
-- The remito (and the route's remitos, and the driver's «Ver / imprimir
-  remito», all _distri_remito_values) groups its lines under «Lista
+- _distri_remito_values still groups its lines under «Lista
   distribuidora», «Lista especial», «Lista general», each with a subtotal,
-  only when the sale mixes origins; with one origin it is as before.
+  only when the sale mixes origins; 19.0.1.129.107 (owner): the printed
+  remito shows one plain list, without those headings or subtotals.
 - Screens: /pedidos/<id>, /pedidos/<id>/editar and the «Nueva venta» catalog
   give the grouping only to gerencia, administración and sistemas.
 - A line stored before 129.71 (NULL) is resolved best-effort on read, never
@@ -140,9 +140,11 @@ class TestOrigenPrecio(OrigenMixin, TransactionCase):
                            [self.kiel.display_name, self.f.display_name]),
                           ("Lista general", "$ 6.000", [self.p.display_name])])
         html = self._html(order)
-        self.assertLess(html.index("Lista distribuidora"), html.index("Lista general"))
-        self.assertIn("Subtotal Lista distribuidora", html)
-        self.assertIn("$ 20.700", html)
+        # 19.0.1.129.107: the printed remito is one plain list
+        self.assertNotIn("Lista distribuidora", html)
+        self.assertNotIn("Subtotal Lista", html)
+        self.assertIn(self.kiel.name, html)
+        self.assertIn("$ 26.700", html)
         self.assertIn("Total del remito", html)
         especial = self._order(self.listas["especial"], [(self.p, 1), (self.kiel, 1)])
         self.assertEqual([g["titulo"] for g in especial._distri_remito_values()["groups"]],

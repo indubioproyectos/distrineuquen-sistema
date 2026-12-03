@@ -206,17 +206,9 @@
       <table class="dr-grid o_ignore_layout_styling" style="margin-top:8px">
         <thead><tr><th class="n" style="width:12%">Cant.</th><th>Producto</th><th class="n" style="width:18%">Precio</th><th class="n" style="width:18%">Subtotal</th></tr></thead>
         <tbody>
-          <!-- 19.0.1.129.71: a sale with more than one price list, grouped by it -->
-          <t t-if="r.get('groups')">
-            <t t-foreach="r['groups']" t-as="g">
-              <tr class="grp"><td colspan="4" t-esc="g['titulo']"/></tr>
-              <tr t-foreach="g['lines']" t-as="l"><td class="n" t-esc="l['qty_text']"/><td t-esc="l['product']"/><td class="n" t-esc="l['price_text']"/><td class="n" t-esc="l['subtotal_text']"/></tr>
-              <tr class="sub"><td colspan="3">Subtotal <t t-esc="g['titulo']"/></td><td class="n" t-esc="g['subtotal_text']"/></tr>
-            </t>
-          </t>
-          <t t-else="">
-            <tr t-foreach="r['lines']" t-as="l"><td class="n" t-esc="l['qty_text']"/><td t-esc="l['product']"/><td class="n" t-esc="l['price_text']"/><td class="n" t-esc="l['subtotal_text']"/></tr>
-          </t>
+          <!-- 19.0.1.129.107 (owner): one plain list, no price-list headings
+               or subtotals (129.71 grouping stays on the sale screens) -->
+          <tr t-foreach="r['lines']" t-as="l"><td class="n" t-esc="l['qty_text']"/><td t-esc="l['product']"/><td class="n" t-esc="l['price_text']"/><td class="n" t-esc="l['subtotal_text']"/></tr>
           <tr class="tot"><td colspan="3">Total del remito</td><td class="n" t-esc="r['total']"/></tr>
           <tr t-if="r['paid']"><td colspan="3">Ya pagó</td><td class="n" t-esc="r['paid']"/></tr>
           <tr class="tot rm-pagar"><td colspan="3">Total a pagar de este pedido</td><td class="n" t-esc="r['to_pay']"/></tr>
@@ -230,7 +222,7 @@
           <tr t-if="r['pending']['more']"><td colspan="3">y <t t-esc="r['pending']['more']"/> más</td></tr>
           <tr class="rm-pend__tot"><td colspan="2">Total pendiente</td><td class="n" t-esc="r['pending']['total']"/></tr>
         </table>
-        <div class="rm-pend__nota">No se suma a este pedido. Por dudas sobre estos importes, consultá con administración.</div>
+        <div class="rm-pend__nota">Por dudas sobre estos importes, consultá con administración.</div>
       </div>
       <t t-call="distri_pedido.hoja_ruta_alias"><t t-set="acc" t-value="r['account']"/></t>
       <p class="dr-legal">Mandá el comprobante de la transferencia desde la página de tu pedido. Documento no válido como factura.</p>
