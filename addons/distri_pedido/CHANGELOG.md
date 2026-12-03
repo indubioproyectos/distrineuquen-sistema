@@ -2367,3 +2367,43 @@ tests/test_v129_105_ubicaciones.py and tests/data/reparto_v129_105.js (tag
 distri_v129_105); tests/test_reparto_gps.py, test_datos_entrega.py,  
 test_v129_41_contactos.py and test_v129_35_venta.py follow the writers  
 moving to «Ubicaciones».
+
+## 19.0.1.129.106
+
+Planned and built as 19.0.1.129.104; released as 129.106 after 129.105.  
+
+Three owner decisions of 03/12/2026 on what 129.101 / 129.102 built.  
+Migration: one new column (`sale.order.distri_presupuesto_nv`), no data  
+rewrite: on 03/12 production had no open «Presupuesto» of «Nueva venta».  
+(1) A «Presupuesto» of «Nueva venta» is out of Armado until it is  
+confirmed. The exit «Presupuesto» (also when the sale was typed on a  
+draft) marks the quotation `distri_presupuesto_nv` (controllers/  
+nueva_venta.py); while it is a quotation it is not `_distri_armable`  
+(models/armado.py): not in /armado «Para armar», its chips, the order's  
+screen for the packer (404), «Tomar pedido», nor the tablero / menu badge  
+(controllers/armado.py `_pedidos_del_dia`, controllers/tablero.py  
+`_badge_armado`). Confirmed («Confirmar» / «Aprobar» of the header, the  
+backend, «Cobrar»), it is an order like any other. The confirmation page  
+says «No entra a Armado hasta que se confirme». Unchanged: «A armar»  
+(confirmed at once), the quotations of /pedido and «Tomar un pedido» not  
+approved yet (decision 7), the anonymous ones (held until released),  
+AgilPedido, every confirmed order; the other queues still list the  
+«Presupuesto» («Pedidos para revisar», «Mis ventas», the counter list).  
+(2) «Devolver $ X en efectivo» (129.102) only out of today's caja  
+(models/devolucion_diferencia.py): the cashier's open session whose day  
+is today. Without one: «Abrí la caja de hoy para devolver en efectivo.  
+También podés dejarlo a favor.»; with a caja of another day left open:  
+«Tu caja abierta es la del dd/mm. Cerrala y abrí la caja de hoy…».  
+Nothing is written and «Dejar a favor del cliente» stays on the screen.  
+Unchanged (owner): what the editor already put on the customer's other  
+vouchers is not offered back; a one-shop customer defaults to that shop.  
+(3) The caja total «Gastos y proveedores» reads «Salidas de caja» (it has  
+the refunds to customers since 129.102): /caja on the phone and the PC,  
+the closing summary (views/caja.xml) and the backend field label  
+(`distri.caja.total_salidas`, name kept). The printed closing (the bill  
+count) has no such line. Not changed: the list of movements of a closed  
+caja already had a group «Salidas de caja» (controllers/caja.py), which  
+also lists the withdrawals and bank deposits that the totals show apart  
+as «Retiros y banco».  
+Tests: tests/test_v129_106_decisiones.py (tag distri_v129_106);  
+tests/test_v129_102_borradores.py follows (1).

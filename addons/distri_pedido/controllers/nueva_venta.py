@@ -937,6 +937,9 @@ class NuevaVenta(http.Controller):
                     if error:
                         raise UserError(error)
                     self._extras(order, form)
+                    if salida == nv.PRESUPUESTO and order.sudo().state in ("draft", "sent"):
+                        # 19.0.1.129.106 (owner): out of Armado until confirmed
+                        order.sudo().distri_presupuesto_nv = True
                     if salida == nv.ARMAR and order.state in ("draft", "sent"):
                         result = order.action_confirm()
                         if isinstance(result, dict):
@@ -1162,7 +1165,10 @@ class NuevaVenta(http.Controller):
         if o.state == "sale":
             return "Orden de venta", "Confirmada: va a Armado. La factura sale al terminar el armado."
         if o.state in ("draft", "sent"):
-            return "Presupuesto guardado", "Queda sin confirmar, como un presupuesto."
+            # 19.0.1.129.106 (owner): it waits out of Armado
+            return "Presupuesto guardado", (
+                "Queda sin confirmar, como un presupuesto."
+                + (" No entra a Armado hasta que se confirme." if o.distri_presupuesto_nv else ""))
         return "Venta", ""
 
     def _pasos_mostrador(self, o):

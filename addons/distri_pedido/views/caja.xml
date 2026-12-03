@@ -128,7 +128,7 @@
           <div><dt>+ Cobros en el local</dt><dd class="dn-num" t-esc="money(caja.total_cobros)"/></div>
           <div><dt>+ Rendiciones y recepciones</dt><dd class="dn-num" t-esc="money(caja.total_rendiciones)"/></div>
           <div t-if="caja.total_ajustes"><dt>± Ajustes</dt><dd class="dn-num" t-esc="money(caja.total_ajustes)"/></div>
-          <div><dt>− Gastos y proveedores</dt><dd class="dn-num" t-esc="money(-caja.total_salidas)"/></div>
+          <div><dt>− Salidas de caja</dt><dd class="dn-num" t-esc="money(-caja.total_salidas)"/></div>
           <div t-if="caja.total_adelantos"><dt>− Adelantos para rutas</dt><dd class="dn-num" t-esc="money(-caja.total_adelantos)"/></div>
           <div><dt>− Retiros y banco</dt><dd class="dn-num" t-esc="money(-caja.total_retiros)"/></div>
         </dl>
@@ -572,7 +572,7 @@
         <div><dt>Cobros en el local</dt><dd class="dn-num">+ <t t-esc="money(caja.total_cobros)"/></dd></div>
         <div><dt>Rendiciones y recepciones</dt><dd class="dn-num">+ <t t-esc="money(caja.total_rendiciones)"/></dd></div>
         <div><dt>Ajustes</dt><dd class="dn-num" t-esc="firmado(caja.total_ajustes)"/></div>
-        <div><dt>Gastos y proveedores</dt><dd class="dn-num">− <t t-esc="money(abs(caja.total_salidas))"/></dd></div>
+        <div><dt>Salidas de caja</dt><dd class="dn-num">− <t t-esc="money(abs(caja.total_salidas))"/></dd></div>
         <div><dt>Retiros y banco</dt><dd class="dn-num">− <t t-esc="money(abs(caja.total_retiros))"/></dd></div>
         <div class="caja-res__tot"><dt>Tiene que haber</dt><dd class="dn-num" t-esc="money(caja.expected)"/></div>
       </dl>
@@ -872,7 +872,7 @@
         <div><dt>+ Cobros en el local</dt><dd class="dn-num" t-esc="money(caja.total_cobros)"/></div>
         <div><dt>+ Rendiciones y recepciones</dt><dd class="dn-num" t-esc="money(caja.total_rendiciones)"/></div>
         <div t-if="caja.total_ajustes"><dt>± Otros (ajustes)</dt><dd class="dn-num" t-esc="money(caja.total_ajustes)"/></div>
-        <div><dt>− Gastos y proveedores</dt><dd class="dn-num" t-esc="money(-caja.total_salidas)"/></div>
+        <div><dt>− Salidas de caja</dt><dd class="dn-num" t-esc="money(-caja.total_salidas)"/></div>
         <div><dt>− Retiros y banco</dt><dd class="dn-num" t-esc="money(-caja.total_retiros)"/></div>
         <div class="caja-res__tot"><dt>Tiene que haber</dt><dd class="dn-num" t-esc="money(caja.expected)"/></div>
       </dl>

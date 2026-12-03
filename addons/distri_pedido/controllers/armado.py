@@ -169,6 +169,8 @@ class Armado(http.Controller):
         desde, hasta = self._limites_de_hoy()
         pedidos = request.env["sale.order"].sudo().search([
             ("state", "in", ["draft", "sent", "sale"]), ("distri_borrador", "=", False),
+            # 19.0.1.129.106: nor a «Presupuesto» of «Nueva venta» not confirmed yet
+            "|", ("state", "=", "sale"), ("distri_presupuesto_nv", "=", False),
             "|", "|", ("state", "=", "sale"), ("distri_original", "!=", False),
             ("partner_id.distri_generic_partner", "=", True),
             "|", ("distri_armado", "in", ["pendiente", "en_armado"]),

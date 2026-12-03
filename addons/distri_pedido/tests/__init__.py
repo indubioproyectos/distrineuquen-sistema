@@ -216,3 +216,4 @@ from . import test_v129_102_borradores
 from . import test_v129_102_editar
 from . import test_v129_103_visitas_reabiertas
 from . import test_v129_105_ubicaciones
+from . import test_v129_106_decisiones

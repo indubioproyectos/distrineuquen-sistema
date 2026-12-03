@@ -268,6 +268,15 @@ class SaleOrderNuevaVenta(models.Model):
         if partes:
             self.message_post(body=Markup("<br/><br/>").join(partes))
 
+    # 19.0.1.129.106 (owner): the exit «Presupuesto» of «Nueva venta». It is
+    # a price given to the customer, not an order: it stays out of Armado
+    # (list, counters, badge) until somebody confirms it. It only matters
+    # while the order is a quotation (models/armado.py `_distri_armable`).
+    distri_presupuesto_nv = fields.Boolean(
+        string="Presupuesto de «Nueva venta»", readonly=True, copy=False,
+        help="Guardado como presupuesto desde «Nueva venta»: no entra a Armado hasta que se "
+             "confirma.")
+
     # 19.0.1.129.30: «Ya entregado» of «Nueva venta» (who and when it was
     # marked are distri_entregado_fuera_por_id / _el, 19.0.1.129.25)
     distri_entregado_fuera_fecha = fields.Date(

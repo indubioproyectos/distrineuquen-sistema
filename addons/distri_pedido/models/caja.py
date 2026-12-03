@@ -276,7 +276,7 @@ class DistriCaja(models.Model):
                                    store=True)
     total_rendiciones = fields.Monetary(string="Rendiciones y recepciones",
                                         compute="_compute_totals", store=True)
-    total_salidas = fields.Monetary(string="Gastos y proveedores", compute="_compute_totals",
+    total_salidas = fields.Monetary(string="Salidas de caja", compute="_compute_totals",
                                     store=True)
     total_retiros = fields.Monetary(string="Retiros y depósitos", compute="_compute_totals",
                                     store=True)
