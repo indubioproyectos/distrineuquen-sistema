@@ -2,8 +2,10 @@
 money in favour of the customer. It is never decided silently: the order
 screen offers two buttons until one is pressed.
 
-    «Devolver $ X en efectivo»   a caja outflow «Devolución a cliente» in the
-                                 open caja of the user who presses it, with
+    «Devolver $ X en efectivo»   a caja outflow «Devolución a cliente» in
+                                 today's open caja (19.0.1.129.104: never
+                                 one of another day left open) of the user
+                                 who presses it, with
                                  the customer and the order, even when the
                                  caja of the original payment is closed. It
                                  is a customer refund payment in the caja's
@@ -33,8 +35,10 @@ RECEIVABLE = "asset_receivable"
 EFECTIVO, A_FAVOR = "efectivo", "a_favor"
 KIND = "devolucion"
 SIN_DIFERENCIA = "Esta venta no tiene una diferencia a favor del cliente para resolver."
-SIN_CAJA = ("Para devolver efectivo tenés que tener tu caja abierta: abrila en «Caja», o elegí "
-            "«Dejar a favor del cliente».")
+SIN_CAJA = "Abrí la caja de hoy para devolver en efectivo. También podés dejarlo a favor."
+# 19.0.1.129.104 (owner): never out of the caja of another day left open
+CAJA_DE_OTRO_DIA = ("Tu caja abierta es la del %s. Cerrala y abrí la caja de hoy para devolver en "
+                    "efectivo. También podés dejarlo a favor.")
 SOLO_CAJERO = ("Solo un cajero devuelve efectivo de la caja: pedíselo a quien tiene la caja, o "
                "elegí «Dejar a favor del cliente».")
 SOLO_EDITORES = "Solo quienes están en «Ventas: edición total» resuelven la diferencia de una venta."
@@ -117,9 +121,14 @@ class SaleOrderDevolucionDiferencia(models.Model):
         if not is_cashier(user):
             raise UserError(SOLO_CAJERO)
         Caja = self.env["distri.caja"]
+        # 19.0.1.129.104 (owner): only the caja of today. A cashier has one
+        # open session at most (models/caja.py): the one of a previous day
+        # he did not close is not «la caja de hoy».
         caja = Caja.current_for(user)
         if not caja:
             raise UserError(SIN_CAJA)
+        if caja.date != today_ar():
+            raise UserError(CAJA_DE_OTRO_DIA % caja.date.strftime("%d/%m"))
         # the session row first: two taps at once serialize (models/caja.py)
         self.env.cr.execute("UPDATE distri_caja SET write_date = write_date WHERE id = %s",
                             [caja.id])

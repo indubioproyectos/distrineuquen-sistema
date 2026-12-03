@@ -241,7 +241,8 @@ class SaleOrder(models.Model):
         if self.state == "sale":
             return True
         # 19.0.1.129.102: a draft of «Nueva venta» is never packed
-        if self.distri_borrador:
+        # 19.0.1.129.104 (owner): nor its «Presupuesto», until it is confirmed
+        if self.distri_borrador or self.distri_presupuesto_nv:
             return False
         return self.state in ("draft", "sent") and (
             self._distri_sin_cliente() or bool(self.distri_original)

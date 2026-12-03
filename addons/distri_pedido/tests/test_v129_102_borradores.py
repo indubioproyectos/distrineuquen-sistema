@@ -223,8 +223,9 @@ class TestV129102Borradores(V129102Case):
         draft.sudo().distri_original = "[]"
         self.assertFalse(draft.sudo()._distri_armable(), "never, whatever it carries")
         self.assertFalse(draft.sudo()._distri_para_armar())
-        self.assertTrue(presupuesto.sudo()._distri_armable(),
-                        "a «Presupuesto» of «Nueva venta» is still offered to the packer")
+        # 19.0.1.129.104 (owner): a «Presupuesto» of «Nueva venta» waits out of
+        # Armado until it is confirmed (tests/test_v129_104_decisiones.py)
+        self.assertFalse(presupuesto.sudo()._distri_armable())
         # «Pedidos para revisar» and its tablero badge
         en_lista = Order.search([("distri_revisar_en_lista", "=", True)])
         self.assertNotIn(draft, en_lista)
