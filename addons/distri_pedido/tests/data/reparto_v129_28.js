@@ -410,7 +410,9 @@ function dragKit(T) {
     loadScreen.indexOf("sin cerrar") < loadScreen.indexOf("KIOSCO 801");
   // the visits acted on above (801, 802, 804, 805) go below the pending
   // one (803), muted and not draggable
-  const cardOf_ = (html, id) => (html.match(new RegExp('<a class="[^"]*" href="#visita/' + id + '"[^>]*>')) || [""])[0];
+  // 19.0.1.129.105: the card is <div class="visit ..." data-drag><a class="visit-main" href>
+  const cardOf_ = (html, id) => (html.match(new RegExp('<div class="[^"]*vrow"[^>]*><a class="visit-main" href="#visita/' + id + '"[^>]*>')) ||
+    html.match(new RegExp('<a class="[^"]*" href="#visita/' + id + '"[^>]*>')) || [""])[0];
   out.grouped = { pendingFirst: [801, 802, 804, 805].every((id) => visits.indexOf("KIOSCO 803") < visits.indexOf("KIOSCO " + id)),
                   actedOrder: visits.indexOf("KIOSCO 801") < visits.indexOf("KIOSCO 802") &&
                     visits.indexOf("KIOSCO 802") < visits.indexOf("KIOSCO 804"),
@@ -504,7 +506,7 @@ function dragKit(T) {
   await flush();
   const after = screen(T, "#visitas");
   out.recordedMovesDown = [802, 801, 804, 805].every((id) => after.indexOf("KIOSCO " + id) < after.indexOf("KIOSCO 803")) &&
-    / acted/.test((after.match(/<a class="[^"]*" href="#visita\/803"/) || [""])[0]) &&
+    / acted/.test(cardOf_(after, 803)) &&
     after.indexOf('data-drag="803"') < 0;
   // dragging the pending ones leaves the acted visit in its place
   D.list();
