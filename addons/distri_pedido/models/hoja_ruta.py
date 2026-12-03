@@ -8,9 +8,14 @@ of 18/11/2026): QWeb PDF reports in views/hoja_ruta.xml.
   NEVER printed (the customer dictates it), nor the departure time, nor
   signature lines.
 - Remitos: the delivered picking (R-NNNNN, models/remito.py) of each order
-  of the route, or of one order: what was packed, its prices, the previous
-  debt and the total to pay. Never titled «factura» (owner's rule of
-  26/09/2026: the customer never sees the invoice), never the receipt code.
+  of the route, or of one order: what was packed, its prices and the total
+  to pay. Never titled «factura» (owner's rule of 26/09/2026: the customer
+  never sees the invoice), never the receipt code.
+  19.0.1.129.107 (owner, 03/12/2026): «total a pagar» is this order only;
+  the previous debt is not added (the audit is not finished and drivers and
+  customers read the sum as what to pay now). The customer's other unpaid
+  orders go apart, as information: order, date and amount still owed, and
+  their total (`_distri_remito_pendientes`).
 
 Both print the transfer alias big (customers always ask the driver for it):
 distri_pedido.alias_transferencia, the one the order page shows, and its
@@ -310,10 +315,45 @@ class SaleOrderRemitoPrint(models.Model):
             "total": _money(total),
             "debt": _money(debt) if debt >= 0 else "%s a favor" % _money(-debt),
             "paid": _money(total - to_collect) if total - to_collect > 0.004 else "",
-            "to_pay": _money(to_collect + debt),
+            "to_pay": _money(to_collect),
+            "pending": order._distri_remito_pendientes(),
             "account": transfer_account(self.env),
             "company": company_lines(self.env),
         }
+
+    def _distri_remito_pendientes(self, limit=8):
+        """The customer's other unpaid orders, for the remito's informative
+        box: {"rows": [{order, date, amount}], "more": n, "total": "$ …"}.
+
+        Posted customer invoices of the customer (and its shops) with an
+        amount still open, except this order's own, oldest first, named by
+        their order and never by the invoice number (the customer never sees
+        the invoice). Empty for the generic counter customer."""
+        self.ensure_one()
+        order = self.sudo()
+        partner = order.partner_id
+        if partner.distri_generic_partner:
+            return {"rows": [], "more": 0, "total": ""}
+        from .cuenta_local import account_family_ids
+        invoices = self.env["account.move"].sudo().search([
+            ("partner_id", "in", account_family_ids(partner.commercial_partner_id)),
+            ("move_type", "=", "out_invoice"),
+            ("state", "=", "posted"),
+            ("amount_residual", ">", 0.004),
+            ("id", "not in", order.invoice_ids.ids),
+        ], order="invoice_date, id")
+        rows = []
+        for inv in invoices:
+            orders = inv.invoice_line_ids.sale_line_ids.order_id
+            date = inv.invoice_date or (orders[:1].date_order and _ar_date(orders[:1].date_order))
+            rows.append({
+                "order": ", ".join(orders.mapped("name")) or "Venta",
+                "date": date.strftime("%d/%m/%Y") if date else "",
+                "amount": _money(inv.amount_residual),
+            })
+        total = sum(invoices.mapped("amount_residual"))
+        return {"rows": rows[:limit], "more": max(len(rows) - limit, 0),
+                "total": _money(total) if invoices else ""}
 
     def _distri_delivery_line(self, stop):
         """«Reparto · Neuquén · Ruta 1 · Viaje 1 · Simón · 2 bultos» (never
