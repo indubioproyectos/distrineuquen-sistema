@@ -198,7 +198,8 @@ class TestV120Mayoristas(RepartoMixin, HttpCase):
             "distri_pedido.report_hoja_ruta", route.ids)[0].decode()
         self.assertIn(self.wholesale._distri_app_name(), html)
         self.assertIn("Calle Mayorista 120", html)
-        self.assertIn("debía $ 50.000", html)
+        # 19.0.1.129.107: the previous debt is not on the sheet
+        self.assertNotIn("debía $ 50.000", html)
 
     # ------------------------------------------------------------ driver
 

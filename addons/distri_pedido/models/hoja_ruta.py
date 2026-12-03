@@ -2,8 +2,8 @@
 of 18/11/2026): QWeb PDF reports in views/hoja_ruta.xml.
 
 - Hoja de ruta: one A4 per route (more pages only with many stops): the
-  stops in visit order with what to collect (the remito plus what the
-  customer owed before) and blank columns Código, Hora, Pagado and Medio
+  stops in visit order with what to collect (the remito only, since
+  19.0.1.129.107; before, plus what the customer owed before) and blank columns Código, Hora, Pagado and Medio
   that the driver fills by hand when the phone fails. The receipt code is
   NEVER printed (the customer dictates it), nor the departure time, nor
   signature lines.
@@ -146,14 +146,11 @@ class DistriRouteSheet(models.Model):
         total = 0.0
         for index, stop in enumerate(self.stop_ids, start=1):
             order = stop.order_id.sudo()
-            remito, debt = _stop_amounts(stop)
-            amount = remito + debt
+            # 19.0.1.129.107 (owner): «A cobrar» is this order only, as on
+            # the remito and the driver's phone; the previous debt is not added
+            amount, _debt = _stop_amounts(stop)
             total += amount
             breakdown = ""
-            if debt > 0.004:
-                breakdown = "remito %s + debía %s" % (_money(remito), _money(debt))
-            elif debt < -0.004:
-                breakdown = "remito %s − saldo a favor %s" % (_money(remito), _money(-debt))
             detail = [_address(order)] + _notes(order) + [_phone(order)]
             rows.append({
                 "n": index,

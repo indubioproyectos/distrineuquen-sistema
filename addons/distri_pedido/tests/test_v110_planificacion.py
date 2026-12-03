@@ -396,14 +396,15 @@ class TestPlanillas(PlanningMixin, HttpCase):
             self.assertNotIn(absent, text)
         self.assertNotRegex(text.lower(), r"aclaraci[oó]n|firma del repartidor")
         self.assertGreaterEqual(html.count('class="dr-blank"'), 3)
-        # each stop in order with what to collect and the debt breakdown
+        # each stop in order with what to collect: 19.0.1.129.107, the
+        # order only, never the previous debt
         for order in self.packed:
             self.assertIn(order.name, text)
             self.assertIn(order._distri_remitos_texto(), text)
-        self.assertIn("$ 51.000", text, "remito 1.000 + previous debt 50.000")
-        self.assertIn("remito $ 1.000 + debía $ 50.000", text)
+        self.assertNotIn("$ 51.000", text, "the previous debt 50.000 is not added")
+        self.assertNotIn("debía", text)
         self.assertIn("Recibimos de 9 a 13 h", text)
-        self.assertIn("$ 51.750", text, "the route total")
+        self.assertIn("$ 1.750", text, "the route total")
 
     def test_remitos_match_the_picking(self):
         html = self._html("distri_pedido.report_remitos_ruta", self.route)
@@ -423,7 +424,9 @@ class TestPlanillas(PlanningMixin, HttpCase):
                 move.quantity, "{:,.0f}".format(250 * move.quantity).replace(",", ".")), text)
         self.assertIn("Reparto · %s · Ruta 1 · Viaje 1 · Repartidor Test · 2 bultos" % self.zone_a.name,
                       text)
-        self.assertIn("total a pagar $ 1.000", text)
+        # 19.0.1.129.107: the order only, never the previous debt
+        self.assertIn("Total a pagar de este pedido $ 1.000", text)
+        self.assertNotIn("debía", text)
         self.assertIn("sepiko", text)
         self.assertIn("Mandá el comprobante de la transferencia desde la página de tu pedido. "
                       "Documento no válido como factura.", text)

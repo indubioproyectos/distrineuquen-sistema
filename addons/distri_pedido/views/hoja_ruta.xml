@@ -178,7 +178,7 @@
               <td style="width:56%;padding-right:16px"><div class="dr-box"><span class="dr-cap">Medio</span>E = efectivo · T = transferencia · AC = a cuenta (no pagó) · D = devolución</div></td>
               <td><div class="dr-box"><span class="dr-cap">Efectivo entregado en caja</span>$ ______________________</div></td>
             </tr></table>
-            <p class="dr-note" style="margin-top:10px">«A cobrar» incluye el remito del día y lo que el cliente debía de antes. El código de recibido no va impreso: lo ve solo el cliente en su pedido y se lo dicta al repartidor al recibir. El cliente firma al recibir; el Efectivo y el Medio se anotan a mano si la app no anda o se pierde el celular.</p>
+            <p class="dr-note" style="margin-top:10px">«A cobrar» es solo el pedido del día. El código de recibido no va impreso: lo ve solo el cliente en su pedido y se lo dicta al repartidor al recibir. El cliente firma al recibir; el Efectivo y el Medio se anotan a mano si la app no anda o se pierde el celular.</p>
           </div>
         </t>
       </t>
