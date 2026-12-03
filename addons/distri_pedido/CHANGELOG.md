@@ -2267,3 +2267,41 @@ tests/test_v129_102_editar.py (tag distri_v129_102);
 tests/test_v129_97_multilocal.py and tests/test_v129_101_nueva_venta_  
 barra.py follow the two behaviour changes («Editar» before the voucher,  
 no silent default shop).
+
+## 19.0.1.129.103
+
+Driver app, «Reparto v2»: a visit already saved that is opened and saved  
+again (route 193, Simón, 01/12/2026: S00672 lost $ 43.600 of cash and  
+S00638 lost a credited transfer of $ 35.700, charged to the driver; both  
+fixed by hand in the data on 02/12). No migration, no new field.  
+Cause: the phone computes «Le toca pagar» as the stop's `v2_due` minus the  
+returns and credit notes of the visit on screen (app5.js `dueOf`), and  
+`v2_due` was the order's residual of now even for a stop already visited.  
+After the first save that residual already had the visit's own return  
+(«Devolución informada», `_distri_saldo_facturado`), its cash «a rendir»  
+and its credited receipt off. The phone keeps the first `v2_due` until it  
+downloads the route again, which a reopening always does: from then on the  
+return counted twice and the visit's own payments were taken off what it  
+had to collect, so the screen showed too little or $ 0, the amounts that  
+follow «Le toca pagar» were rewritten (the transfer of a «Mixto» to $ 0)  
+and the driver saved «No pagó» or cash alone.  
+(1) models/reparto_v2.py: a visited stop carries what was due before the  
+visit (`_distri_v2_due_before_visit`: the snapshot `v2_due_at_download`,  
+never above the order; without a snapshot, the order), the base  
+`_distri_v2_due` already used for the charges. A pending stop is as  
+before; `payments_due` stays the residual of now (it only informs). An  
+older cached app5.js is fixed by this alone.  
+(2) static/src/reparto/app5.js: on a visit already saved with cash or a  
+transfer, adding or removing a return or a credit note no longer rewrites  
+the cash and the transfer (`autoOn`); they change when the driver types or  
+taps a way of paying, and a line says when they are above what is due.  
+The card says «Le toca pagar» (not «Ya está pagado $ 0») when the order is  
+paid by this very visit. Saving a visit that had a transfer without it  
+says so in the confirmation («OJO: esta visita tenía una transferencia de  
+$ X con comprobante y ahora queda SIN transferencia»). A visit never  
+saved works as before.  
+Not changed (owner's rule): the server still writes the visit the phone  
+sends: a transfer the driver takes out on purpose is taken out, also one  
+whose receipt was already credited (pending owner decision: refuse it).  
+Tests: tests/test_v129_103_visitas_reabiertas.py and  
+tests/data/reparto_v129_103.js (tag distri_v129_103).

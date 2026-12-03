@@ -85,7 +85,11 @@
     return stop.order_amount || 0;
   }
   // «Le toca pagar»: what the order still owes, minus what he returns now
-  // and (19.0.1.129.79) the credit notes he gives, «a confirmar» included
+  // and (19.0.1.129.79) the credit notes he gives, «a confirmar» included.
+  // 19.0.1.129.103: for a visit already saved the server sends `v2_due` as it
+  // was before the visit (models/reparto_v2.py _distri_v2_due_before_visit):
+  // the residual of now already had this visit's returns and money off, and
+  // taking the returns off here again left «Le toca pagar» too low.
   function dueOf(stop, d) {
     return Math.max(round2(dueBase(stop) - APP.returnsAmount(stop, d ? d.returns : []) - creditsAmount(d)), 0);
   }
@@ -226,7 +230,7 @@
           // this order: the visit's return, the way it always was
           d.returns.push({ uuid: item.uuid, line_id: line.id, qty: q, reason: note });
           d.nc = null;
-          d.auto = d.pay === "cash" || d.pay === "transfer" || d.pay === "mixed";
+          d.auto = autoOn(stop, d);
           return "";
         }
         item.amount = top;
@@ -237,7 +241,7 @@
     if (!(item.amount > 0)) return "Poné el importe.";
     d.credits.push(item);
     d.nc = null;
-    d.auto = d.pay === "cash" || d.pay === "transfer" || d.pay === "mixed";
+    d.auto = autoOn(stop, d);
     return "";
   }
   function shortOf(stop, d) {
@@ -268,6 +272,29 @@
     if (APP.redOf(stop)) return "Cliente en rojo: seguí los pasos de la pantalla.";
     if (APP.needsArrival(stop)) return "Primero tocá «Llegué».";
     return "";
+  }
+
+  // 19.0.1.129.103: the visit already saved carries money of its own (cash
+  // or a transfer). The order then reads «paid» because of this very visit:
+  // the screen keeps saying what it had to collect, not «Ya está pagado».
+  function ownMoney(stop) {
+    var v = APP.visitOf(stop);
+    return !!v && v.outcome === "delivered" && ((v.cash || 0) > 0 || v.transfer === "yes");
+  }
+  // After the block «¿Devolvió algo?» changes, the amounts follow what is due
+  // by themselves only on a visit never saved with money. On one already
+  // saved (19.0.1.129.103) the cash and the transfer stay as the driver left
+  // them until he changes them himself: a transfer with its receipt already
+  // at the company is not rewritten because a return was added or removed.
+  function autoOn(stop, d) {
+    return !ownMoney(stop) && (d.pay === "cash" || d.pay === "transfer" || d.pay === "mixed");
+  }
+  // the transfer of the visit already saved that this edit takes out, or null
+  function droppedTransfer(stop, d) {
+    var v = APP.visitOf(stop);
+    if (!v || v.outcome !== "delivered" || v.transfer !== "yes" || !(v.transfer_amount > 0)) return null;
+    if (d.outcome === "delivered" && d.transfer === "yes" && d.transfer_amount > 0) return null;
+    return { amount: v.transfer_amount, receipt: !!(v.receipt_photo || v.thumb) };
   }
 
   function modeOf(stop, v) {
@@ -334,6 +361,11 @@
   function shortHtml(stop, d) {
     if (!d.pay || d.pay === "already" || d.pay === "none") return "";
     var short = shortOf(stop, d);
+    // 19.0.1.129.103: an edited visit keeps its amounts; say when they are over
+    if (short < -1 && ownMoney(stop)) {
+      return '<div class="small red-text v2short">Son ' + money(-short) + " más de lo que le toca pagar: " +
+        "revisá el efectivo y la transferencia.</div>";
+    }
     if (short <= 1) return "";
     return '<div class="small red-text v2short">Faltan ' + money(short) + ": " +
       (stop.v2_exempt ? "quedan a cuenta del cliente (tiene cuenta corriente). Se avisa al vendedor."
@@ -431,7 +463,7 @@
   function visitHtml(stop) {
     var d = draftFor(stop);
     refill(stop, d);
-    var due = dueOf(stop, d), paid = !!stop.payments_paid;
+    var due = dueOf(stop, d), paid = !!stop.payments_paid && !ownMoney(stop);
     var nd = d.outcome === "not_delivered";
     var ret = APP.returnsAmount(stop, d.returns), nc = creditsAmount(d);
     var out = '<div class="head"><a class="back" href="#visitas">‹ Visitas</a><h1>' + h(stop.name) + "</h1>" +
@@ -524,11 +556,15 @@
     else { d.already_paid = false; d.to_confirm = false; d.no_payment = false; }
     var short = d.pay === "already" || d.pay === "none" ? 0 : shortOf(stop, d);
     if (d.nc) return APP.toast("Terminá lo que estás cargando: «Agregar» o «Cancelar».", true);
-    var credited = creditsAmount(d);
+    var credited = creditsAmount(d), dropped = droppedTransfer(stop, d);
     var text = stop.name + ": " + (d.returns.length ? "devolvió " + money(APP.returnsAmount(stop, d.returns)) :
       "entregó todo") + (credited ? ", nota de crédito − " + money(credited) + " (a confirmar)" : "") + ", " +
       payText(stop, d) + "." +
-      (short > 1 ? " Faltan " + money(short) + (stop.v2_exempt ? ": quedan a cuenta del cliente." : ": quedan a tu cargo.") : "");
+      (short > 1 ? " Faltan " + money(short) + (stop.v2_exempt ? ": quedan a cuenta del cliente." : ": quedan a tu cargo.") : "") +
+      // 19.0.1.129.103: never drop a transfer already saved without saying so
+      (dropped ? " OJO: esta visita tenía una transferencia de " + money(dropped.amount) +
+        (dropped.receipt ? " con comprobante" : "") + " y ahora queda SIN transferencia. Si el cliente transfirió, " +
+        "tocá «Volver» y cargala de nuevo." : "");
     APP.askConfirm({
       title: "¿Guardar la visita?", ok: "Sí, guardar", text: text,
       onOk: function () {
@@ -971,7 +1007,7 @@
           // the ones decided at the settlement stay (the server keeps them)
           d.credits = d.credits.filter(ncDecided);
           if (d.credits.length) d.returns_answer = "yes";
-          d.auto = d.pay === "cash" || d.pay === "transfer" || d.pay === "mixed";
+          d.auto = autoOn(stop, d);
           refill(stop, d);
         } else {
           d.returns_answer = "yes";
@@ -989,11 +1025,11 @@
     } else if (a === "nc-del") {
       var gone = d.credits[+v];
       if (gone && !ncDecided(gone)) d.credits.splice(+v, 1);
-      d.auto = d.pay === "cash" || d.pay === "transfer" || d.pay === "mixed";
+      d.auto = autoOn(stop, d);
       refill(stop, d);
     } else if (a === "ret-del") {
       d.returns.splice(+v, 1);
-      d.auto = d.pay === "cash" || d.pay === "transfer" || d.pay === "mixed";
+      d.auto = autoOn(stop, d);
       refill(stop, d);
     } else if (a === "nc-add") {
       var why = ncAdd(stop, d);
@@ -1079,7 +1115,7 @@
   // for tests (tests/data/reparto_v129_28.js)
   window.RepartoV2 = { dueOf: dueOf, shortOf: shortOf, home: function () { return home; },
                        creditsAmount: creditsAmount, ncAdd: ncAdd,
-                       blockedReason: blockedReason,
+                       blockedReason: blockedReason, droppedTransfer: droppedTransfer,
                        fetchHome: fetchHome, postOrder: postOrder, save: save, setHome: function (x) { home = x; } };
   if (route()) { routeApplied(); APP.rerender(); }
 })();

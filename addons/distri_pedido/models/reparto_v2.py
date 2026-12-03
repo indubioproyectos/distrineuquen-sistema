@@ -174,13 +174,32 @@ class DistriRouteStopRepartoV2(models.Model):
                 max(self.order_amount or 0.0, 0.0),
                 data.get("payments_due", self.order_amount) or 0.0)
             due = round(max(due, 0.0), 2)
-            data.update({"v2_due": due, "v2_exempt": self.partner_id._distri_v2_exempt()})
             # what is due before any visit: never rewritten once visited
             stop = self.sudo()
-            if stop.state == "pending" and (not stop.v2_due_known
-                                            or abs(stop.v2_due_at_download - due) > 0.005):
-                stop.write({"v2_due_at_download": due, "v2_due_known": True})
+            if stop.state == "pending":
+                if not stop.v2_due_known or abs(stop.v2_due_at_download - due) > 0.005:
+                    stop.write({"v2_due_at_download": due, "v2_due_known": True})
+            else:
+                due = stop._distri_v2_due_before_visit()
+            data.update({"v2_due": due, "v2_exempt": self.partner_id._distri_v2_exempt()})
         return data
+
+    def _distri_v2_due_before_visit(self):
+        """19.0.1.129.103: `v2_due` of a stop already visited, for a phone
+        that downloads the route again (the route reopened, «Actualizar la
+        ruta», another phone). Never the residual now: the visit's own
+        returns («Devolución informada»), its cash «a rendir» and its
+        credited receipt already lowered it, and the phone takes the visit's
+        returns and credit notes off `v2_due` itself (app5.js `dueOf`), so a
+        visit opened and saved again counted them twice. It is the base of
+        `_distri_v2_due`, the amount the charges are computed from: the
+        snapshot taken before the visit or, without one, the order."""
+        self.ensure_one()
+        stop = self.sudo()
+        base = max(stop.order_amount or 0.0, 0.0)
+        if stop.v2_due_known:
+            base = min(base, max(stop.v2_due_at_download or 0.0, 0.0))
+        return round(base, 2)
 
     @api.model
     def _distri_cron_paid_to_confirm(self, now=None):
