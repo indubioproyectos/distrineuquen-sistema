@@ -1110,6 +1110,7 @@ class DistriRouteStop(models.Model):
         partner = self.partner_id
         ship = self.shipping_partner_id or partner
         lines = order.order_line.filtered(lambda l: not l.display_type and l.product_uom_qty)
+        location = ship._distri_location()
         return {
             "id": self.id,
             "seq": self.sequence,
@@ -1161,12 +1162,16 @@ class DistriRouteStop(models.Model):
             # 19.0.1.120.0: «Ver cuenta» (a wholesale customer's account
             # stays with administración, _app_account_visible)
             "account": self._app_account_visible(),
+            # 19.0.1.129.105: «Cómo llegar» and the state of the location,
+            # from the one resolver (models/ubicacion.py); the phone only
+            # draws them, so the links work without signal
+            "location": self._app_location(location),
             "customer": {
-                "lat": ship.partner_latitude or None,
-                "lng": ship.partner_longitude or None,
-                "location_by": ship.distri_location_user_id.name or "",
-                "location_date": fields.Datetime.to_string(ship.distri_location_date)
-                if ship.distri_location_date else "",
+                "lat": location["lat"],
+                "lng": location["lng"],
+                "location_by": location["por"],
+                "location_date": fields.Datetime.to_string(location["fecha"])
+                if location["fecha"] else "",
                 "days": ship.distri_delivery_days or "",
                 "hours": ship.distri_delivery_hours or "",
                 "note": ship.distri_driver_note or "",
@@ -1192,6 +1197,14 @@ class DistriRouteStop(models.Model):
             "red": self._distri_red_payload(),
             "visit": self._app_visit() if self.state != "pending" else None,
         }
+
+    @staticmethod
+    def _app_location(loc):
+        """The stop's location for the driver app (`loc`: the resolver's
+        dict): state, point and links. estado: confirmada / a_confirmar /
+        dudosa / sin_ubicacion."""
+        return {"estado": loc["estado"], "lat": loc["lat"], "lng": loc["lng"],
+                "nav": loc["nav_url"], "map": loc["map_url"], "search": loc["search_url"]}
 
     def _app_parcel(self):
         """Parcel stop: the driver takes it to the bus terminal."""

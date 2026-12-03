@@ -364,13 +364,15 @@ class Contactos(http.Controller):
         if modo != "todo":
             return values
         entrega = p.child_ids.filtered(lambda c: c.type == "delivery")[:1]
+        loc = p._distri_location()
         values.update({
             "codigo": p.ref or "",
             "cuit": p.vat or "",
             "email": p.email or "",
             "telefono": p.phone or "",
-            "lat": ("%.6f" % p.partner_latitude) if p.partner_latitude else "",
-            "lng": ("%.6f" % p.partner_longitude) if p.partner_longitude else "",
+            # 19.0.1.129.105: the point of the one resolver (models/ubicacion.py)
+            "lat": ("%.6f" % loc["lat"]) if loc["has_point"] else "",
+            "lng": ("%.6f" % loc["lng"]) if loc["has_point"] else "",
             "dias": [d for d in (p.distri_delivery_days or "").split(",") if d],
             "horarios": p.distri_delivery_hours or "",
             "nota_reparto": p.distri_driver_note or "",
@@ -464,10 +466,7 @@ class Contactos(http.Controller):
         if modo == "todo":
             values.update(self._opciones(partner))
             p = partner.sudo()
-            values["mapa"] = ""
-            if p.partner_latitude or p.partner_longitude:
-                from ..models.datos_entrega import maps_url
-                values["mapa"] = maps_url(p.partner_latitude, p.partner_longitude)
+            values["mapa"] = p._distri_location()["map_url"]
         return self._render("distri_pedido.contactos_editar", values, status=status, parent=here)
 
     @http.route("/clientes/<int:partner_id>/editar", type="http", auth="user",
@@ -527,6 +526,12 @@ class Contactos(http.Controller):
         entrega = valores.pop("_entrega", None)
         p = partner.sudo()
         cambios = []
+        # 19.0.1.129.105: the coordinates go to the customer's «Ubicación»
+        # (models/ubicacion.py), confirmed by the office; the contact's own
+        # fields are only cleared, never written
+        lat, lng = valores.pop("partner_latitude", 0.0), valores.pop("partner_longitude", 0.0)
+        if self._guardar_ubicacion(p, lat, lng):
+            cambios.append("Ubicación")
         for key in list(valores):
             current = p[key]
             new = valores[key]
@@ -546,17 +551,39 @@ class Contactos(http.Controller):
                 continue
             if (current or False) == (new or False):
                 valores.pop(key)
-        if {"partner_latitude", "partner_longitude"} & set(valores):
-            valores.update({"distri_location_user_id": request.env.user.id,
-                            "distri_location_date": fields.Datetime.now()})
         with request.env.cr.savepoint():
             if valores:
                 partner.write(valores)
-                cambios += [p._fields[k].string for k in valores
-                            if k not in ("distri_location_user_id", "distri_location_date")]
+                cambios += [p._fields[k].string for k in valores]
             if entrega is not None and self._guardar_entrega(partner, entrega):
                 cambios.append("Dirección de entrega")
         return sorted(set(cambios))
+
+    @staticmethod
+    def _guardar_ubicacion(p, lat, lng):
+        """The form's latitude / longitude: a new point confirms the
+        location; both empty clear it. True when something changed."""
+        from ..models.ubicacion import has_point
+        actual = p._distri_location()
+        if has_point(lat, lng):
+            # the point the form showed, saved again, changes nothing (an
+            # approximate location is not confirmed by editing the phone)
+            if actual["has_point"] and round(actual["lat"], 6) == round(lat, 6) and \
+                    round(actual["lng"], 6) == round(lng, 6):
+                return False
+            request.env["distri.ubicacion"]._distri_set(
+                p, lat, lng, "alta", "administracion", user=request.env.user)
+            return True
+        if not actual["has_point"]:
+            return False
+        own = request.env["distri.ubicacion"].sudo().search([("partner_id", "=", p.id)], limit=1)
+        if own:
+            own.write({"latitude": 0.0, "longitude": 0.0, "confianza": "a_elegir",
+                       "fuente": "administracion", "fecha": fields.Datetime.now(),
+                       "user_id": request.env.user.id})
+        if p.partner_latitude or p.partner_longitude:
+            p.write({"partner_latitude": 0.0, "partner_longitude": 0.0})
+        return True
 
     def _guardar_entrega(self, partner, entrega):
         """The delivery address (a child contact of type «delivery»), as the

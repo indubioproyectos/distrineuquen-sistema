@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+  <!-- 19.0.1.129.105 («Ubicaciones»): the customer's location (models/ubicacion.py,
+       one resolver) as the office and the sellers see it. -->
+
+  <!-- The customer card's row: «Ubicación confirmada · Ver en el mapa · Cómo
+       llegar». `ub`: res.partner._distri_location_card(). The same markup is
+       drawn by nueva_venta.js (pintarUbicacion) from the same dict. -->
+  <template id="ubicacion_fila" name="Ubicación: fila de la ficha del cliente">
+    <div t-att-class="'dn-ubic dn-ubic--%s' % ub['estado']" data-ubicacion="" t-att-data-estado="ub['estado']">
+      <t t-call="distri_pedido.dn_icon"><t t-set="i" t-value="'pin'"/></t>
+      <span class="dn-ubic__estado" t-esc="ub['rotulo']"/>
+      <span class="dn-ubic__sp"></span>
+      <t t-if="ub['map_url']">
+        <a class="dn-link" t-att-href="ub['map_url']" target="_blank" rel="noopener" data-ubicacion-mapa="">Ver en el mapa</a>
+        <span aria-hidden="true" class="dn-ubic__sep">·</span>
+        <a class="dn-link" t-att-href="ub['nav_url']" target="_blank" rel="noopener" data-ubicacion-llegar="">Cómo llegar</a>
+      </t>
+      <a t-elif="ub['search_url']" class="dn-link" t-att-href="ub['search_url']" target="_blank" rel="noopener"
+         data-ubicacion-buscar="">Buscar la dirección en Maps</a>
+    </div>
+  </template>
+
+  <!-- Backend: «Ubicaciones de clientes» (administración) -->
+  <record id="ubicacion_view_list" model="ir.ui.view">
+    <field name="name">distri.ubicacion.list</field>
+    <field name="model">distri.ubicacion</field>
+    <field name="arch" type="xml">
+      <list decoration-success="estado == 'confirmada'" decoration-warning="estado == 'a_confirmar'"
+            decoration-muted="estado in ('dudosa', 'sin_ubicacion')">
+        <field name="partner_id"/>
+        <field name="estado"/>
+        <field name="confianza" optional="hide"/>
+        <field name="latitude" optional="show"/>
+        <field name="longitude" optional="show"/>
+        <field name="fuente"/>
+        <field name="fecha"/>
+        <field name="user_id" optional="show"/>
+        <field name="map_url" widget="url" string="Mapa" text="Ver en el mapa" optional="show"/>
+      </list>
+    </field>
+  </record>
+
+  <record id="ubicacion_view_form" model="ir.ui.view">
+    <field name="name">distri.ubicacion.form</field>
+    <field name="model">distri.ubicacion</field>
+    <field name="arch" type="xml">
+      <form>
+        <sheet>
+          <group>
+            <group>
+              <field name="partner_id"/>
+              <field name="estado"/>
+              <field name="confianza"/>
+              <field name="fuente"/>
+            </group>
+            <group>
+              <field name="latitude"/>
+              <field name="longitude"/>
+              <field name="fecha"/>
+              <field name="user_id"/>
+              <field name="map_url" widget="url" text="Ver en el mapa"/>
+              <field name="nav_url" widget="url" text="Cómo llegar"/>
+            </group>
+          </group>
+        </sheet>
+        <chatter/>
+      </form>
+    </field>
+  </record>
+
+  <record id="ubicacion_view_search" model="ir.ui.view">
+    <field name="name">distri.ubicacion.search</field>
+    <field name="model">distri.ubicacion</field>
+    <field name="arch" type="xml">
+      <search>
+        <field name="partner_id"/>
+        <field name="fuente"/>
+        <filter name="confirmada" string="Confirmada" domain="[('estado', '=', 'confirmada')]"/>
+        <filter name="a_confirmar" string="A confirmar" domain="[('estado', '=', 'a_confirmar')]"/>
+        <filter name="dudosa" string="Dudosa" domain="[('estado', '=', 'dudosa')]"/>
+        <filter name="sin_ubicacion" string="Sin ubicación" domain="[('estado', '=', 'sin_ubicacion')]"/>
+        <group>
+          <filter name="por_estado" string="Estado" context="{'group_by': 'estado'}"/>
+          <filter name="por_fuente" string="Fuente" context="{'group_by': 'fuente'}"/>
+        </group>
+      </search>
+    </field>
+  </record>
+
+  <record id="ubicacion_action" model="ir.actions.act_window">
+    <field name="name">Ubicaciones de clientes</field>
+    <field name="res_model">distri.ubicacion</field>
+    <field name="view_mode">list,form</field>
+  </record>
+
+  <menuitem id="menu_ubicaciones" name="Ubicaciones de clientes" parent="menu_reparto_root"
+            action="ubicacion_action" sequence="38" groups="distri_pedido.grupo_administracion"/>
+</odoo>

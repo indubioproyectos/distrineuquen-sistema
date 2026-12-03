@@ -1,7 +1,7 @@
 {
     "name": "Distri Neuquen - Toma de pedidos",
     "summary": "Carga de pedidos en una sola pantalla, sin login",
-    "version": "19.0.1.129.103",
+    "version": "19.0.1.129.105",
     "license": "LGPL-3",
     # Per-version notes: CHANGELOG.md (Odoo 19 ignores a manifest over
     # 102,400 characters, so they must not grow here again).
@@ -26,7 +26,7 @@
              "views/factura_directa.xml", "views/contactos.xml", "views/correo.xml", "views/listas.xml",
              "views/nueva_venta_planilla.xml", "views/novedades.xml",
              "views/entradas_viejas.xml", "views/venta_flexible.xml",
-             "views/deuda_alerta.xml"],
+             "views/deuda_alerta.xml", "views/ubicacion.xml"],
     "assets": {
         "web.assets_frontend_lazy": [
             "distri_pedido/static/src/js/cache_buster.js",

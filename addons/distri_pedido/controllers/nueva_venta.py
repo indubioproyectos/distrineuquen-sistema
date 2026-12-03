@@ -310,8 +310,20 @@ class NuevaVenta(http.Controller):
                 # «Punto de venta / Entregar en» (models/punto_venta.py)
                 "telefono": socio.phone or socio.commercial_partner_id.phone or "",
                 "wa_url": self._wa_url(socio),
-                "puntos": request.env["sale.order"]._distri_puntos_de_venta(
-                    cliente, request.env.company)}
+                "puntos": self._puntos_con_ubicacion(cliente),
+                # 19.0.1.129.105: «Ubicación confirmada · Ver en el mapa ·
+                # Cómo llegar» (models/ubicacion.py, one resolver)
+                "ubicacion": socio._distri_location_card()}
+
+    @staticmethod
+    def _puntos_con_ubicacion(cliente):
+        """The points of sale, each with its location row (the card shows
+        the one of the point chosen)."""
+        pv = request.env["sale.order"]._distri_puntos_de_venta(cliente, request.env.company)
+        Partner = request.env["res.partner"].sudo()
+        for punto in pv["puntos"]:
+            punto["ubicacion"] = Partner.browse(punto["id"])._distri_location_card()
+        return pv
 
     @staticmethod
     def _wa_url(socio):

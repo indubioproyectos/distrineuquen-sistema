@@ -241,16 +241,12 @@ class SaleOrderCustomerNotice(models.Model):
             "distri_customer_location_date": now,
             "distri_customer_location_order_id": self.id,
         }
-        main = not contact._distri_has_location()
-        if main:
-            # nothing to protect: without a location the driver has nothing
-            vals.update({
-                "partner_latitude": lat,
-                "partner_longitude": lng,
-                "distri_location_user_id": False,
-                "distri_location_date": now,
-            })
         contact.write(vals)
+        # 19.0.1.129.105: without a location the driver has nothing, so the
+        # customer's pin becomes his «Ubicación», «A confirmar» (never the
+        # contact's own fields; a location he already has is not replaced)
+        main = bool(self.env["distri.ubicacion"]._distri_set(
+            contact, lat, lng, "media", "cliente", only_if_better=True))
         url = maps_url(lat, lng)
         self._distri_customer_log(Markup(
             'Mandó la ubicación de su negocio desde el celular (±%d m): '

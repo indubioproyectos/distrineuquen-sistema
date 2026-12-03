@@ -343,8 +343,10 @@ class ResPartnerContactos(models.Model):
         if "sin_wa" in filtros:
             domain.append(("distri_whatsapp", "in", (False, "")))
         if "sin_gps" in filtros:
+            # 19.0.1.129.105: nor a point in his «Ubicación» (models/ubicacion.py)
             domain += [("partner_latitude", "in", (False, 0.0)),
-                       ("partner_longitude", "in", (False, 0.0))]
+                       ("partner_longitude", "in", (False, 0.0)),
+                       ("distri_ubicacion_ids", "not any", [("estado", "!=", "sin_ubicacion")])]
         if "mayorista" in filtros:
             domain += ["|", ("distri_lista_oculta", "=", True), ("distri_es_mayorista", "=", True)]
         words = palabras(q)

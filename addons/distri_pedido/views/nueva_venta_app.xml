@@ -109,6 +109,8 @@
         </div>
         <p class="nv-ficha-cli__l" id="nv-punto-txt"></p>
         <p class="nv-ficha-cli__err" id="nv-punto-err" role="alert" hidden="hidden">Elegí el punto de venta para seguir.</p>
+        <!-- 19.0.1.129.105: the location row (DN.ubicacion, models/ubicacion.py) -->
+        <div id="nv-ubicacion" hidden="hidden"></div>
       </div>
       <!-- 19.0.1.129.80: his debt («sirena roja», DN.deuda) -->
       <div class="nv-deuda" id="nv-deuda" hidden="hidden" aria-live="polite"></div>

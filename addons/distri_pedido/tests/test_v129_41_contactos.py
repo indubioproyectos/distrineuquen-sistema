@@ -296,8 +296,10 @@ class TestV12941Contactos(V12941Mixin, AccountTestInvoicingHttpCommon):
         self.assertEqual(k.distri_whatsapp, "+5492994222444")
         self.assertTrue(k.phone)
         self.assertEqual((k.street, k.city), ("Mitre 99", "Neuquén"))
-        self.assertAlmostEqual(k.partner_latitude, -38.951234, places=6)
-        self.assertEqual(k.distri_location_user_id, self.admin)
+        # 19.0.1.129.105: the point goes to his «Ubicación», confirmed by the office
+        loc = k._distri_location()
+        self.assertEqual((loc["estado"], loc["lat"], loc["fuente"], loc["por"]),
+                         ("confirmada", -38.951234, "administracion", self.admin.name))
         self.assertEqual(k.distri_delivery_days, "0,2,4")
         self.assertEqual(k.distri_delivery_hours, "08:00-12:30;17:00-20:30")
         self.assertEqual(k.distri_driver_note, "Timbre roto")

@@ -445,11 +445,10 @@ class SaleOrderNuevaVenta(models.Model):
         if contact.distri_generic_partner:
             return ""
         url = maps_url(lat, lng)
-        main = not contact._distri_has_location()
-        if main:
-            contact.write({"partner_latitude": lat, "partner_longitude": lng,
-                           "distri_location_user_id": self.env.user.id,
-                           "distri_location_date": fields.Datetime.now()})
+        # 19.0.1.129.105: into the customer's «Ubicación» (models/ubicacion.py)
+        # as «A confirmar», only when he has none; never the contact
+        main = bool(self.env["distri.ubicacion"]._distri_set(
+            contact, lat, lng, "media", "nueva_venta", user=self.env.user, only_if_better=True))
         from markupsafe import Markup
         contact.message_post(body=Markup(
             '%s registró la ubicación del comercio en «Nueva venta» (%s, ±%d m): '

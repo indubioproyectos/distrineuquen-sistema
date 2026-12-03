@@ -743,7 +743,21 @@
               <field name="distri_whatsapp_date"/>
               <field name="distri_whatsapp_user_id"/>
             </group>
-            <group string="Ubicación exacta">
+            <!-- 19.0.1.129.105: the location every screen reads (models/ubicacion.py) -->
+            <group string="Ubicación (la que usan las pantallas)" colspan="2">
+              <field name="distri_ubicacion_ids" nolabel="1" colspan="2" readonly="1">
+                <list>
+                  <field name="estado"/>
+                  <field name="latitude"/>
+                  <field name="longitude"/>
+                  <field name="fuente"/>
+                  <field name="fecha"/>
+                  <field name="user_id"/>
+                  <field name="map_url" widget="url" text="Ver en el mapa"/>
+                </list>
+              </field>
+            </group>
+            <group string="Ubicación cargada en el contacto (antes de 129.105)">
               <field name="partner_latitude"/>
               <field name="partner_longitude"/>
               <field name="distri_location_user_id"/>

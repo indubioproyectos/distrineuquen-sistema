@@ -316,12 +316,10 @@ class DistriSyncEvent(models.Model):
                 raise UserError("Ubicación inválida.")
             if not (-90 <= lat <= 90 and -180 <= lng <= 180):
                 raise UserError("Ubicación inválida.")
-            vals.update({
-                "partner_latitude": lat,
-                "partner_longitude": lng,
-                "distri_location_user_id": user.id,
-                "distri_location_date": captured,
-            })
+            # 19.0.1.129.105 (owner): the driver's «Confirmar ubicación» /
+            # «Usar dónde estoy» at the door confirms the location, in the
+            # customer's «Ubicación» (models/ubicacion.py), never the contact
+            self.env["distri.ubicacion"]._distri_set(partner, lat, lng, "alta", "chofer", user=user)
         if "days" in payload:
             vals["distri_delivery_days"] = normalize_days(payload.get("days")) or False
         if "hours" in payload:

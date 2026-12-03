@@ -353,3 +353,19 @@ body.dn-has-foot #dn-toast{--dn-toast-b:160px}
 .dn-deuda__chip{white-space:normal}
 .dn-deuda__link{min-height:36px;font-size:14px}
 .dn-deuda__link:disabled{opacity:.5}
+/* 19.0.1.129.105 («Ubicaciones»): the customer card's location row
+   (views/ubicacion.xml ubicacion_fila, nueva_venta.js pintarUbicacion).
+   Each colour carries its word: never colour alone. */
+.dn-ubic{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;min-height:44px;margin-top:4px;
+  padding-top:8px;border-top:1px solid var(--dn-line,#dde3ec)}
+.dn-ubic .dn-i{flex:none;width:20px;height:20px}
+.dn-ubic__estado{font-size:13px;line-height:16px;font-weight:700;border-radius:999px;padding:4px 10px}
+.dn-ubic__sp{flex-grow:1}
+.dn-ubic__sep{color:var(--dn-muted)}
+.dn-ubic .dn-link{min-height:44px;display:inline-flex;align-items:center;font-weight:700}
+.dn-ubic--confirmada .dn-i{color:#00675a}
+.dn-ubic--confirmada .dn-ubic__estado{background:#e3f4ef;color:#00675a}
+.dn-ubic--a_confirmar .dn-i{color:#8a4300}
+.dn-ubic--a_confirmar .dn-ubic__estado{background:#fff1e3;color:#8a4300}
+.dn-ubic--dudosa .dn-i,.dn-ubic--sin_ubicacion .dn-i{color:#5b6b80}
+.dn-ubic--dudosa .dn-ubic__estado,.dn-ubic--sin_ubicacion .dn-ubic__estado{background:#eef2f6;color:#4a5a6e}

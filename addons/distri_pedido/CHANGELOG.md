@@ -2305,3 +2305,65 @@ sends: a transfer the driver takes out on purpose is taken out, also one
 whose receipt was already credited (pending owner decision: refuse it).  
 Tests: tests/test_v129_103_visitas_reabiertas.py and  
 tests/data/reparto_v129_103.js (tag distri_v129_103).
+
+## 19.0.1.129.105
+
+«Ubicaciones» and «Cómo llegar» (owner's decisions of 03/12/2026, mockups
+FtctT3VHkR9L3hgxw1Zcjr, pre-build review revision-fable-2026-12-03).  
+(1) models/ubicacion.py: new model `distri.ubicacion` («Ubicaciones de  
+clientes», Reparto menu, administración): one row per customer or delivery  
+address with the point, `confianza` (alta / media / baja / a_elegir), the  
+derived `estado` (Confirmada / A confirmar / Dudosa / Sin ubicación),  
+`fuente`, last update and who; history in its chatter. The contact's own  
+`partner_latitude` / `partner_longitude` are no longer written by any screen  
+(a point already there is read as confirmed until the contact gets an  
+«Ubicación» of its own; the contact form can only clear it).  
+(2) One resolver, `res.partner._distri_location()`, used by the driver app  
+payload (stop `location`: estado, nav, map, search; `customer.lat/lng`),  
+the «Llegué» distance flag, the customer card of «Contactos» (fichas) and  
+«Nueva venta» (phone and PC, by point of sale), the contact form and its  
+«Sin GPS» filter. Links: «Cómo llegar» =  
+`google.com/maps/dir/?api=1&destination=lat,lng&travelmode=driving&dir_action=navigate`,  
+«Ver en el mapa» = `google.com/maps/search/?api=1&query=lat,lng`; without a  
+point, the address text in Google Maps search. A child contact that is not a  
+shop of its own uses the location of the customer above it.  
+(3) Writers: the driver's «Confirmar ubicación» / «Usar dónde estoy» and the  
+office's «Guardar como ubicación del cliente» and contact form = confirmed  
+(alta); the seller's GPS in «Nueva venta» and the customer's pin from the  
+order link = «A confirmar» (media), only when there is no better location.  
+(4) Auto-confirmation, server side only (models/reparto_gps.py  
+`_distri_auto_confirm`): a delivered visit whose «Llegué» and close are both  
+good fixes (accuracy known and ±30 m or better, not «precisión baja») and  
+within 50 m of each other confirms the location at the arrival point. A  
+confirmed location is never moved by a visit.  
+(5) «Lejos del cliente» is only flagged against a confirmed location; an  
+approximate one keeps the distance but never sets `far`.  
+(6) Driver app (app3.js, app5.js, app.css): the visits list has no stop  
+numbers (owner: «porque confunde»; the header keeps «3 de 12») nor in  
+«Orden de las visitas»; each row is a `<div>` holding the visit link and a  
+48px «Cómo llegar» button coloured by state (green Confirmada, orange A  
+confirmar with «≈», grey Dudosa, grey dashed and disabled Sin ubicación),  
+with a legend; a long press on the button never starts the drag. Inside the  
+stop (Llegué, the visit of v1 and v2): the band «Ubicación confirmada» /  
+«Ubicación aproximada» (amber: «Marcá «Llegué» en la puerta y cerrá la visita  
+al irte: así queda confirmada») / «Ubicación dudosa» / «Sin ubicación  
+guardada · buscá por la dirección», with «Cómo llegar» or «Buscar la  
+dirección en Maps». Tapping a link sends nothing. «Ubicación y horarios»  
+opens the pin with the maps/search link.  
+(7) Driver app robustness for the trips to Google Maps (review items 1–2):  
+the visit being typed is kept per stop in `S.local.drafts` (IndexedDB, with  
+its visit_uuid and photo) shortly after each change and when the app goes to  
+the background, taken up again by the visit screen («Recuperamos lo que  
+estabas cargando») and dropped when the visit is saved (12 h at most); the  
+last screen and scroll are kept in localStorage and an app opened again  
+from the icon (start_url /reparto, no hash) goes back to them (4 h at most).  
+(8) Import: `distri.ubicacion._distri_import_rows` and  
+scripts/ubicaciones/importar_clientes.py (odoo shell) load the location map  
+(mapa-clientes-2026-12-02/clientes.json: id, lat, lng, confianza, fuente  
+only); idempotent, never replaces a location confirmed in the system; a row  
+without a point is «a elegir». Run in práctica only.  
+No migration: the new table starts empty. Tests:  
+tests/test_v129_105_ubicaciones.py and tests/data/reparto_v129_105.js (tag  
+distri_v129_105); tests/test_reparto_gps.py, test_datos_entrega.py,  
+test_v129_41_contactos.py and test_v129_35_venta.py follow the writers  
+moving to «Ubicaciones».

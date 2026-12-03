@@ -144,6 +144,34 @@
     el.innerHTML = DN.deudaHtml(d);
     el.hidden = false;
   };
+  // 19.0.1.129.105 («Ubicaciones»): the customer card's location row, the
+  // same markup as views/ubicacion.xml ubicacion_fila. `ub` comes from the
+  // server's one resolver (res.partner._distri_location_card): this only
+  // draws it, it never builds a link.
+  var PIN = '<svg class="dn-i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" ' +
+    'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 ' +
+    '19 9.5C19 14.8 12 21 12 21z"></path><circle cx="12" cy="9.5" r="2.5"></circle></svg>';
+  DN.ubicacionHtml = function (ub) {
+    if (!ub) { return ''; }
+    var h = DN.h, links = '';
+    if (ub.map_url) {
+      links = '<a class="dn-link" href="' + h(ub.map_url) + '" target="_blank" rel="noopener" data-ubicacion-mapa="">' +
+        'Ver en el mapa</a><span aria-hidden="true" class="dn-ubic__sep">·</span>' +
+        '<a class="dn-link" href="' + h(ub.nav_url) + '" target="_blank" rel="noopener" data-ubicacion-llegar="">' +
+        'Cómo llegar</a>';
+    } else if (ub.search_url) {
+      links = '<a class="dn-link" href="' + h(ub.search_url) + '" target="_blank" rel="noopener" ' +
+        'data-ubicacion-buscar="">Buscar la dirección en Maps</a>';
+    }
+    return '<div class="dn-ubic dn-ubic--' + h(ub.estado) + '" data-ubicacion="" data-estado="' + h(ub.estado) + '">' +
+      PIN + '<span class="dn-ubic__estado">' + h(ub.rotulo) + '</span><span class="dn-ubic__sp"></span>' +
+      links + '</div>';
+  };
+  DN.ubicacion = function (el, ub) {
+    if (!el) { return; }
+    el.innerHTML = DN.ubicacionHtml(ub);
+    el.hidden = !ub;
+  };
   // every alert, drawn here or by the server (/pedidos/<id>, /revisar
   // cards, whose own submit handler only prevents the default)
   doc.addEventListener('submit', function (ev) {

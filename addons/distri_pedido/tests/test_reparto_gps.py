@@ -246,9 +246,11 @@ class TestRepartoGps(RepartoMixin, AccountTestInvoicingCommon):
         with self.assertRaises(AccessError):
             good.with_user(self.driver).action_save_customer_location()
         good.action_save_customer_location()
-        self.assertAlmostEqual(self.partner.partner_latitude, NEAR["lat"], places=6)
-        self.assertAlmostEqual(self.partner.partner_longitude, NEAR["lng"], places=6)
-        self.assertEqual(self.partner.distri_location_user_id, self.env.user)
+        # 19.0.1.129.105: into the customer's «Ubicación», confirmed
+        loc = self.partner._distri_location()
+        self.assertEqual((loc["estado"], loc["lat"], loc["lng"], loc["por"]),
+                         ("confirmada", round(NEAR["lat"], 6), round(NEAR["lng"], 6), self.env.user.name))
+        self.assertEqual(self.partner.partner_latitude, 0.0)
 
     def test_purge_keeps_the_times(self):
         route = self._route_on_way()

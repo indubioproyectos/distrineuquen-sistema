@@ -831,9 +831,18 @@
       var o = sel.options && sel.options[sel.selectedIndex];
       if (sel.value && o) { $(PFX + '-domicilio').value = o.getAttribute('data-domicilio') || c.domicilio || ''; }
       $(PFX + '-punto-err').hidden = true;
+      pintarUbicacion(PFX, c, pv, sel.value);
     };
     domicilio();
     sel.onchange = domicilio;
+  }
+  // 19.0.1.129.105: «Ubicación confirmada · Ver en el mapa · Cómo llegar»
+  // of the point of sale chosen (the customer's own without a choice)
+  function pintarUbicacion(PFX, c, pv, elegido) {
+    var punto = (pv.puntos || []).filter(function (p) { return String(p.id) === String(elegido || ''); })[0];
+    if (window.DN && window.DN.ubicacion) {
+      window.DN.ubicacion($(PFX + '-ubicacion'), (punto && punto.ubicacion) || c.ubicacion || null);
+    }
   }
   function faltaPunto(PFX) {
     var sel = $(PFX + '-entrega-id');

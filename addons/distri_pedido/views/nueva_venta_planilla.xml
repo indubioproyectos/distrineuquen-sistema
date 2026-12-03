@@ -109,6 +109,8 @@
           </div>
           <span class="pl-ficha-cli__l" id="pl-punto-txt"></span>
           <p class="pl-err" id="pl-punto-err" role="alert" hidden="hidden"></p>
+          <!-- 19.0.1.129.105: the location row (DN.ubicacion, models/ubicacion.py) -->
+          <div id="pl-ubicacion" hidden="hidden"></div>
         </div>
         <!-- 19.0.1.129.80: his debt («sirena roja», DN.deuda) -->
         <div class="pl-deuda" id="pl-deuda" hidden="hidden" aria-live="polite"></div>

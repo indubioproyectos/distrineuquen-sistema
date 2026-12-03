@@ -383,8 +383,7 @@
       <dl t-if="entrega" class="dp-kv fi-kv">
         <t t-foreach="entrega" t-as="d"><dt t-esc="d[0]"/><dd t-esc="d[1]"/></t>
       </dl>
-      <a t-if="mapa" class="dn-link" t-att-href="mapa" target="_blank" rel="noopener" data-fi-mapa="">
-        <t t-call="distri_pedido.dn_icon"><t t-set="i" t-value="'pin'"/></t>Ver la ubicación en el mapa</a>
+      <t t-if="ubicacion" t-call="distri_pedido.ubicacion_fila"><t t-set="ub" t-value="ubicacion"/></t>
       <a t-if="editar_url" class="dn-btn dn-btn--outline" t-att-href="editar_url" data-dn="down" data-fi-editar="">
         <t t-call="distri_pedido.dn_icon"><t t-set="i" t-value="'doc'"/></t>Editar<t t-if="editar_parcial"> WhatsApp y domicilio</t></a>
     </section>

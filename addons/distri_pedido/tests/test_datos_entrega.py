@@ -198,10 +198,12 @@ class TestDatosEntrega(RepartoMixin, HttpCase):
         self.partner.write({"partner_latitude": 0.0, "partner_longitude": 0.0,
                             "distri_location_user_id": False, "distri_location_date": False})
         self._post({"accion": "ubicacion", "lat": "-38.9", "lng": "-68.1", "precision": "30"})
-        self.assertAlmostEqual(self.partner.partner_latitude, -38.9)
-        self.assertAlmostEqual(self.partner.partner_longitude, -68.1)
-        self.assertFalse(self.partner.distri_location_user_id)
-        self.assertTrue(self.partner.distri_location_date)
+        # 19.0.1.129.105: the pin becomes the customer's «Ubicación», «A
+        # confirmar»; the contact's own fields stay empty
+        self.assertEqual(self.partner.partner_latitude, 0.0)
+        loc = self.partner._distri_location()
+        self.assertEqual((loc["estado"], loc["lat"], loc["lng"], loc["fuente"]),
+                         ("a_confirmar", -38.9, -68.1, "cliente"))
 
     def test_inaccurate_location_is_rejected(self):
         res = self._post({"accion": "ubicacion", "lat": "-38.9", "lng": "-68.1", "precision": "420"})

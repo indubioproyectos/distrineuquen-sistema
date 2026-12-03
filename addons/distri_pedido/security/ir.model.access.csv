@@ -254,3 +254,6 @@ acceso_route_credit_gerencia,distri.route.credit gerencia,model_distri_route_cre
 acceso_route_credit_sistema,distri.route.credit sistema,model_distri_route_credit,base.group_system,1,1,1,1
 acceso_deuda_config_admin,distri.deuda.config administracion,model_distri_deuda_config,distri_pedido.grupo_administracion,1,1,1,1
 acceso_deuda_config_sistema,distri.deuda.config sistema,model_distri_deuda_config,base.group_system,1,1,1,1
+acceso_ubicacion_admin,distri.ubicacion administracion,model_distri_ubicacion,distri_pedido.grupo_administracion,1,1,1,0
+acceso_ubicacion_sistema,distri.ubicacion sistema,model_distri_ubicacion,base.group_system,1,1,1,1
+acceso_ubicacion_usuario,distri.ubicacion usuario,model_distri_ubicacion,base.group_user,1,0,0,0

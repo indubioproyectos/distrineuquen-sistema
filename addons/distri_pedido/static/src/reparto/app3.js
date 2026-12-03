@@ -1105,6 +1105,64 @@
   var ICON_NOSIGNAL = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8.8a15 15 0 0 1 20 0"></path><path d="M5 12.5a10 10 0 0 1 14 0"></path><path d="M8.5 16.4a5 5 0 0 1 7 0"></path><path d="M3 3l18 18"></path></svg>';
   var ICON_CAMERA = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h3l2-3h6l2 3h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z"></path><circle cx="12" cy="13" r="4"></circle></svg>';
   var ICON_PIN = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#0a6b5c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12z"></path><circle cx="12" cy="9" r="2.5"></circle></svg>';
+  // 19.0.1.129.105 («Ubicaciones», «Cómo llegar»): the stop's location comes
+  // from the server's one resolver (models/ubicacion.py, stop.location: estado,
+  // nav, map, search). The phone only draws it: the links are in the
+  // downloaded route, so they open without signal. Tapping one does nothing
+  // else (no GPS, no event): it only opens Google Maps.
+  var ICON_NAV = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l18-8-8 18-2-8-8-2z"></path></svg>';
+  var ICON_PIN_OFF = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12z"></path><path d="M4 4l16 16"></path></svg>';
+  var LOC_WORD = { confirmada: "Confirmada", a_confirmar: "A confirmar", dudosa: "Dudosa", sin_ubicacion: "Sin ubicación" };
+  function locOf(stop) {
+    var l = stop && stop.location;
+    if (!l || stop.parcel) return null; // an older route, or a parcel (it goes to the terminal)
+    return { estado: l.nav && LOC_WORD[l.estado] ? l.estado : "sin_ubicacion", nav: l.nav || "", map: l.map || "",
+             search: l.search || "" };
+  }
+  // the 48px «Cómo llegar» button of a row of the visits list
+  function navButton(stop) {
+    var l = locOf(stop);
+    if (!l) return "";
+    var word = LOC_WORD[l.estado];
+    if (!l.nav) {
+      return '<span class="nav sin_ubicacion" role="img" aria-disabled="true" aria-label="' +
+        h(stop.name + ": sin ubicación guardada") + '">' + ICON_PIN_OFF + "</span>";
+    }
+    return '<a class="nav ' + l.estado + '" href="' + h(l.nav) + '" target="_blank" rel="noopener" aria-label="' +
+      h("Cómo llegar a " + stop.name + " · ubicación " + word.toLowerCase()) + '">' + ICON_NAV +
+      (l.estado === "a_confirmar" ? '<i class="approx" aria-hidden="true">≈</i>' : "") + "</a>";
+  }
+  function navLegend(list) {
+    if (!list.some(function (s) { return !!locOf(s); })) return "";
+    return '<div class="nav-legend" aria-hidden="true"><span><i class="sw confirmada"></i>Confirmada</span>' +
+      '<span><i class="sw a_confirmar"></i>A confirmar</span><span><i class="sw dudosa"></i>Dudosa o sin ubicación</span></div>';
+  }
+  // inside the stop: the band «Ubicación confirmada / aproximada» and «Cómo llegar»
+  function locationBand(stop) {
+    var l = locOf(stop);
+    if (!l) return "";
+    var navLink = function (cls) {
+      return '<a class="btn nav-btn ' + cls + '" href="' + h(l.nav) + '" target="_blank" rel="noopener">' + ICON_NAV +
+        "Cómo llegar</a>";
+    };
+    if (l.estado === "confirmada") {
+      return '<div class="locband ok"><div class="lb-row">' + ICON_PIN_OK + '<b>Ubicación confirmada</b></div>' +
+        navLink("ok") + "</div>";
+    }
+    if (l.estado === "sin_ubicacion") {
+      return '<div class="locband none"><div class="lb-row">' + ICON_PIN_OFF + "<span><b>Sin ubicación guardada</b> · " +
+        "buscá por la dirección</span></div>" + (l.search ? '<a class="btn nav-btn none" href="' + h(l.search) +
+        '" target="_blank" rel="noopener">Buscar la dirección en Maps</a>' : "") + "</div>";
+    }
+    // approximate (a confirmar) or doubtful: never a «far» warning, the point
+    // itself may be the one that is off
+    var title = l.estado === "dudosa" ? "Ubicación dudosa" : "Ubicación aproximada";
+    return '<div class="locband approx ' + l.estado + '"><div class="lb-row">' + ICON_PIN_WARN + "<span><b>" + title +
+      "</b><span>Marcá «Llegué» en la puerta y cerrá la visita al irte: así queda confirmada.</span></span></div>" +
+      navLink("approx") + '<div class="lb-hint">Te lleva cerca: buscá el local por la dirección.</div></div>';
+  }
+  var ICON_PIN_OK = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#00675a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12z"></path><circle cx="12" cy="9" r="2.5"></circle></svg>';
+  var ICON_PIN_WARN = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#6b5200" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12z"></path><circle cx="12" cy="9" r="2.5"></circle></svg>';
 
   function render() {
     var y = window.scrollY;
@@ -1152,10 +1210,46 @@
     window.scrollTo(0, 0);
   }
   window.addEventListener("hashchange", function () {
+    if (draftTimer) persistDraft();
     draft = null; custDraft = null; expDraft = null;
     if (confirmState) closeConfirm();
     render(); window.scrollTo(0, 0);
+    rememberPlace();
   });
+
+  // 19.0.1.129.105 (review 03/12/2026): opened again from the icon, the app
+  // starts at /reparto with no hash. The screen and scroll of the last few
+  // hours are kept here and boot() goes back to them.
+  var RESUME_KEY = "reparto.resume", RESUME_TTL = 4 * 3600 * 1000;
+  var placeTimer = null;
+  function rememberPlace() {
+    clearTimeout(placeTimer);
+    placeTimer = null;
+    try {
+      localStorage.setItem(RESUME_KEY, JSON.stringify({ uid: S.uid, hash: String(location.hash || "").replace(/^#/, ""),
+                                                        y: Math.round(window.scrollY || 0), at: Date.now() }));
+    } catch (e) { /* no storage: nothing to restore */ }
+  }
+  function resumePlace(uid) {
+    var r = null;
+    try { r = JSON.parse(localStorage.getItem(RESUME_KEY) || "null"); } catch (e) { r = null; }
+    if (!r || typeof r.hash !== "string" || Date.now() - (r.at || 0) > RESUME_TTL) return null;
+    if (r.uid && uid && r.uid !== uid) return null;
+    if (String(location.hash || "").replace(/^#/, "")) return null; // opened on a screen of its own
+    return r;
+  }
+  window.addEventListener("scroll", function () {
+    clearTimeout(placeTimer);
+    placeTimer = setTimeout(rememberPlace, 300);
+  }, { passive: true });
+  // the draft and the place, as soon as anything changes and before the
+  // phone puts the app away (Google Maps on top, the screen off)
+  ["input", "change", "click"].forEach(function (type) {
+    document.addEventListener(type, function () { persistDraftSoon(); }, true);
+  });
+  function putAway() { if (draft) persistDraft(); rememberPlace(); }
+  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "hidden") putAway(); });
+  window.addEventListener("pagehide", putAway);
 
   // nav-up:start (tests/data/navegacion_v129_29.js runs this block)
   // 19.0.1.129.29 (#100): «Atrás» goes UP one level (see the header)
@@ -1310,8 +1404,9 @@
   }
   function viewDepart() {
     var proposed = stops().slice().sort(function (a, b) { return loadRank(b) - loadRank(a); });
-    var rows = proposed.map(function (s, i) {
-      return '<div class="visit"><div class="split"><span class="t">' + (i + 1) + " · " + h(s.name) + "</span>" +
+    var rows = proposed.map(function (s) {
+      // 19.0.1.129.105 (owner): no stop numbers in the lists, they confused the drivers
+      return '<div class="visit"><div class="split"><span class="t">' + h(s.name) + "</span>" +
         '<span class="pill">' + (s.parcels || 0) + (s.parcels === 1 ? " bulto" : " bultos") + "</span></div>" +
         '<div class="d">' + h(s.parcel ? "Encomienda · " + s.parcel.town : s.address) + "</div></div>";
     }).join("");
@@ -1470,9 +1565,11 @@
       ' </span><a class="link" href="#rechazos">Ver</a> <button class="link" data-a="dismiss">Entendido</button></div>' :
       (rejList.length ? '<a class="banner err" href="#rechazos">Cambios rechazados sin resolver: ' + rejList.length +
         " · tocá para verlos</a>" : "");
-    var cards = list.map(function (s, i) {
+    var cards = list.map(function (s) {
       var st = stopState(s), v = visitOf(s), c = customerOf(s);
-      var n = (i + 1) + " · " + h(s.name);
+      // 19.0.1.129.105 (owner): no stop number («porque confunde»); the
+      // header keeps «3 de 12»
+      var n = h(s.name);
       var detail;
       if (s.parcel && (st === "pending" || st === "dispatched")) {
         detail = parcelTag(s);
@@ -1521,11 +1618,14 @@
       if (st === "pending" && redOf(s)) pill = "EN ROJO";
       var cls = "visit" + (st !== "pending" ? " done" : "") + (grouped && st !== "pending" ? " acted" : "") +
         (s === next ? " next" : "");
-      // 19.0.1.129.48: app5.js marks the pending cards it lets the driver drag
-      return '<a class="' + cls + '" href="#visita/' + s.id + '"' + (extHook("visitAttrs", s, st) || "") + '><div class="split"><span class="t">' + n +
+      // 19.0.1.129.48: app5.js marks the pending cards it lets the driver drag.
+      // 19.0.1.129.105: the card is a <div> holding two links side by side
+      // (a link inside a link is invalid): the visit, and «Cómo llegar»
+      return '<div class="' + cls + ' vrow"' + (extHook("visitAttrs", s, st) || "") + '><a class="visit-main" href="#visita/' +
+        s.id + '"><div class="split"><span class="t">' + n +
         '</span><span class="pill ' + (st === "pending" && redOf(s) ? "red" : st) + '">' + pill + "</span></div>" +
-        detail + "</a>";
-    }).join("");
+        detail + "</a>" + navButton(s) + "</div>";
+    }).join("") + navLegend(list);
     return '<div class="head"><div class="row"><h1>Visitas</h1><div class="sub">' + done.length + " de " +
       list.length + " hechas</div></div>" +
       '<div class="bar"><span style="width:' + pct + '%"></span></div>' +
@@ -1788,7 +1888,7 @@
     return '<div class="head"><a class="back" href="#visitas">‹ Visitas</a><h1>' + h(stop.name) + "</h1>" +
       '<div class="sub">' + h([stop.address, stop.order, (stop.parcels || 0) + (stop.parcels === 1 ? " bulto" : " bultos")]
         .filter(Boolean).join(" · ")) + "</div></div>" +
-      '<div id="status">' + statusBanner() + "</div>" +
+      '<div id="status">' + statusBanner() + "</div>" + locationBand(stop) +
       packedHtml(stop) +
       '<a class="place" href="#cliente/' + stop.id + '">' + ICON_PIN +
       '<span class="txt"><b>Ubicación y horarios</b><span>' +
@@ -1805,7 +1905,47 @@
     return d.returns_answer === "none" || (d.returns_answer === "yes" && d.returns.length > 0);
   }
 
+  // 19.0.1.129.105 (review 03/12/2026): the visit being typed survives
+  // «Cómo llegar» (Google Maps on top) and Android killing the app meanwhile.
+  // It is kept per stop in S.local.drafts (IndexedDB, with its visit_uuid and
+  // photo), saved shortly after each change and when the app goes to the
+  // background; the visit screen takes it up again; saving the visit drops it.
+  var DRAFT_TTL = 12 * 3600 * 1000;
+  var draftTimer = null;
+  function persistDraft() {
+    clearTimeout(draftTimer);
+    draftTimer = null;
+    if (!S.local || !draft || !draft.stop_id) return;
+    var copy;
+    try { copy = JSON.parse(JSON.stringify(draft)); } catch (e) { return; }
+    delete copy.restored;
+    S.local.drafts = S.local.drafts || {};
+    S.local.drafts[draft.stop_id] = { at: Date.now(), d: copy };
+    saveLocal();
+  }
+  function persistDraftSoon() {
+    if (!draft) return;
+    clearTimeout(draftTimer);
+    draftTimer = setTimeout(persistDraft, 400);
+  }
+  // the kept draft of a stop (a copy, marked `restored`), or null
+  function keptDraft(stopId) {
+    var all = S.local && S.local.drafts, x = all && all[stopId];
+    if (!x) return null;
+    if (!x.d || Date.now() - (x.at || 0) > DRAFT_TTL) { delete all[stopId]; return null; }
+    var d = JSON.parse(JSON.stringify(x.d));
+    d.restored = true;
+    setTimeout(function () { toast("Recuperamos lo que estabas cargando en esta visita."); }, 0);
+    return d;
+  }
+  function dropDraft(stopId) {
+    if (draft && draft.stop_id === stopId) { clearTimeout(draftTimer); draftTimer = null; }
+    if (S.local && S.local.drafts) delete S.local.drafts[stopId];
+  }
+
   function newDraft(stop) {
+    var kept = keptDraft(stop.id);
+    if (kept) return kept;
     var v = visitOf(stop);
     if (v) return JSON.parse(JSON.stringify(v));
     return {
@@ -1831,7 +1971,8 @@
     if (needsArrival(stop)) return viewArrive(stop);
     if (!draft || draft.stop_id !== stop.id) {
       draft = newDraft(stop);
-      draft.adding = !draft.returns.length;
+      if (!draft.restored) draft.adding = !draft.returns.length;
+      delete draft.restored;
     }
     var d = draft, c = customerOf(stop), wa = whatsappOf(stop);
     var notDelivered = d.outcome === "not_delivered";
@@ -1843,7 +1984,7 @@
     var out = '<div class="head"><a class="back" href="#visitas">‹ Visitas</a><h1>' + h(stop.name) + "</h1>" +
       '<div class="sub">' + h([stop.address, stop.order, (stop.parcels || 0) + (stop.parcels === 1 ? " bulto" : " bultos")]
         .filter(Boolean).join(" · ")) + "</div></div>" +
-      '<div id="status">' + statusBanner() + "</div>" +
+      '<div id="status">' + statusBanner() + "</div>" + locationBand(stop) +
       packedHtml(stop) +
       '<a class="place" href="#cliente/' + stop.id + '">' + ICON_PIN +
       '<span class="txt"><b>Ubicación y horarios</b><span>' +
@@ -2162,6 +2303,7 @@
     };
     if (d.credits) visit.credits = d.credits;
     S.local.visits[stop.id] = visit;
+    dropDraft(stop.id);
     var payload = visitPayload(visit);
     if (gps !== undefined) payload.gps = gps;
     return saveLocal().then(function () {
@@ -2192,6 +2334,8 @@
   // --- parcel stop: dispatched at the bus terminal
 
   function newParcelDraft(stop) {
+    var kept = keptDraft(stop.id);
+    if (kept) { delete kept.restored; return kept; }
     var v = visitOf(stop);
     if (v) {
       var d = JSON.parse(JSON.stringify(v));
@@ -2268,6 +2412,7 @@
       saved_at: new Date().toISOString(), synced: false, error: null,
     };
     S.local.visits[stop.id] = visit;
+    dropDraft(stop.id);
     var payload = {
       visit_uuid: visit.visit_uuid, stop_id: stop.id, outcome: visit.outcome, reason: visit.reason,
       guide_number: visit.guide_number, cost: visit.cost, packages: visit.packages, comment: visit.comment,
@@ -2346,7 +2491,9 @@
         "Guardada")) : "Sin ubicación guardada";
     if (d.distance != null && has && d.location !== "gps") saved += " · Estás a " + fmtDistance(d.distance);
     if (d.location === "confirm") saved += " · Confirmada";
-    var map = has ? '<a class="map" target="_blank" rel="noopener" href="https://www.google.com/maps?q=' + d.lat + "," + d.lng +
+    // 19.0.1.129.105: «Ver en el mapa» shows only the pin (maps/search)
+    var map = has ? '<a class="map" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=' +
+      Number(d.lat).toFixed(6) + "," + Number(d.lng).toFixed(6) +
       '"><b>' + ICON_PIN + "</b><span>" + Number(d.lat).toFixed(5) + ", " + Number(d.lng).toFixed(5) +
       "</span><span>Abrir en el mapa</span></a>" : '<div class="map">Todavía no hay ubicación exacta.</div>';
     // sent by the customer from the order link: never replaces the one above
@@ -3236,6 +3383,8 @@
     parseMoney: parseMoney,
     reasons: REASONS,
     icons: { camera: ICON_CAMERA, check: ICON_CHECK, pin: ICON_PIN },
+    // 19.0.1.129.105: «Cómo llegar» inside the stop (app5.js's visit)
+    locationBand: locationBand,
     actions: ACTIONS,
   };
 
@@ -3259,7 +3408,13 @@
         S.outbox = (res[2] || []).filter(function (e) { return !e.uid; }).sort(byCapture);
       });
     }).then(function () {
+      var place = resumePlace(S.uid);
+      if (place && place.hash) {
+        if (NAV) NAV.replaceState({ dnFrom: null }, "", "#" + place.hash);
+        else location.replace("#" + place.hash);
+      }
       render();
+      if (place && place.y) window.scrollTo(0, place.y);
       return syncNow().then(function () { return download(false); }).then(function () {
         // the older app's events wait for the first download
         if (S.outbox.length) return syncNow();

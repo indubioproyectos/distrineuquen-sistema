@@ -776,7 +776,6 @@ class Fichas(http.Controller):
         confirmar» for administración and gerencia."""
         from ..models.cliente_provisorio import can_confirm
         from ..models.contactos import modo_edicion
-        from ..models.datos_entrega import maps_url
         from .contactos import HECHO as HECHO_CONTACTO
         env = request.env
         modo = modo_edicion(env, partner)
@@ -799,8 +798,9 @@ class Fichas(http.Controller):
             "editar_url": "/clientes/%s/editar" % p.id if modo else "",
             "editar_parcial": modo == "vendedor",
             "entrega": entrega,
-            "mapa": maps_url(p.partner_latitude, p.partner_longitude)
-            if (p.partner_latitude or p.partner_longitude) else "",
+            # 19.0.1.129.105: one row «Ubicación confirmada · Ver en el mapa ·
+            # Cómo llegar» from the one resolver (models/ubicacion.py)
+            "ubicacion": p._distri_location_card(),
             "archivado": not p.active,
             "provisorio": provisorio,
             "ok": HECHO_CONTACTO.get(hecho, ""),

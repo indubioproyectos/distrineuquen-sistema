@@ -313,6 +313,14 @@
     var d = APP.getDraft();
     if (d && d.stop_id === stop.id && d.v2) return d;
     d = APP.newDraft(stop);
+    // 19.0.1.129.105: a draft kept on the phone (Google Maps, the app
+    // killed) comes back as it was left
+    if (d.restored) {
+      delete d.restored;
+      d.v2 = true;
+      APP.setDraft(d);
+      return d;
+    }
     var v = APP.visitOf(stop);
     d.v2 = true;
     d.pay = v ? modeOf(stop, v) : null;
@@ -469,7 +477,9 @@
     var out = '<div class="head"><a class="back" href="#visitas">‹ Visitas</a><h1>' + h(stop.name) + "</h1>" +
       '<div class="sub">' + h([stop.order, (stop.parcels || 0) + (stop.parcels === 1 ? " bulto" : " bultos"),
         stop.address].filter(Boolean).join(" · ")) + "</div></div>" +
-      '<div id="status">' + APP.statusBanner() + "</div>" + APP.packedHtml(stop) +
+      '<div id="status">' + APP.statusBanner() + "</div>" +
+      // 19.0.1.129.105: «Ubicación confirmada / aproximada» and «Cómo llegar»
+      (APP.locationBand ? APP.locationBand(stop) : "") + APP.packedHtml(stop) +
       '<a class="place" href="#cliente/' + stop.id + '">' + APP.icons.pin +
       '<span class="txt"><b>Ubicación y horarios</b><span>' +
       h(APP.daysHoursText(APP.customerOf(stop)) || "Ver o cargar") + '</span></span><span class="chev">›</span></a>' +
@@ -912,6 +922,8 @@
   document.addEventListener("pointerdown", function (ev) {
     if (drag) return endDrag(false); // a second finger: no drag
     if (ev.pointerType === "mouse" && ev.button !== 0) return;
+    // 19.0.1.129.105: a long press on «Cómo llegar» is never a drag
+    if (ev.target && ev.target.closest && ev.target.closest(".nav")) return;
     var el = cardOf(ev.target);
     if (!el || !canDrag()) return;
     var d = { el: el, pointerId: ev.pointerId, x: ev.clientX, y: ev.clientY, lastY: ev.clientY, lifted: false };

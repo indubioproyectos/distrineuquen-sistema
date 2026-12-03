@@ -235,10 +235,59 @@ class DistriRouteGps(models.Model):
             acc = abs(acc) if acc is not None else 0.0
             vals.update({"latitude": lat, "longitude": lng, "accuracy": acc,
                          "low_accuracy": acc > settings["accuracy"]})
-            if ship and (ship.partner_latitude or ship.partner_longitude):
-                meters = haversine(ship.partner_latitude, ship.partner_longitude, lat, lng)
-                vals.update({"distance_m": meters, "far": meters > settings["distance"]})
-        return self.sudo().create(vals)
+            # 19.0.1.129.105: the one resolver (models/ubicacion.py); an
+            # approximate location gives the distance but never «far»: the
+            # point itself may be the one that is off
+            loc = ship._distri_location() if ship else None
+            if loc and loc["has_point"]:
+                meters = haversine(loc["lat"], loc["lng"], lat, lng)
+                vals.update({"distance_m": meters,
+                             "far": loc["estado"] == "confirmada" and meters > settings["distance"]})
+        point = self.sudo().create(vals)
+        if kind == "close_visit" and event_type == "visit" and stop:
+            point._distri_auto_confirm()
+        return point
+
+    def _distri_good_fix(self):
+        """A point good enough to confirm a location: coordinates, not purged,
+        accuracy known and ±30 m or better."""
+        from .ubicacion import AUTO_ACCURACY_M
+        self.ensure_one()
+        return bool(not self.missing and not self.purged and not self.low_accuracy
+                    and (self.latitude or self.longitude)
+                    and 0 < (self.accuracy or 0) <= AUTO_ACCURACY_M)
+
+    def _distri_auto_confirm(self):
+        """19.0.1.129.105 (owner, 03/12/2026): one good visit confirms the
+        customer's location. `self` is the close of a visit: with the stop
+        delivered, and its «Llegué» and this close both good fixes within
+        50 m of each other, the location of the delivery address becomes
+        confirmed (alta) at the arrival point. A confirmed location is never
+        moved by a visit. Server side only: the phone just sends its points."""
+        from .ubicacion import AUTO_DISTANCE_M, DELIVERED
+        self.ensure_one()
+        close, stop = self, self.stop_id
+        if not stop or stop.delivery_state not in DELIVERED or not close._distri_good_fix():
+            return False
+        arrive = self.sudo().search([("stop_id", "=", stop.id), ("kind", "=", "arrive")],
+                                    order="id desc", limit=1)
+        if not arrive or not arrive._distri_good_fix():
+            return False
+        meters = haversine(arrive.latitude, arrive.longitude, close.latitude, close.longitude)
+        if meters > AUTO_DISTANCE_M:
+            return False
+        ship = close.shipping_partner_id or close.partner_id
+        if not ship or ship.distri_generic_partner:
+            return False
+        done = self.env["distri.ubicacion"]._distri_set(
+            ship, arrive.latitude, arrive.longitude, "alta", "visita", user=close.driver_id,
+            keep_confirmed=True)
+        if done:
+            done.message_post(body="Confirmada por una visita de %s (%s): llegada y cierre a %d m, "
+                                   "precisión ±%d m." % (
+                                       close.driver_id.name or "", stop.order_id.name or "",
+                                       round(meters), round(max(arrive.accuracy, close.accuracy))))
+        return bool(done)
 
     # ---------------------------------------------------------- actions
 
@@ -256,12 +305,9 @@ class DistriRouteGps(models.Model):
         ship = self.shipping_partner_id or self.partner_id
         if not ship:
             raise UserError("El punto no tiene cliente.")
-        ship.sudo().write({
-            "partner_latitude": self.latitude,
-            "partner_longitude": self.longitude,
-            "distri_location_user_id": self.env.user.id,
-            "distri_location_date": fields.Datetime.now(),
-        })
+        # 19.0.1.129.105: into the customer's «Ubicación», never the contact
+        self.env["distri.ubicacion"]._distri_set(
+            ship, self.latitude, self.longitude, "alta", "administracion", user=self.env.user)
         self.route_id.message_post(
             body="%s guardó la ubicación de %s desde la visita (precisión ±%d m)." % (
                 self.env.user.name, ship.display_name, round(self.accuracy or 0)))

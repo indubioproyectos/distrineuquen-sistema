@@ -579,12 +579,15 @@ class TestV12935Venta(PedidoAbiertoMixin, RepartoMixin, AccountTestInvoicingHttp
         self.assertEqual(order.distri_encomienda_dni, "30111222")
         self.assertEqual(order.distri_encomienda_localidad, "Zapala")
         self.assertEqual(order.distri_contacto_nombre, "María Gómez")
-        self.assertAlmostEqual(self.cliente.partner_latitude, -38.95)
-        self.assertEqual(self.cliente.distri_location_user_id, self.vendedor)
+        # 19.0.1.129.105: into his «Ubicación», «A confirmar» (never the contact)
+        loc = self.cliente._distri_location()
+        self.assertEqual((loc["estado"], loc["lat"], loc["por"]), ("a_confirmar", -38.95,
+                                                                   self.vendedor.name))
+        self.assertFalse(self.cliente.partner_latitude)
         # a location already on file is never replaced; a bad one is not used
         order2 = self._order_of(self._post("presupuesto", lat="-38.90", lng="-68.00",
                                            precision="10"))
-        self.assertAlmostEqual(self.cliente.partner_latitude, -38.95)
+        self.assertEqual(self.cliente._distri_location()["lat"], -38.95)
         self.assertTrue(self.cliente.message_ids.filtered(
             lambda m: "no se cambió" in (m.body or "")))
         order3 = self._order_of(self._post("presupuesto", lat="-38.90", lng="-68.00",
