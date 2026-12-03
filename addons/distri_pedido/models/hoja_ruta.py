@@ -14,8 +14,8 @@ of 18/11/2026): QWeb PDF reports in views/hoja_ruta.xml.
   19.0.1.129.107 (owner, 03/12/2026): «total a pagar» is this order only;
   the previous debt is not added (the audit is not finished and drivers and
   customers read the sum as what to pay now). The customer's other unpaid
-  orders go apart, as information: order, date and amount still owed, and
-  their total (`_distri_remito_pendientes`).
+  orders go apart, as one informative line with their total
+  (`_distri_remito_pendientes`).
 
 Both print the transfer alias big (customers always ask the driver for it):
 distri_pedido.alias_transferencia, the one the order page shows, and its

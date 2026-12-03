@@ -1,7 +1,7 @@
 """19.0.1.129.107 (owner, 03/12/2026): the remito's «total a pagar» is this
 order only. The customer's other unpaid orders are listed apart, as
-information, by order and date (never the invoice number), with their
-total; nothing is added to what the driver collects."""
+one line with their total (never the invoice number); nothing is added
+to what the driver collects."""
 from odoo import Command
 from odoo.tests import TransactionCase, tagged
 
@@ -46,7 +46,8 @@ class TestV129107RemitoSinDeuda(RepartoMixin, TransactionCase):
         html = self.env["ir.actions.report"]._render_qweb_html(
             "distri_pedido.report_remito_pedido", order.ids)[0].decode()
         self.assertIn("Total a pagar de este pedido", html)
-        self.assertIn("Otros pedidos pendientes (informativo)", html)
+        self.assertIn("Otros pedidos pendientes:", html)
+        self.assertIn("$ 500", html)
         self.assertNotIn("debía de antes", html)
         self.assertNotIn(old_invoice.name, html)
 
