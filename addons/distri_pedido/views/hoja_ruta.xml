@@ -78,6 +78,8 @@
       .dr-mark{display:inline-block;width:38px;height:38px;line-height:38px;border-radius:8px;border:2px solid #10243f;background:#fff;color:#10243f;
         text-align:center;font-weight:bold;font-size:15px;vertical-align:middle}
       .dr-brand{display:inline-block;vertical-align:middle;margin-left:10px}
+      .dr-logo{height:46px;width:auto;vertical-align:middle}
+      .dr-brand--logo{display:block;margin:4px 0 0 0}
       .dr-brand b{display:block;font-size:17px;color:#10243f}
       .dr-brand span{color:#4b5563;font-size:11.5px}
       .dr-doc{text-align:right;padding-bottom:12px}
@@ -141,7 +143,11 @@
   </template>
 
   <template id="hoja_ruta_marca">
-    <span class="dr-mark">DN</span><span class="dr-brand"><b t-esc="co['name']"/><span t-esc="line"/></span>
+    <t t-if="co.get('logo')">
+      <img class="dr-logo" t-att-src="image_data_uri(co['logo'])" alt="Distri Neuquén"/>
+      <span class="dr-brand dr-brand--logo"><span t-esc="line"/></span>
+    </t>
+    <t t-else=""><span class="dr-mark">DN</span><span class="dr-brand"><b t-esc="co['name']"/><span t-esc="line"/></span></t>
   </template>
 
   <template id="hoja_ruta_alias">

@@ -82,6 +82,8 @@ def company_lines(env):
     whatsapp = phone_text(get(PARAM_WHATSAPP) or "")
     return {
         "name": COMPANY,
+        # 19.0.1.129.107 (owner): the brand logo in colour on every document
+        "logo": env.company.sudo().logo or False,
         "sheet": " · ".join(x for x in (phone, "WhatsApp %s" % whatsapp if whatsapp else "") if x),
         "remito": " · ".join(x for x in ("Distribuidora mayorista", "Neuquén", phone) if x),
     }
