@@ -62,7 +62,7 @@
   <!-- shared look (also the alias band of both documents) -->
   <template id="hoja_ruta_estilos">
     <style>
-      .dr{font-family:Lato,"DejaVu Sans",sans-serif;color:#111827;font-size:12px;line-height:1.35;font-weight:normal}
+      .dr{font-family:Lato,"DejaVu Sans",sans-serif;color:#1f2933;font-size:12px;line-height:1.4;font-weight:normal}
       .dr table{width:100%;border-collapse:collapse;border-spacing:0}
       /* Odoo's report CSS (Bootstrap reboot) makes cell borders appear in
          QtWebKit: the layout tables drop them explicitly */
@@ -71,29 +71,30 @@
       .dr-hdr td{vertical-align:top;padding:0}
       .dr-hdr .dr-hdr__l{width:62%}
       .dr-brand span{white-space:nowrap}
-      .dr-hdr{border-bottom:2px solid #10243f;margin-bottom:10px}
-      .dr-hdr .dr-hdr__l{padding-bottom:10px}
-      .dr-mark{display:inline-block;width:38px;height:38px;line-height:38px;border-radius:9px;background:#10243f;color:#fff;
+      .dr-hdr{border-bottom:3px solid #10243f;margin-bottom:14px}
+      .dr-hdr .dr-hdr__l{padding-bottom:12px}
+      .dr-mark{display:inline-block;width:42px;height:42px;line-height:42px;border-radius:8px;background:#10243f;color:#fff;
         text-align:center;font-weight:bold;font-size:15px;vertical-align:middle}
       .dr-brand{display:inline-block;vertical-align:middle;margin-left:10px}
-      .dr-brand b{display:block;font-size:16px}
+      .dr-brand b{display:block;font-size:17px;color:#10243f}
       .dr-brand span{color:#4b5563;font-size:11.5px}
-      .dr-doc{text-align:right;padding-bottom:10px}
-      .dr-kind{font-size:20px;font-weight:bold;letter-spacing:1px;color:#10243f}
+      .dr-doc{text-align:right;padding-bottom:12px}
+      .dr-kind{font-size:20px;font-weight:bold;letter-spacing:2px;color:#10243f}
       .dr-num{font-family:"DejaVu Sans Mono",monospace;font-size:13px;font-weight:bold}
       .dr-small{color:#4b5563;font-size:11px}
-      .dr-box{border:1px solid #d7dde4;border-radius:6px;padding:8px 10px}
+      .dr-box{border:1px solid #d7dde4;border-radius:6px;padding:8px 12px;background:#f8fafc}
       .dr-meta td{vertical-align:top;padding:0 8px 0 0;width:18%}
       .dr-meta td.wide{width:28%}
       .dr-cap{display:block;color:#4b5563;font-size:10.5px;text-transform:uppercase;letter-spacing:.5px}
       .dr-meta strong{font-size:13px}
-      .dr-alias{border:2px solid #10243f;border-radius:8px;padding:8px 14px;margin:10px 0}
-      .dr-alias span{vertical-align:baseline}
-      .dr-alias__l{font-size:11px;font-weight:bold;letter-spacing:.6px;text-transform:uppercase;color:#4b5563;margin-right:14px}
-      .dr-alias__v{font-size:30px;font-weight:bold;letter-spacing:.5px;color:#10243f;margin-right:14px}
-      .dr-alias__t{font-size:12.5px}
-      .dr-grid th,.dr-grid td{border:1px solid #9aa5b1;padding:5px 6px;text-align:left;vertical-align:top}
-      .dr-grid th{background:#eef2f6;font-size:10.5px;text-transform:uppercase;letter-spacing:.3px;font-weight:bold}
+      .dr-alias{border:2px solid #10243f;margin:12px 0}
+      .dr .dr-alias td{border-style:none;vertical-align:middle}
+      .dr-alias__l{width:19%;background:#10243f;color:#fff;padding:6px 10px;font-size:10px;font-weight:bold;letter-spacing:1px;line-height:1.3}
+      .dr-alias__r{padding:5px 14px}
+      .dr-alias__v{font-size:19px;font-weight:bold;letter-spacing:1.5px;color:#10243f;margin-right:16px;vertical-align:middle}
+      .dr-alias__t{font-size:11.5px;color:#4b5563;vertical-align:middle}
+      .dr-grid th,.dr-grid td{border:1px solid #c9d1da;padding:5px 6px;text-align:left;vertical-align:top}
+      .dr-grid th{background:#10243f;color:#fff;border-color:#10243f;font-size:10px;text-transform:uppercase;letter-spacing:.5px;font-weight:bold}
       .dr-grid{table-layout:fixed}
       .dr-grid thead{display:table-header-group}
       .dr-grid tr{page-break-inside:avoid}
@@ -106,7 +107,7 @@
       .dr-cust b{display:block}
       .dr-cust span{color:#4b5563;font-size:11.5px}
       .dr-note{font-size:11px;color:#4b5563}
-      .dr-grid tr.tot td{font-weight:bold;background:#f6f8fa}
+      .dr-grid tr.tot td{font-weight:bold;background:#eef2f6}
       .dr-grid tr.grp td{font-weight:bold;border-bottom:1px solid #9aa5b1;padding-top:6px}
       .dr-grid tr.sub td{font-style:italic}
       .dr-two td{vertical-align:top;padding:0}
@@ -116,11 +117,18 @@
       .rm .dr-hdr{margin-bottom:8px}
       .rm .dr-hdr .dr-hdr__l,.rm .dr-doc{padding-bottom:6px}
       .rm .dr-kind{font-size:17px}
-      .rm .dr-grid th,.rm .dr-grid td{padding:2px 6px;font-size:11.5px;line-height:1.25}
-      .rm .dr-alias{padding:5px 12px;margin:8px 0}
-      .rm .dr-alias__v{font-size:24px}
-      .rm-pagar td{font-size:14px}
-      .rm-pend{margin-top:6px;font-size:11.5px;color:#374151}
+      .rm .dr-grid th,.rm .dr-grid td{padding:3px 8px;font-size:11.5px;line-height:1.3;border-left-style:none;border-right-style:none}
+      .rm .dr-grid tbody tr:nth-child(even) td{background:#f8fafc}
+      .rm-foot{margin-top:8px}
+      .dr .rm-foot>tbody>tr>td{border-style:none;vertical-align:top;padding:0}
+      .dr .rm-foot>tbody>tr>td.rm-foot__l{width:55%;padding-right:16px}
+      .dr .rm-tot td{border-style:none;border-bottom:1px solid #e3e8ee;padding:3px 10px;font-size:12px}
+      .rm-tot .n{text-align:right;white-space:nowrap}
+      .dr .rm-tot tr.rm-pagar td{background:#10243f;color:#fff;font-weight:bold;font-size:14px;padding:6px 10px}
+      .rm .dr-alias{margin:10px 0 8px}
+      .rm .dr-alias__v{font-size:17px}
+      .rm-pend{font-size:11.5px;color:#4b5563;padding-top:4px}
+      .rm-pend b{color:#1f2933}
       .dr-cut{border-top:1px dashed #9aa5b1;color:#4b5563;font-size:10px;text-align:center;padding-top:2px;margin:12px 0}
     </style>
   </template>
@@ -130,7 +138,10 @@
   </template>
 
   <template id="hoja_ruta_alias">
-    <div class="dr-alias"><span class="dr-alias__l">PARA TRANSFERIR · ALIAS</span><span class="dr-alias__v" t-esc="acc['alias']"/><span class="dr-alias__t">Titular: <t t-esc="acc['holder']"/></span></div>
+    <table class="dr-alias o_ignore_layout_styling"><tr>
+      <td class="dr-alias__l">PARA TRANSFERIR · ALIAS</td>
+      <td class="dr-alias__r"><span class="dr-alias__v" t-esc="acc['alias']"/><span class="dr-alias__t">Titular: <t t-esc="acc['holder']"/></span></td>
+    </tr></table>
   </template>
 
   <!-- ================================================ Hoja de ruta y pagos -->
@@ -204,14 +215,18 @@
           <!-- 19.0.1.129.107 (owner): one plain list, no price-list headings
                or subtotals (129.71 grouping stays on the sale screens) -->
           <tr t-foreach="r['lines']" t-as="l"><td class="n" t-esc="l['qty_text']"/><td t-esc="l['product']"/><td class="n" t-esc="l['price_text']"/><td class="n" t-esc="l['subtotal_text']"/></tr>
-          <tr class="tot"><td colspan="3">Total del remito</td><td class="n" t-esc="r['total']"/></tr>
-          <tr t-if="r['paid']"><td colspan="3">Ya pagó</td><td class="n" t-esc="r['paid']"/></tr>
-          <tr class="tot rm-pagar"><td colspan="3">Total a pagar de este pedido</td><td class="n" t-esc="r['to_pay']"/></tr>
         </tbody>
       </table>
-      <!-- 19.0.1.129.107 (owner): the other unpaid orders, one line with
-           their total, apart and never added to this order -->
-      <div class="rm-pend" t-if="r['pending']['rows']">Otros pedidos pendientes: <b t-esc="r['pending']['total']"/></div>
+      <!-- 19.0.1.129.107: totals in their own box; the other unpaid orders,
+           one line with their total, apart and never added to this order -->
+      <table class="rm-foot o_ignore_layout_styling"><tr>
+        <td class="rm-foot__l"><div class="rm-pend" t-if="r['pending']['rows']">Otros pedidos pendientes: <b t-esc="r['pending']['total']"/></div></td>
+        <td><table class="rm-tot o_ignore_layout_styling">
+          <tr><td>Total del remito</td><td class="n" t-esc="r['total']"/></tr>
+          <tr t-if="r['paid']"><td>Ya pagó</td><td class="n" t-esc="r['paid']"/></tr>
+          <tr class="rm-pagar"><td>Total a pagar de este pedido</td><td class="n" t-esc="r['to_pay']"/></tr>
+        </table></td>
+      </tr></table>
       <t t-call="distri_pedido.hoja_ruta_alias"><t t-set="acc" t-value="r['account']"/></t>
       <p class="dr-legal">Mandá el comprobante de la transferencia desde la página de tu pedido. Documento no válido como factura.</p>
     </div>
