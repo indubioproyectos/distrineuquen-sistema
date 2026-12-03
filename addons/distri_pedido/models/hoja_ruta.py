@@ -352,14 +352,15 @@ class SaleOrderRemitoPrint(models.Model):
         return {"rows": rows[:limit], "more": max(len(rows) - limit, 0),
                 "total": _money(total) if invoices else ""}
 
-    def _distri_delivery_line(self, stop):
+    def _distri_delivery_line(self, stop, parcels=True):
         """«Reparto · Neuquén · Ruta 1 · Viaje 1 · Simón · 2 bultos» (never
-        the departure time)."""
+        the departure time); `parcels=False`: without the parcels (an order
+        not packed yet, 19.0.1.129.107)."""
         self.ensure_one()
         order = self.sudo()
-        parcels = parcels_text(order.distri_bultos)
+        parcels = parcels_text(order.distri_bultos) if parcels else ""
         if order.distri_entrega == "retira":
-            return "Retira en el depósito · %s" % parcels
+            return " · ".join(x for x in ("Retira en el depósito", parcels) if x)
         bits = []
         if order.distri_encomienda:
             bits.append("Encomienda · %s" % (order._distri_parcel_town() or ""))

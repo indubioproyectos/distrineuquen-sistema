@@ -13,7 +13,7 @@
              "views/cobrar.xml",
              "views/pegar_numero.xml", "views/comprobante_cliente.xml",
              "views/cliente_provisorio.xml", "views/revisar_app.xml", "views/deposito_app.xml",
-             "views/rutas_app.xml", "views/hoja_ruta.xml", "views/asignar_app.xml",
+             "views/rutas_app.xml", "views/hoja_ruta.xml", "views/documentos.xml", "views/asignar_app.xml",
              "views/agilpedido_app.xml", "views/reparto_anteriores.xml",
              "views/rendiciones_app.xml", "views/rendiciones_v2.xml",
              "views/auditoria.xml", "data/auditoria_cron.xml",

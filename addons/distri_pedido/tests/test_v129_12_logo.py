@@ -124,7 +124,9 @@ class TestLogoEmpresa(TransactionCase):
             self.assertNotEqual(website.favicon, core_ico)
 
     def test_report_header_prints_the_logo(self):
-        """The company logo fits the report header: a one-page PDF with it."""
+        """The company logo fits the report header: a one-page PDF with it.
+        19.0.1.129.107: the quotation prints in the remito's design (the DN
+        mark), the pro-forma keeps the company layout with the logo."""
         self._migrate()
         partner = self.env["res.partner"].create({"name": "Cliente Logo V129.12"})
         product = self.env["product.product"].create({"name": "Producto Logo V129.12", "list_price": 10})
@@ -133,7 +135,7 @@ class TestLogoEmpresa(TransactionCase):
             "order_line": [Command.create({"product_id": product.id, "product_uom_qty": 1})],
         })
         report = self.env["ir.actions.report"].with_context(force_report_rendering=True)
-        pdf, kind = report._render_qweb_pdf("sale.action_report_saleorder", order.ids)
+        pdf, kind = report._render_qweb_pdf("sale.action_report_pro_forma_invoice", order.ids)
         self.assertEqual(kind, "pdf")
         reader = PdfReader(io.BytesIO(pdf))
         self.assertEqual(len(reader.pages), 1)

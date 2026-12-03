@@ -1,0 +1,174 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+  <!-- 19.0.1.129.107 (owner, 03/12/2026): the quotation / sale order and the
+       customer invoice / credit note in the design of the remito and the
+       route sheet (views/hoja_ruta.xml: its styles, mark and alias band;
+       models/documentos.py: the values and the A4 paper format).
+       wkhtmltopdf (old QtWebKit): tables and inline-blocks only. -->
+
+  <template id="documentos_estilos">
+    <style>
+      .dd .dr-hdr .dr-hdr__l{width:46%}
+      .dr .dd-hdr td.dd-hdr__m{width:14%;text-align:center;padding:0 0 6px}
+      .dd-letter{display:inline-block;width:52px;border:2px solid #10243f;border-radius:4px;text-align:center;background:#fff}
+      .dd-letter b{display:block;font-size:28px;line-height:36px;color:#10243f}
+      .dd-letter span{display:block;font-size:9px;line-height:14px;background:#10243f;color:#fff;letter-spacing:.5px}
+      .dd-banner{border:2px solid #b42318;color:#b42318;text-align:center;font-weight:bold;letter-spacing:4px;font-size:14px;padding:3px;margin:0 0 8px}
+      .dd-kv{font-size:11.5px;color:#1f2933}
+      .dd-kv span{color:#4b5563}
+      .dd .dr-box b{font-size:12.5px}
+      .dd .dr-meta td{width:auto;padding-right:14px}
+      .dd .dr-grid tr.grp td{background:#fff}
+      .dd .dr-grid tr.dd-nota td{font-style:italic;color:#4b5563;background:#fff}
+      .dd-side p{margin:0 0 4px;font-size:11px;color:#4b5563}
+      .dd-side p b{color:#1f2933}
+      .dr table.dd-tr{margin:4px 0;border-style:none}
+      .dr .dd-tr tbody,.dr .dd-tr tr{border-style:none}
+      .dr .dd-tr td,.dr .dd-tr th{border:0 none;border-bottom:1px solid #e3e8ee;padding:2px 6px;font-size:11px;text-align:left}
+      .dd-tr .n{text-align:right;white-space:nowrap}
+      .dd-tot-gap{height:6px}
+    </style>
+  </template>
+
+  <!-- the company mark and the document kind, number and date (both documents) -->
+  <template id="documento_cabecera">
+    <table class="dr-hdr dd-hdr o_ignore_layout_styling"><tr>
+      <td class="dr-hdr__l"><t t-call="distri_pedido.hoja_ruta_marca"><t t-set="co" t-value="v['company']"/><t t-set="line" t-value="v['company']['remito']"/></t></td>
+      <td t-if="v.get('letter')" class="dd-hdr__m"><div class="dd-letter"><b t-esc="v['letter']"/><span t-esc="v['code'] or ' '"/></div></td>
+      <td class="dr-doc"><div class="dr-kind" t-esc="v['kind']"/><div class="dr-num" t-esc="v['number'] or 'Borrador'"/>
+        <div class="dr-small" t-if="v['date']">Fecha <t t-esc="v['date']"/></div></td>
+    </tr></table>
+  </template>
+
+  <!-- ================================================ Presupuesto / orden -->
+
+  <template id="presupuesto_documento">
+    <t t-set="o" t-value="doc"/>
+    <t t-call="web.basic_layout">
+      <t t-call="distri_pedido.hoja_ruta_estilos"/>
+      <t t-call="distri_pedido.documentos_estilos"/>
+      <t t-set="v" t-value="doc._distri_presupuesto_values()"/>
+      <div class="dr dd dd-venta">
+        <t t-call="distri_pedido.documento_cabecera"/>
+        <div t-if="v['cancelled']" class="dd-banner">CANCELADO</div>
+        <table class="dr-two o_ignore_layout_styling"><tr>
+          <td style="width:55%;padding-right:16px"><div class="dr-box"><span class="dr-cap">Cliente</span><b t-esc="v['client_name']"/><t t-if="v['client']" t-esc="' · ' + v['client']"/></div></td>
+          <td><div class="dr-box"><span class="dr-cap">Entrega</span><t t-esc="v['delivery']"/></div></td>
+        </tr></table>
+        <table class="dr-grid o_ignore_layout_styling" style="margin-top:8px">
+          <thead><tr><th class="n" style="width:12%">Cant.</th><th>Producto</th><th class="n" style="width:18%">Precio</th><th class="n" style="width:18%">Subtotal</th></tr></thead>
+          <tbody>
+            <!-- one plain list (owner, 03/12/2026): no price-list headings;
+                 the order's own sections and notes as simple rows -->
+            <t t-foreach="v['lines']" t-as="l">
+              <tr t-if="l['kind'] == 'section'" class="grp"><td colspan="4" t-esc="l['text']"/></tr>
+              <tr t-elif="l['kind'] == 'note'" class="dd-nota"><td/><td colspan="3" t-esc="l['text']"/></tr>
+              <tr t-else="" class="dd-row"><td class="n" t-esc="l['qty_text']"/><td t-esc="l['product']"/><td class="n" t-esc="l['price_text']"/><td class="n" t-esc="l['subtotal_text']"/></tr>
+            </t>
+          </tbody>
+        </table>
+        <table class="rm-foot o_ignore_layout_styling"><tr>
+          <td class="rm-foot__c rm-foot__l dd-side">
+            <p t-if="v['valid_until']"><b>Válido hasta el <t t-esc="v['valid_until']"/>.</b></p>
+            <p t-if="v['stock_notice']" class="leyenda-stock" t-esc="v['stock_notice']"/>
+          </td>
+          <td class="rm-foot__c"><table class="rm-tot o_ignore_layout_styling">
+            <tr class="rm-pagar"><td t-esc="v['total_label']"/><td class="n" t-esc="v['total']"/></tr>
+          </table></td>
+        </tr></table>
+        <t t-call="distri_pedido.hoja_ruta_alias"><t t-set="acc" t-value="v['account']"/></t>
+        <p class="dr-legal">Documento no válido como factura.</p>
+      </div>
+    </t>
+  </template>
+
+  <!-- sale.action_report_saleorder and sale_pdf_quote_builder's «raw» action
+       both print sale.report_saleorder_raw; the pro-forma keeps Odoo's -->
+  <template id="report_saleorder_raw_distri" inherit_id="sale.report_saleorder_raw">
+    <xpath expr="//t[@t-call='sale.report_saleorder_document']" position="attributes">
+      <attribute name="t-call">distri_pedido.presupuesto_documento</attribute>
+    </xpath>
+  </template>
+
+  <!-- ============================================ Factura / nota de crédito -->
+
+  <template id="factura_documento">
+    <t t-set="o" t-value="o.with_context(lang=lang)"/>
+    <t t-call="web.basic_layout">
+      <t t-call="distri_pedido.hoja_ruta_estilos"/>
+      <t t-call="distri_pedido.documentos_estilos"/>
+      <t t-set="v" t-value="o._distri_factura_values(with_payments=bool(print_with_payments))"/>
+      <div class="dr dd dd-factura">
+        <t t-call="distri_pedido.documento_cabecera"/>
+        <div t-if="v['banner']" class="dd-banner" t-esc="v['banner']"/>
+        <table class="dr-two o_ignore_layout_styling"><tr>
+          <td style="width:50%;padding-right:12px"><div class="dr-box"><span class="dr-cap">Emisor</span><b t-esc="v['issuer_name']"/>
+            <div class="dd-kv" t-if="v['issuer_address']" t-esc="v['issuer_address']"/>
+            <div class="dd-kv" t-foreach="v['issuer']" t-as="f"><span t-esc="f[0] + ':'"/> <t t-esc="f[1]"/></div></div></td>
+          <td><div class="dr-box"><span class="dr-cap">Cliente</span><b t-esc="v['client_name']"/>
+            <div class="dd-kv" t-if="v['client_address']" t-esc="v['client_address']"/>
+            <div class="dd-kv" t-foreach="v['client']" t-as="f"><span t-esc="f[0] + ':'"/> <t t-esc="f[1]"/></div></div></td>
+        </tr></table>
+        <div class="dr-box" style="margin-top:8px"><table class="dr-meta o_ignore_layout_styling"><tr>
+          <td t-foreach="v['meta']" t-as="m"><span class="dr-cap" t-esc="m[0]"/><strong t-esc="m[1]"/></td>
+        </tr></table></div>
+        <t t-set="cols" t-value="4 + (1 if v['show_ncm'] else 0) + (1 if v['show_discount'] else 0) + (1 if v['show_taxes'] else 0)"/>
+        <table class="dr-grid o_ignore_layout_styling" style="margin-top:8px">
+          <thead><tr>
+            <th class="n" style="width:10%">Cant.</th><th>Producto</th>
+            <th t-if="v['show_ncm']" style="width:10%">NCM</th>
+            <th class="n" style="width:15%">Precio</th>
+            <th t-if="v['show_discount']" class="n" style="width:8%">Bonif.</th>
+            <th t-if="v['show_taxes']" class="n" style="width:10%">% IVA</th>
+            <th class="n" style="width:16%">Subtotal</th>
+          </tr></thead>
+          <tbody>
+            <t t-foreach="v['lines']" t-as="l">
+              <tr t-if="l['kind'] == 'section'" class="grp"><td t-att-colspan="cols" t-esc="l['text']"/></tr>
+              <tr t-elif="l['kind'] == 'note'" class="dd-nota"><td/><td t-att-colspan="cols - 1" t-esc="l['text']"/></tr>
+              <tr t-else="" class="dd-row">
+                <td class="n" t-esc="l['qty_text']"/><td t-esc="l['product']"/>
+                <td t-if="v['show_ncm']" t-esc="l['ncm']"/>
+                <td class="n" t-esc="l['price_text']"/>
+                <td t-if="v['show_discount']" class="n" t-esc="l['discount_text']"/>
+                <td t-if="v['show_taxes']" class="n" t-esc="l['taxes']"/>
+                <td class="n" t-esc="l['subtotal_text']"/>
+              </tr>
+            </t>
+          </tbody>
+        </table>
+        <table class="rm-foot o_ignore_layout_styling"><tr>
+          <td class="rm-foot__c rm-foot__l dd-side">
+            <p t-if="v['words']"><b>Son:</b> <t t-esc="v['words']"/></p>
+            <p t-foreach="v['terms']" t-as="t" t-esc="t"/>
+            <p t-foreach="v['notes']" t-as="n" t-esc="n"/>
+            <t t-if="v['transparency']">
+              <table class="dd-tr o_ignore_layout_styling">
+                <tr><th colspan="2">Régimen de Transparencia Fiscal al Consumidor (Ley 27.743)</th></tr>
+                <tr t-foreach="v['transparency']" t-as="d"><td t-esc="d['name']"/><td class="n" t-esc="d['formatted_tax_amount_currency']"/></tr>
+              </table>
+            </t>
+            <p t-foreach="v['legal']" t-as="x" t-esc="x"/>
+            <p t-if="v['cae']"><b t-esc="v['cae']"/></p>
+          </td>
+          <td class="rm-foot__c"><table class="rm-tot o_ignore_layout_styling">
+            <tr t-foreach="v['rows']" t-as="r"><td t-esc="r[0]"/><td class="n" t-esc="r[1]"/></tr>
+            <tr class="rm-pagar"><td>Total</td><td class="n" t-esc="v['total']"/></tr>
+            <tr t-foreach="v['payments']" t-as="p"><td t-esc="p[0]"/><td class="n" t-esc="p[1]"/></tr>
+            <tr t-if="v['due']"><td><b>Saldo adeudado</b></td><td class="n"><b t-esc="v['due']"/></td></tr>
+          </table></td>
+        </tr></table>
+      </div>
+    </t>
+  </template>
+
+  <!-- customer invoices and credit notes (AccountMoveDocumento.
+       _get_name_invoice_report); vendor bills and the pre-printed point of
+       sale keep their template -->
+  <template id="report_invoice_distri" inherit_id="account.report_invoice">
+    <xpath expr="//t[@t-call='account.report_invoice_document']" position="after">
+      <t t-elif="o._get_name_invoice_report() == 'distri_pedido.factura_documento'"
+         t-call="distri_pedido.factura_documento" t-lang="lang"/>
+    </xpath>
+  </template>
+</odoo>

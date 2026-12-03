@@ -73,7 +73,9 @@
       .dr-brand span{white-space:nowrap}
       .dr-hdr{border-bottom:3px solid #10243f;margin-bottom:14px}
       .dr-hdr .dr-hdr__l{padding-bottom:12px}
-      .dr-mark{display:inline-block;width:42px;height:42px;line-height:42px;border-radius:8px;background:#10243f;color:#fff;
+      /* 19.0.1.129.107 (owner): outline style, no solid dark fills (the
+         office printer is black and white) */
+      .dr-mark{display:inline-block;width:38px;height:38px;line-height:38px;border-radius:8px;border:2px solid #10243f;background:#fff;color:#10243f;
         text-align:center;font-weight:bold;font-size:15px;vertical-align:middle}
       .dr-brand{display:inline-block;vertical-align:middle;margin-left:10px}
       .dr-brand b{display:block;font-size:17px;color:#10243f}
@@ -89,12 +91,13 @@
       .dr-meta strong{font-size:13px}
       .dr-alias{border:2px solid #10243f;margin:12px 0}
       .dr .dr-alias td{border-style:none;vertical-align:middle}
-      .dr-alias__l{width:1%;white-space:nowrap;background:#10243f;color:#fff;padding:6px 12px;font-size:10px;font-weight:bold;letter-spacing:1px;line-height:1.3}
+      .dr-alias__l{width:1%;white-space:nowrap;background:#fff;color:#10243f;padding:6px 12px;font-size:10px;font-weight:bold;letter-spacing:1px;line-height:1.3}
+      .dr .dr-alias td.dr-alias__l{border-right:1px solid #10243f}
       .dr-alias__r{padding:5px 14px}
       .dr-alias__v{font-size:18px;font-weight:bold;letter-spacing:1px;color:#10243f;margin-right:16px;vertical-align:middle}
       .dr-alias__t{font-size:11.5px;color:#4b5563;vertical-align:middle}
       .dr-grid th,.dr-grid td{border:1px solid #c9d1da;padding:5px 6px;text-align:left;vertical-align:top}
-      .dr-grid th{background:#10243f;color:#fff;border-color:#10243f;font-size:10px;text-transform:uppercase;letter-spacing:.5px;font-weight:bold}
+      .dr .dr-grid th{background:#fff;color:#10243f;border:1px solid #c9d1da;border-top-style:none;border-bottom:2px solid #10243f;font-size:10px;text-transform:uppercase;letter-spacing:.5px;font-weight:bold}
       .dr-grid{table-layout:fixed}
       .dr-grid thead{display:table-header-group}
       .dr-grid tr{page-break-inside:avoid}
@@ -107,26 +110,29 @@
       .dr-cust b{display:block}
       .dr-cust span{color:#4b5563;font-size:11.5px}
       .dr-note{font-size:11px;color:#4b5563}
-      .dr-grid tr.tot td{font-weight:bold;background:#eef2f6}
+      .dr .dr-grid tr.tot td{font-weight:bold;font-size:13px;border-top:2px solid #10243f}
       .dr-grid tr.grp td{font-weight:bold;border-bottom:1px solid #9aa5b1;padding-top:6px}
       .dr-grid tr.sub td{font-style:italic}
       .dr-two td{vertical-align:top;padding:0}
       .dr-legal{font-size:10.5px;color:#4b5563;border-top:1px solid #d7dde4;padding-top:6px;margin:8px 0 0}
       .rm{page-break-inside:avoid}
       .rm-hoja{page-break-after:always;height:0}
-      .rm .dr-hdr{margin-bottom:8px}
-      .rm .dr-hdr .dr-hdr__l,.rm .dr-doc{padding-bottom:6px}
-      .rm .dr-kind{font-size:17px}
-      .rm .dr-grid th,.rm .dr-grid td{padding:3px 8px;font-size:11.5px;line-height:1.3;border-left-style:none;border-right-style:none}
-      .rm .dr-grid tbody tr:nth-child(even) td{background:#f8fafc}
+      /* .rm the remito; .dd the quotation, order and invoice (19.0.1.129.107,
+         views/documentos.xml) in the same design */
+      .rm .dr-hdr,.dd .dr-hdr{margin-bottom:8px}
+      .rm .dr-hdr .dr-hdr__l,.rm .dr-doc,.dd .dr-hdr .dr-hdr__l,.dd .dr-doc{padding-bottom:6px}
+      .rm .dr-kind,.dd .dr-kind{font-size:17px}
+      .rm .dr-grid th,.rm .dr-grid td,.dd .dr-grid th,.dd .dr-grid td{padding:3px 8px;font-size:11.5px;line-height:1.3;border-left-style:none;border-right-style:none}
+      .rm .dr-grid tbody tr:nth-child(even) td,.dd .dr-grid tbody tr.dd-row:nth-child(even) td{background:#f8fafc}
       .rm-foot{margin-top:8px}
       .dr table.rm-foot,.dr table.rm-tot,.dr .rm-foot tbody,.dr .rm-foot tr,.dr .rm-tot tbody,.dr .rm-tot tr{border-style:none !important}
       .dr td.rm-foot__c{border:0 none !important;vertical-align:top;padding:0}
       .dr td.rm-foot__l{width:55%;padding-right:16px}
       .dr .rm-tot td{border:0 none !important;border-bottom:1px solid #e3e8ee !important;padding:3px 10px;font-size:12px}
       .rm-tot .n{text-align:right;white-space:nowrap}
-      .dr .rm-tot tr.rm-pagar td{background:#10243f;color:#fff;font-weight:bold;font-size:14px;padding:6px 10px}
-      .rm .dr-alias{margin:10px 0 8px}
+      .dr .rm-tot tr.rm-pagar td{background:#fff;color:#10243f;font-weight:bold;font-size:14px;padding:6px 10px;
+        border-top:2px solid #10243f !important;border-bottom:2px solid #10243f !important}
+      .rm .dr-alias,.dd .dr-alias{margin:10px 0 8px}
       .rm-pend{font-size:11.5px;color:#4b5563;padding-top:4px}
       .rm-pend b{color:#1f2933}
       .dr-cut{border-top:1px dashed #9aa5b1;color:#4b5563;font-size:10px;text-align:center;padding-top:2px;margin:12px 0}
