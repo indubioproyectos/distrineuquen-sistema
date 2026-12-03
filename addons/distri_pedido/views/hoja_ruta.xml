@@ -96,6 +96,7 @@
       .dr-alias__r{padding:5px 14px}
       .dr-alias__v{font-size:18px;font-weight:bold;letter-spacing:1px;color:#10243f;margin-right:16px;vertical-align:middle}
       .dr-alias__t{font-size:11.5px;color:#4b5563;vertical-align:middle}
+      .dr table.dr-grid,.dr .dr-grid thead,.dr .dr-grid tbody,.dr .dr-grid tr{border-style:none}
       .dr-grid th,.dr-grid td{border:1px solid #c9d1da;padding:5px 6px;text-align:left;vertical-align:top}
       .dr .dr-grid th{background:#fff;color:#10243f;border:1px solid #c9d1da;border-top-style:none;border-bottom:2px solid #10243f;font-size:10px;text-transform:uppercase;letter-spacing:.5px;font-weight:bold}
       .dr-grid{table-layout:fixed}

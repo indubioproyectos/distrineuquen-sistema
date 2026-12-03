@@ -44,7 +44,7 @@ def _plain(html):
     """An html field as one paragraph of text, or ""."""
     if not html or is_html_empty(html):
         return ""
-    return " ".join(html2plaintext(html).split())
+    return " ".join(html2plaintext(html, include_references=False).split())
 
 
 class SaleOrderDocumento(models.Model):
@@ -306,7 +306,7 @@ class AccountMoveDocumento(models.Model):
             meta.append(("Condición de pago", move.invoice_payment_term_id.name))
         if move.invoice_origin:
             meta.append(("Origen", move.invoice_origin))
-        if move.ref:
+        if move.ref and move.ref != move.invoice_origin:
             meta.append(("Referencia", move.ref))
         return {
             "kind": kind,
