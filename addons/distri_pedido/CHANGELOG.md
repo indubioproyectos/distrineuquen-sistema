@@ -2521,11 +2521,14 @@ same token for their top bars.
 Applied to: «Mis comprobantes»; every «Listas y accesos» page (the  
 cigarette grid and the upload preview in .dn-tablewrap); «Tablero de  
 verificación», its queues and «Comprobantes subidos» (cards in columns);  
-«Pedidos para revisar» (cards in columns); the order, invoice and  
-customer sheets (/pedidos/<id>, /facturas, /clientes/<id>); the Depósito  
-hub and «Mis comprobantes a reclamar» (cards in columns).  
+«Pedidos para revisar» (cards in columns); the customer sheet  
+/clientes/<id> (its invoice and order rows in columns); the Depósito hub  
+(the actions and the rows in columns) and «Mis comprobantes a reclamar»  
+(cards in columns).  
 Kept at 760 px on purpose (single-column forms, a two-column redesign is  
-not a mechanical change): «Subir comprobante» and the receipt pages,  
-«Anular venta», «Volver a borrador», «Entrega en depósito», «Venta en  
-mostrador», «Cierre de caja depósito». /rutas was already 1600 px wide.  
+not a mechanical change): «Subir comprobante» and the receipt pages, the  
+order and invoice sheets (/pedidos/<id>, /facturas/<id>: confirm with  
+WhatsApp, differences, payments are forms), «Anular venta», «Volver a  
+borrador», «Entrega en depósito», «Venta en mostrador», «Cierre de caja  
+depósito». /rutas was already 1600 px wide.  
 Tests: tests/test_v129_110_diseno_ancho.py (tag distri_v129_110).

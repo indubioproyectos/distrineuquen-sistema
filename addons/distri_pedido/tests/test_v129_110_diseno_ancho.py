@@ -28,14 +28,14 @@ WIDE = [
     "listas_clientes_page", "listas_cliente_page", "listas_cigarrillos_page",
     "listas_vincular_page", "listas_accesos_page", "listas_carga_page",
     "verificacion_page", "verificacion_cola", "verificacion_subidos",
-    "ficha_pedido", "ficha_factura", "ficha_cliente",
+    "ficha_cliente",
     "deposito_hub", "deposito_reclamar",
     "revisar_page",
 ]
 # single-column forms on purpose (cash, uploads, one order to edit)
 NARROW = [
     "comprobantes_page", "comprobante_ver_page", "comprobante_pago_proveedor_page",
-    "comprobante_intento_page", "ficha_anular", "ficha_editar",
+    "comprobante_intento_page", "ficha_pedido", "ficha_factura", "ficha_anular", "ficha_editar",
     "deposito_entrega", "deposito_mostrador", "deposito_caja",
 ]
 
@@ -123,6 +123,11 @@ class TestDisenoAncho(HttpCase):
         self.assertIn('class="ls-tabla-wrap dn-tablewrap"',
                       self.env.ref("distri_pedido.listas_carga_page").arch_db)
         self.assertIn("rv-card dn-col", self.env.ref("distri_pedido.revisar_card").arch_db)
+        hub = self.env.ref("distri_pedido.deposito_hub").arch_db
+        self.assertIn('<main class="dn-main dn-cols">', hub)
+        self.assertIn('class="dp-row dn-col dn-tap"', hub)
+        self.assertIn('<main class="dn-main fi-main dn-cols">',
+                      self.env.ref("distri_pedido.ficha_cliente").arch_db)
 
     def test_rendered_pages_carry_the_wide_layout(self):
         self.authenticate(self.admin.login, self.admin.login)
