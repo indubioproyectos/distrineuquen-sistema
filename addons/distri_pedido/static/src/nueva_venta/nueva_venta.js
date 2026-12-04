@@ -783,10 +783,42 @@
       borrarBorrador();
       window.location.assign(r.url);
     }).catch(function (e) {
+      // 19.0.1.129.108 (H-20): no answer is not «no se guardó»
+      if (e && e.status === 0 && form.elements.envio && form.elements.envio.value) {
+        return verificar(form.elements.envio.value, 0);
+      }
       ok.disabled = false;
       error(e.message);
     });
   });
+
+  // 19.0.1.129.108 (H-20): /nueva-venta/verificar by the page's token
+  // (`envio`): saved = go to it; not saved = the same page posts the same
+  // token again, so a second tap cannot make two sales
+  function verificar(envio, n) {
+    var ok = $('nv-ok');
+    error('No sabemos si se guardó. Verificando…');
+    var url = '/nueva-venta/verificar?envio=' + encodeURIComponent(envio) +
+      '&salida=' + encodeURIComponent((form.elements.salida && form.elements.salida.value) || '');
+    return new Promise(function (r) { setTimeout(r, n ? 3000 : 1000); }).then(function () {
+      return DN.api(url, {timeout: 15000});
+    }).then(function (r) {
+      if (r && r.guardada) {
+        if (auto) { auto.soltar(); }
+        borrarBorrador();
+        window.location.assign(r.url);
+        return;
+      }
+      if (n < 2) { return verificar(envio, n + 1); }
+      ok.disabled = false;
+      error('No se guardó. Tocá el botón de nuevo: se manda la misma venta, sin duplicarla.');
+    }, function (e) {
+      if (e && e.status === 0 && n < 2) { return verificar(envio, n + 1); }
+      ok.disabled = false;
+      error('No sabemos si se guardó (no hay conexión). Cuando vuelva, tocá el botón de nuevo: ' +
+            'si ya se había guardado se abre esa misma venta, no se duplica.');
+    });
+  }
 
   // ------------------------------------------------------------ the draft bar (129.102)
 

@@ -11,6 +11,8 @@ route answers 404 and Inicio has no tile.
                                             the cart read by today's parser
                                             (distri.importar.pedido)
         /nueva-venta/crear            POST  the sale with its exit
+        /nueva-venta/verificar        GET   19.0.1.129.108: JSON, was the sale
+                                            of this token (`envio`) saved?
         /nueva-venta/hecho/<order>    GET   what was done and what follows
         /nueva-venta/productos        GET   19.0.1.129.40: /pedido's catalog
                                             screen as a full-screen product
@@ -889,12 +891,77 @@ class NuevaVenta(http.Controller):
         form = request.httprequest.form
         return {key: form.get(key) for key in form}
 
+    # ------------------------------------------------- 19.0.1.129.108 (H-20)
+
+    @staticmethod
+    def _idem_clave(valor, salida):
+        """The idempotency key of a sale: the form's token (`envio`, 16 to
+        64 hex characters, one per sale on the device) and its exit, hashed
+        with the user id, so only the same user finds the sale by it. The
+        exit is part of it as in `_clave` (129.30): the same form sent as
+        «Presupuesto» and then as «Mostrador» is two sales; the cart and the
+        session are not (a retry after touching the cart is the same sale).
+        "" without a token (an old cached page: no key, as before)."""
+        envio = re.sub(r"[^0-9a-f]", "", (valor or "").lower())[:64]
+        if len(envio) < 16:
+            return ""
+        uid = request.env.uid or ""
+        return hashlib.sha256(("nueva-venta|idem|%s|%s|%s" % (uid, envio, salida or "")).encode()
+                              ).hexdigest()
+
+    def _venta_por_idem(self, clave):
+        """The sale already made with that key, as the user (empty when none
+        or when he may no longer reach it)."""
+        Order = request.env["sale.order"]
+        if not clave:
+            return Order
+        order = Order.sudo().search([("distri_idem_clave", "=", clave)], limit=1)
+        if not order or not request.env.user._distri_may_reach_record(order):
+            return Order
+        return Order.browse(order.id)
+
+    def _marcar_idem(self, order, clave):
+        """Writes the key on the sale just made, at once: a parallel post of
+        the same key waits here for the first one and then hits the unique
+        key (the whole sale rolls back with a clear message)."""
+        if not clave or not order or order.sudo().distri_idem_clave:
+            return
+        try:
+            with request.env.cr.savepoint():
+                order.sudo().distri_idem_clave = clave
+                order.sudo().flush_recordset(["distri_idem_clave"])
+        except psycopg2.IntegrityError:
+            raise UserError(DOBLE_TOQUE) from None
+
+    @http.route("/nueva-venta/verificar", type="http", auth="user", methods=["GET"],
+                sitemap=False)
+    def verificar(self, envio="", salida="", **kw):
+        """«No sabemos si se guardó. Verificando…»: after a timeout the
+        screen asks, by the sale's own token and exit, whether /nueva-venta/crear
+        made it. JSON {ok, guardada, order_id, nombre, url}. Same gate as the
+        screen (flag, sellers); only the user who sent it finds it."""
+        self._check()
+        clave = self._idem_clave(envio, salida)
+        if not clave:
+            return self._json({"ok": False, "error": "Falta la clave de la venta."}, status=400)
+        order = self._venta_por_idem(clave)
+        if not order:
+            return self._json({"ok": True, "guardada": False})
+        return self._json({"ok": True, "guardada": True, "order_id": order.id,
+                           "nombre": order.sudo().name, "url": self._url_de(order, salida)})
+
     @http.route("/nueva-venta/crear", type="http", auth="user", methods=["POST"],
                 website=True, sitemap=False)
     def crear(self, **kw):
         user = self._check()
         form = self._form()
         salida = form.get("salida") or ""
+        # 19.0.1.129.108 (H-20): a retry of a sale already saved (the answer
+        # was lost: timeout, network) gets that same sale, never a second one
+        idem = self._idem_clave(form.get("envio"), salida)
+        previa = self._venta_por_idem(idem)
+        if previa:
+            return self._done(self._url_de(previa, salida), previa.id)
         if salida not in dict((s[0], s) for s in nv.SALIDAS):
             return self._refuse("Elegí cómo sigue la venta.")
         if salida not in nv.salidas_de(user):
@@ -950,6 +1017,8 @@ class NuevaVenta(http.Controller):
                     url, order, order_id = self._crear_admin(form, cliente, renglones, salida,
                                                              precios, nuevos, lista_venta,
                                                              borrador=borrador)
+                # 19.0.1.129.108: the key goes with the sale (rolls back with it)
+                self._marcar_idem(order or request.env["sale.order"].browse(order_id), idem)
                 if borrador and order and order.id == borrador.id:
                     # a second tap of this same form finds it (`_borrador_de`)
                     order.sudo().distri_borrador_envio = self._envio_de(form) or False

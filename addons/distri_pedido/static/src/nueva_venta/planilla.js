@@ -1413,6 +1413,10 @@
       $('pl-borrador-id').value = (srv && srv.id) || '';
       return pedir('/nueva-venta/crear', new FormData(form), 90000);
     }).then(function (r) {
+      // 19.0.1.129.108 (H-20): no answer (timeout, network) is not «no se
+      // guardó»: the server may have saved it. Ask by the sale's token.
+      return r.status === 0 ? verificarCarga() : r;
+    }).then(function (r) {
       cargando = false;
       btn.classList.remove('pl-esperando');
       if (!r.data.ok || !r.data.order_id) {
@@ -1420,6 +1424,7 @@
         mostrarError(r.data.error || 'No se pudo cargar la venta.', 'pl-err-cargar');
         return;
       }
+      limpiarErrores();
       if (auto) { auto.soltar(); }
       if (r.data.borradores != null) { $('pl-d-n').textContent = r.data.borradores ? '(' + r.data.borradores + ')' : ''; }
       // kept at once: a reload goes on with this sale, never loads it twice
@@ -1428,6 +1433,37 @@
       return abrirVenta(r.data.order_id, true);
     });
   }
+  // 19.0.1.129.108 (H-20): after a lost answer, /nueva-venta/verificar says
+  // whether the sale of this token (`envio`) was saved. Saved: the same
+  // answer as /nueva-venta/crear ({ok, order_id}), so the screen goes on with
+  // it. Not saved: the token stays, so «Cargar la venta» again sends the same
+  // sale and can never make two. A few tries, a moment apart (the first post
+  // may still be running on the server).
+  var VERIFICAR_INTENTOS = 3;
+  function verificarCarga() {
+    mostrarError('No sabemos si se guardó. Verificando…', 'pl-err-cargar');
+    var url = '/nueva-venta/verificar?envio=' + encodeURIComponent(envio) +
+      '&salida=' + encodeURIComponent(salidaActual() || '');
+    function intento(n) {
+      return new Promise(function (ok) { setTimeout(ok, n ? 3000 : 1000); }).then(function () {
+        return pedir(url, null, 15000);
+      }).then(function (r) {
+        if (r.data && r.data.ok && r.data.guardada) {
+          return {status: 200, data: {ok: true, order_id: r.data.order_id, url: r.data.url}};
+        }
+        if (r.data && r.data.ok && n + 1 < VERIFICAR_INTENTOS) { return intento(n + 1); }
+        if (r.data && r.data.ok) {
+          return {status: 0, data: {ok: false, error: 'No se guardó. Tocá «Cargar la venta» de nuevo: ' +
+            'se manda la misma venta, sin duplicarla.'}};
+        }
+        if (r.status === 0 && n + 1 < VERIFICAR_INTENTOS) { return intento(n + 1); }
+        return {status: 0, data: {ok: false, error: 'No sabemos si se guardó (no hay conexión). Cuando vuelva, ' +
+          'tocá «Cargar la venta»: si ya se había guardado se abre esa misma venta, no se duplica.'}};
+      });
+    }
+    return intento(0);
+  }
+
   form.addEventListener('submit', function (ev) { ev.preventDefault(); cargar(); });
 
   // ------------------------------------------------------------ after the sale: delivery, payment, summary

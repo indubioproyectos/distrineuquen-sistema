@@ -73,6 +73,19 @@ class SaleOrder(models.Model):
     # this order even with another session or cart (no duplicate order).
     distri_envio_token = fields.Char(string="Token del envío (web)", copy=False, readonly=True,
                                      index="btree_not_null")
+    # 19.0.1.129.108 (H-20): the idempotency key of «Nueva venta»
+    # (/nueva-venta/crear): the form's own token (`envio`, made once per sale
+    # on the device and kept until «Nueva venta») and its exit, hashed with
+    # the user id
+    # (controllers/nueva_venta.py _idem_clave). Unlike distri_envio_clave it
+    # does not depend on the session nor the cart: a retry after a timeout
+    # returns this order even when the cart was touched, and
+    # /nueva-venta/verificar answers whether it was saved.
+    distri_idem_clave = fields.Char(string="Clave de idempotencia (Nueva venta)", copy=False,
+                                    readonly=True, index="btree_not_null")
+
+    _distri_idem_clave_unique = models.Constraint(
+        "unique(distri_idem_clave)", "Esa venta ya se cargó.")
     # The order is still under a generic "Pedidos web" contact.
     distri_partner_generic = fields.Boolean(
         string="Sin cliente asignado", related="partner_id.distri_generic_partner",
