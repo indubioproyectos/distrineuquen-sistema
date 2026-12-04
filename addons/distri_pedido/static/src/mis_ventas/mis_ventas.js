@@ -3,8 +3,10 @@
  * only: nothing is sent but the filters (plain links and a GET form).
  *
  * - [data-mv-buscar]: filters the loaded cards by order number or customer
- *   as you type and recomputes the totals; Enter only closes the phone
- *   keyboard (like /pedido and /armado).
+ *   as you type and recomputes the totals. 19.0.1.129.109: Enter sends the
+ *   search to the server, which looks in every date (the loaded cards are
+ *   only the chosen period); [data-mv-enter] says so while the typed text
+ *   is not the one the server searched.
  * - [data-mv-vendedor] (Gerencia): picking a seller reloads the page.
  */
 (function () {
@@ -25,6 +27,9 @@
     var input = DN.$('[data-mv-buscar]');
     var cards = DN.$$('.mv-card');
     var nada = DN.$('[data-mv-nada]');
+    var enter = DN.$('[data-mv-enter]');
+    var sent = input ? input.value.trim() : '';
+    var typed = sent;
 
     function set(sel, value) {
       var el = DN.$(sel);
@@ -32,7 +37,8 @@
     }
 
     function apply() {
-      var words = norm(input ? input.value : '').split(/\s+/).filter(Boolean);
+      typed = input ? input.value.trim() : '';
+      var words = norm(typed).split(/\s+/).filter(Boolean);
       var n = 0, importe = 0, facturado = 0, acobrar = 0, shown = 0;
       cards.forEach(function (card) {
         var text = norm(card.getAttribute('data-buscar'));
@@ -51,6 +57,7 @@
       set('[data-mv-cobrado]', money(facturado - acobrar));
       set('[data-mv-acobrar]', money(acobrar));
       if (nada) { nada.hidden = !(words.length && cards.length && shown === 0); }
+      if (enter) { enter.hidden = !typed || typed === sent; }
     }
 
     if (input) {
@@ -59,6 +66,9 @@
         if (ev.key === 'Enter' || ev.keyCode === 13) {
           ev.preventDefault();
           input.blur();
+          // a changed search goes to the server (every date; emptied: back
+          // to the period); the same text only closes the phone keyboard
+          if (typed !== sent && input.form) { input.form.submit(); }
         }
       });
     }

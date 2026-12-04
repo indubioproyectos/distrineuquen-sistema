@@ -31,8 +31,12 @@ GERENCIA_GROUP = "distri_pedido.grupo_gerencia"
 TODAS_GROUP = "distri_pedido.grupo_ventas_todas"
 
 LIMIT = 300
-PERIODOS = [("hoy", "Hoy"), ("semana", "Esta semana"), ("mes", "Este mes")]
+# 19.0.1.129.109: «Mes pasado» and «Todo» (no date limit), so an older sale
+# can be found (and annulled from its sheet); a search ignores the period
+PERIODOS = [("hoy", "Hoy"), ("semana", "Esta semana"), ("mes", "Este mes"),
+            ("mes_pasado", "Mes pasado"), ("todo", "Todo")]
 DEFAULT_PERIODO = "semana"
+TODO = "todo"
 # 19.0.1.129.102: «Borradores», the sales still being typed in «Nueva venta»
 # (models/borrador_venta.py): every one of them, whatever the period; they
 # are in no other tab and in no total
@@ -74,17 +78,28 @@ def puede_ver_mis_ventas(user):
         user.has_group(VENDEDOR_GROUP) or ve_todas(user))
 
 
+def _utc(day):
+    """Naive UTC of 00:00 of `day` in Argentina."""
+    return datetime.combine(day, time.min, tzinfo=AR_TZ).astimezone(UTC).replace(tzinfo=None)
+
+
 def rango_periodo(periodo, now=None):
-    """(start, end) naive UTC of «hoy», «esta semana» (from Monday) or «este
-    mes» (from the 1st), Argentine time; end is now."""
+    """(start, end) naive UTC, both included, Argentine time: «hoy», «esta
+    semana» (from Monday) or «este mes» (from the 1st) end now; «mes pasado»
+    is the whole previous calendar month; «todo» is (None, None), no limit."""
+    if periodo == TODO:
+        return None, None
     now = (now or datetime.now(UTC)).astimezone(AR_TZ)
     day = now.date()
+    if periodo == "mes_pasado":
+        first = day.replace(day=1)
+        start = (first - timedelta(days=1)).replace(day=1)
+        return _utc(start), _utc(first) - timedelta(seconds=1)
     if periodo == "semana":
         day -= timedelta(days=day.weekday())
     elif periodo == "mes":
         day = day.replace(day=1)
-    start = datetime.combine(day, time.min, tzinfo=AR_TZ).astimezone(UTC).replace(tzinfo=None)
-    return start, now.astimezone(UTC).replace(tzinfo=None)
+    return _utc(day), now.astimezone(UTC).replace(tzinfo=None)
 
 
 def vendedores(env):
@@ -137,6 +152,11 @@ def fila(order):
         "seguir": "/nueva-venta?borrador=%s" % o.id if o.distri_borrador and o.state == "draft"
         else "",
         "cliente": _cliente(o),
+        # 19.0.1.129.109: what the search box of the page matches as you
+        # type, the same fields as the search of the server (buscar)
+        "buscar": " ".join(x for x in (
+            o.name, _cliente(o), o.partner_id.name, o.distri_nombre, o.distri_comercio,
+            o.client_order_ref) if x).lower(),
         "vendedor": _vendedor_nombre(o),
         "cuando": _cuando(o.date_order),
         "amount": _money(o.amount_total),
@@ -190,19 +210,25 @@ def buscar(env, q="", periodo=DEFAULT_PERIODO, estado=DEFAULT_ESTADO, vendedor=N
     """The orders of the page and its totals. `vendedor` (a res.users id)
     counts only for who sees every sale (`ve_todas`: administración,
     gerencia); anybody else always gets his own orders. The key `gerencia`
-    of the result keeps its name for the template."""
+    of the result keeps its name for the template.
+
+    19.0.1.129.109: a search (`q`) looks in every date, whatever the period
+    (an older sale was unreachable even by its number); the status, the
+    seller and LIMIT still apply."""
     user = env.user
     gerencia = ve_todas(user)
     periodo = periodo if periodo in dict(PERIODOS) else DEFAULT_PERIODO
     estado = estado if estado in dict(ESTADOS) else DEFAULT_ESTADO
-    start, end = rango_periodo(periodo, now)
+    q = (q or "").strip()[:80]
     from .borrador_venta import borradores_domain
     borradores = Domain(borradores_domain(user))
     if estado == BORRADORES:
         domain = borradores
     else:
-        domain = Domain([("date_order", ">=", start), ("date_order", "<=", end),
-                         ("distri_borrador", "=", False)]) & Domain(_ESTADO_DOMAIN[estado])
+        domain = Domain("distri_borrador", "=", False) & Domain(_ESTADO_DOMAIN[estado])
+        start, end = (None, None) if q else rango_periodo(periodo, now)
+        if start:
+            domain &= Domain([("date_order", ">=", start), ("date_order", "<=", end)])
     vendedor_id = 0
     if gerencia:
         try:
@@ -213,7 +239,6 @@ def buscar(env, q="", periodo=DEFAULT_PERIODO, estado=DEFAULT_ESTADO, vendedor=N
             domain &= de_vendedor(vendedor_id)
     elif estado != BORRADORES:
         domain &= de_vendedor(user.id)
-    q = (q or "").strip()[:80]
     if q:
         domain &= (Domain("name", "ilike", q) | Domain("partner_id.name", "ilike", q)
                    | Domain("distri_nombre", "ilike", q) | Domain("distri_comercio", "ilike", q)
@@ -231,6 +256,8 @@ def buscar(env, q="", periodo=DEFAULT_PERIODO, estado=DEFAULT_ESTADO, vendedor=N
         "full": full,
         "q": q,
         "periodo": periodo,
+        # 19.0.1.129.109: the period does not apply to a search
+        "todas_fechas": bool(q),
         "estado": estado,
         "gerencia": gerencia,
         "vendedor_id": vendedor_id,

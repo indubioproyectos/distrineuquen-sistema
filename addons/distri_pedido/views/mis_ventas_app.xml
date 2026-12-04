@@ -7,7 +7,7 @@
        search and the totals of the page script. -->
   <template id="mis_ventas_card" name="Mis ventas: pedido">
     <article t-att-class="'mv-card' + (' mv-card--off' if r['cancelado'] else '') + (' dn-tap' if ver and r['id'] in ver else '')" t-att-id="'mv-%s' % r['id']"
-             t-att-data-buscar="('%s %s' % (r['name'], r['cliente'])).lower()"
+             t-att-data-buscar="r['buscar']"
              t-att-data-importe="r['amount_raw']" t-att-data-facturado="r['facturado']"
              t-att-data-acobrar="r['a_cobrar']" t-att-data-cancelado="'1' if r['cancelado'] else None">
       <div class="mv-head">
@@ -88,10 +88,12 @@
     </div>
   </form>
 
+  <!-- 19.0.1.129.109: a search looks in every date; picking a period ends
+       the search, so no tab is lit while searching -->
   <nav class="mv-tabs" aria-label="Período">
-    <a t-foreach="periodos" t-as="p" t-att-href="url(periodo=p[0])"
-       t-att-class="'mv-tab' + (' on' if p[0] == periodo else '')"
-       t-att-aria-current="'true' if p[0] == periodo else None" t-esc="p[1]"/>
+    <a t-foreach="periodos" t-as="p" t-att-href="url(periodo=p[0], q='')"
+       t-att-class="'mv-tab' + (' on' if p[0] == periodo and not todas_fechas else '')"
+       t-att-aria-current="'true' if p[0] == periodo and not todas_fechas else None" t-esc="p[1]"/>
   </nav>
   <nav class="mv-tabs mv-tabs--estado" aria-label="Estado">
     <a t-foreach="estados" t-as="e" t-att-href="url(estado=e[0])"
@@ -100,7 +102,12 @@
        t-att-data-mv-estado="e[0]"><t t-esc="e[1]"/><t t-if="e[0] == 'borradores' and borradores_n"> (<t t-esc="borradores_n"/>)</t></a>
   </nav>
 
-  <section class="mv-totales" aria-label="Totales del período" data-mv-totales="">
+  <p t-if="todas_fechas" class="mv-hint" data-mv-todas="">Buscando «<t t-esc="q"/>» en todas las fechas.
+    <a t-att-href="url(q='')">Quitar la búsqueda</a></p>
+  <!-- typed but not sent yet: the cards are filtered here, Enter asks the server -->
+  <p class="mv-hint" data-mv-enter="" hidden="hidden">Tocá Enter (Buscar) para buscar en todas las fechas.</p>
+
+  <section class="mv-totales" aria-label="Totales de lo que se muestra" data-mv-totales="">
     <div class="mv-tot">
       <span class="dn-label">Pedidos</span>
       <b class="dn-num" data-mv-n="" t-esc="totales['n']"/>
@@ -126,8 +133,8 @@
     </div>
     <p class="mv-legend" data-mv-nada="" hidden="hidden">Ningún pedido coincide con la búsqueda.</p>
     <t t-foreach="rows" t-as="r"><t t-call="distri_pedido.mis_ventas_card"/></t>
-    <p t-if="full" class="mv-legend">Se muestran los últimos 300 pedidos: elegí un período más corto o buscá
-      el cliente.</p>
+    <p t-if="full" class="mv-legend">Se muestran los últimos 300 pedidos (los totales son de esos): elegí un
+      período más corto o buscá el cliente.</p>
     <p class="mv-legend">Los totales no cuentan los pedidos cancelados. «Cobrado» y «A cobrar» son de lo ya
       facturado.</p>
   </main>

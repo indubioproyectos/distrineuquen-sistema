@@ -21,6 +21,10 @@
   text-decoration:none;white-space:nowrap}
 .mv-tab--sm{min-height:40px;padding:0 12px;font-size:14px}
 .mv-tab.on{background:var(--dn-navy);border-color:var(--dn-navy);color:#fff}
+/* 19.0.1.129.109: «Buscando … en todas las fechas» */
+.mv-hint{max-width:760px;margin:0 auto;padding:10px 16px 0;font-size:14px;color:var(--dn-muted)}
+.mv-hint[hidden]{display:none}
+.mv-hint a{color:var(--dn-primary);font-weight:700}
 
 .mv-totales{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;max-width:760px;margin:0 auto;
   padding:12px 16px 0}

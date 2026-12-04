@@ -121,7 +121,9 @@ class TestMisVentas(MisVentasDatos, TransactionCase):
 
     def test_search_by_customer_or_number(self):
         by_customer = self.buscar(self.vendedor, periodo="mes", q="las lilas")
-        self.assertEqual(self.names(by_customer), {self.hoy.name, self.del_mes.name})
+        # 19.0.1.129.109: a search looks in every date (the October one too)
+        self.assertEqual(self.names(by_customer), {self.hoy.name, self.del_mes.name,
+                                                   self.viejo.name})
         number = re.sub(r"\D", "", self.lunes.name).lstrip("0")
         by_number = self.buscar(self.vendedor, periodo="mes", q=self.lunes.name)
         self.assertEqual(self.names(by_number), {self.lunes.name})
