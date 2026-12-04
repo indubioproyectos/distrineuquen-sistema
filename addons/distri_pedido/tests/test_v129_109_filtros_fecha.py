@@ -110,7 +110,9 @@ class TestMisVentasFechasPagina(MisVentasDatos, HttpCase):
         self.assertNotIn('mv-tab on', res.text.split('aria-label="Estado"')[0])
         # never another seller's order
         res = self.url_open("/mis-ventas?periodo=hoy&q=%s" % self.ajeno.name)
-        self.assertNotIn(self.ajeno.name, res.text)
+        self.assertNotIn('id="mv-%s"' % self.ajeno.id, res.text)
+        self.assertIn('id="mv-%s"' % self.viejo.id,
+                      self.url_open("/mis-ventas?periodo=hoy&q=%s" % self.viejo.name).text)
 
 
 @tagged("post_install", "-at_install", "distri_v129_109")
