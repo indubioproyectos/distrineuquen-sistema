@@ -117,6 +117,7 @@ from . import test_v129_25_entregado_fuera
 from . import test_v129_26_factura_anulada
 from . import test_v129_26_chat_ocr_cron
 from . import test_v129_27_caja
+from . import test_caja_reposicion_empleado
 from . import test_v129_28_reparto_v2
 from . import test_v129_29_navegacion
 from . import test_v129_30_nueva_venta

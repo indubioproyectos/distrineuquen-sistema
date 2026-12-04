@@ -21,6 +21,8 @@ depot PC. Levels (back goes UP one level, dn.js):
         /caja/adelanto           19.0.1.129.27 (#103, distri_pedido.caja_v2):
                                  «Adelanto para la ruta», cash for a driver
         POST /caja/adelanto/<id>/quitar      «Quitar el adelanto» (the movement)
+        /caja/reposicion         «Reposición de empleado» (caja_v2): an
+                                 employee pays back his debt
       /caja/<id>/etiqueta        the closing label (PDF, new tab)
 
 Every form posts plain HTML (works without JavaScript: the answer is a
@@ -542,6 +544,42 @@ class Caja(http.Controller):
             return self._refuse(exc, lambda text, field: self._home(
                 self._caja(), error=text, status=400))
         return self._done("/caja", "%s: volvió a la caja (%s)." % (label, _money(-amount)))
+
+    # ---------------------------------------------------------------- repayment
+    # «Reposición de empleado» (distri_pedido.caja_v2): an employee pays back
+    # his debt; models/caja_reposicion.py has the rules.
+
+    @http.route("/caja/reposicion", type="http", auth="user", methods=["GET"], sitemap=False)
+    def repayment_page(self, **kw):
+        self._check()
+        caja = self._caja()
+        if not caja or not caja_v2_on(request.env):
+            return request.redirect("/caja", 303)
+        return self._repayment(caja)
+
+    def _repayment(self, caja, error="", form=None, status=200):
+        return self._render("distri_pedido.caja_reposicion", {
+            "caja": caja, "empleados": request.env["distri.caja"].repayment_employees(),
+            "error": error, "form": form or {},
+        }, status=status)
+
+    @http.route("/caja/reposicion", type="http", auth="user", methods=["POST"], sitemap=False)
+    def repayment(self, empleado="", importe="", nota="", **kw):
+        self._check()
+        caja = self._caja()
+        if not caja:
+            return request.redirect("/caja", 303)
+        try:
+            with request.env.cr.savepoint():
+                movement = caja.add_employee_repayment(empleado, importe, note=nota)
+        except DuplicateOutflow as exc:
+            # the second «Guardar» of the same repayment: the first one counts
+            return self._done("/caja", str(exc.args[0]))
+        except (UserError, AccessError) as exc:
+            return self._refuse(exc, lambda text, field: self._repayment(
+                caja, error=text, form=self._form(), status=400))
+        return self._done("/caja", "Reposición de %s: entraron %s." % (
+            movement.who, _money(movement.amount)))
 
     # ---------------------------------------------------------------- closing
 

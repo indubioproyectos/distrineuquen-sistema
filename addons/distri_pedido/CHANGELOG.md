@@ -2495,3 +2495,25 @@ Online cash 7 days; /comprobantes/mios 30 days; the customer sheet's open
 invoices 20).  
 Tests: tests/test_v129_109_filtros_fecha.py (tag distri_v129_109);  
 tests/test_v129_18_mis_ventas.py follows (1), tests/test_revisar.py (3).
+
+## Unreleased
+
+**«Reposición de empleado» in the Caja del día** (owner-approved).  
+Until now the cashier could only take back an employee's debt with «Lo  
+trajo», and only for a whole «Lo trae mañana» shortage; anything else was  
+an «ajuste» typed by hand. New button «Reposición de empleado» on /caja  
+(with distri_pedido.caja_v2 on, like «Adelanto para la ruta»):  
+/caja/reposicion lists the employees (internal drivers and cashiers, and  
+anyone who owes in «Deudas de empleados» or «Deudores varios») with what  
+each one owes and his open charges; the cashier picks one, types the amount  
+and an optional note. `distri.caja.add_employee_repayment`  
+(models/caja_reposicion.py) makes exactly the hand-made movement: an  
+«ajuste», positive, `who` = the employee, `debt_partner_id` = his res.users  
+partner, no case; the closing books it against «Deudores varios» of that  
+partner. An amount equal to one open charge (case «cash»/«expense» booked as  
+his debt, open, not replenished) takes that case and marks it «Repuesto», so  
+«Deudas de empleados» shows it settled. The debt checked is the posted  
+balance plus what the open cajas will book at their closing; more than that  
+is refused (a surplus is not a debt cancellation). Only on the cashier's own  
+open caja; the same «Guardar» twice is one movement (like «Salida de caja»).  
+Tests: tests/test_caja_reposicion_empleado.py (tag distri_caja_reposicion).
