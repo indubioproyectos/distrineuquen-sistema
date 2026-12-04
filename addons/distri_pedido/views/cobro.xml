@@ -77,6 +77,8 @@
     .opt em.online{font-style:normal;font-size:11px;font-weight:700;color:var(--muted);border:1px solid var(--muted);border-radius:4px;padding:0 4px;margin-left:4px}
   </style>
   <t t-if="ui_v2"><t t-foreach="dn['page_css']" t-as="href"><link rel="stylesheet" t-att-href="href"/></t></t>
+  <!-- 19.0.1.129.108 (H-19): the one typed-amount rule (window.DNMonto) -->
+  <script t-if="dn.get('montos')" t-att-src="dn['montos']"/>
 </head>
 <body t-att-class="'dn-legado' if ui_v2 else None">
   <!-- 19.0.1.98.0: «Ajustes» (letter size, install, name/role, Salir) -->
@@ -431,6 +433,21 @@
   </div>
   <!-- 19.0.1.129.29: the role's bottom bar (ui_v2 only) -->
   <t t-call="distri_pedido.dn_page_nav"><t t-set="legado" t-value="True"/></t>
+<script>
+  // 19.0.1.129.108 (H-19): «25,000» is $ 25.000 or $ 25? Asked before the
+  // plain POST leaves (capture phase: before the forms' own onsubmit, so the
+  // buttons stay enabled); the server refuses it too.
+  document.addEventListener('submit', function (ev) {
+    var form = ev.target, M = window.DNMonto, by = ev.submitter || null;
+    if (!M || !form || !M.hayAmbiguo(form)) { return; }
+    ev.preventDefault();
+    ev.stopPropagation();
+    M.antes(form).then(function (ok) {
+      if (!ok) { return; }
+      if (form.requestSubmit) { form.requestSubmit(by); } else { form.submit(); }
+    });
+  }, true);
+</script>
 </body>
 </html>
   </template>

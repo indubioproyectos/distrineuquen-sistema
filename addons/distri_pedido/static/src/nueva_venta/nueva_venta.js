@@ -88,15 +88,19 @@
   }) : null;
 
   function plata(n) {
-    return '$ ' + Math.round(n).toLocaleString('es-AR');
+    return window.DNMonto ? window.DNMonto.formato(Math.round(n)) : '$ ' + Math.round(n).toLocaleString('es-AR');
   }
 
-  // 19.0.1.129.59: a typed price (models/nueva_venta.py precio_valido)
+  // 19.0.1.129.59: a typed price (models/nueva_venta.py precio_valido).
+  // 19.0.1.129.108 (H-19): the one rule of static/src/kit/montos.js; an
+  // ambiguous «25,000» is 0 and its message is the question (precioMalo)
   function leerPrecio(v) {
-    var t = String(v == null ? '' : v).replace(/[$\s]/g, '');
-    if (t.indexOf(',') !== -1) { t = t.replace(/\./g, '').replace(',', '.'); }
-    var n = +t;
-    return t && isFinite(n) && n > 0 && n <= 1e8 ? Math.round(n * 100) / 100 : 0;
+    var n = typeof v === 'number' ? v : window.DNMonto.valor(v);
+    return isFinite(n) && n > 0 && n <= 1e8 ? Math.round(n * 100) / 100 : 0;
+  }
+  function precioMalo(v, texto) {
+    var q = window.DNMonto.pregunta(v);
+    return q ? q + ' Escribilo sin la coma de miles, o con coma y centavos.' : texto;
   }
   function precioDe(id) {
     if (precios[id]) { return precios[id]; }
@@ -665,7 +669,7 @@
     var p = porId[id];
     if (!PRECIOS || !p) { return; }
     var n = leerPrecio(valor);
-    error(String(valor).trim() && !n ? 'El precio de ' + p.nombre + ' tiene que ser un número mayor que cero.' : '');
+    error(String(valor).trim() && !n ? precioMalo(valor, 'El precio de ' + p.nombre + ' tiene que ser un número mayor que cero.') : '');
     if (p.extra) {
       if (n) { precios[id] = n; }
     } else if (n && Math.abs(n - (p.precio || 0)) >= 0.005) {
@@ -866,7 +870,7 @@
       var precio = leerPrecio($('nv-p-precio').value);
       var cantidad = Math.max(1, Math.min(10000, Math.floor(+$('nv-p-cantidad').value || 1)));
       if (nombre.length < 2) { $('nv-producto-aviso').textContent = 'Escribí el nombre del producto.'; return; }
-      if (!precio) { $('nv-producto-aviso').textContent = 'Poné el precio: un número mayor que cero.'; return; }
+      if (!precio) { $('nv-producto-aviso').textContent = precioMalo($('nv-p-precio').value, 'Poné el precio: un número mayor que cero.'); return; }
       var btn = $('nv-producto-crear');
       btn.disabled = true;
       DN.api('/nueva-venta/producto', {body: {nombre: nombre, precio: precio}}).then(function (r) {

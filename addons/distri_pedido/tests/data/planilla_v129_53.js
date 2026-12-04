@@ -34,7 +34,9 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 // ------------------------------------------------------------ the pure core
 
-const window = {};
+// 19.0.1.129.108: the kit's amount rule (dn_head loads it before planilla.js)
+const DNMonto = require(path.join(root, "static/src/kit/montos.js"));
+const window = { DNMonto };
 load("static/src/nueva_venta/planilla.js", { window, document: undefined });
 const P = window.DNPlanilla;
 const productos = [
@@ -232,7 +234,7 @@ function stubDom(search) {
   });
   const localStorage = memoryStore();
   const location = { search: search || "", pathname: "/nueva-venta/planilla", href: "" };
-  const win = { addEventListener() {}, confirm: () => true };
+  const win = { DNMonto, addEventListener() {}, confirm: () => true };
   const history = { state: null, replaceState() {} };
   const globals = { window: win, document: doc, localStorage, location, history, fetch: () => new Promise(() => {}),
     setTimeout, clearTimeout, crypto: { getRandomValues: (a) => a }, Uint8Array, FormData: class { has() { return true; } append() {} },

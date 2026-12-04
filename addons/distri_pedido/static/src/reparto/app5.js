@@ -217,7 +217,7 @@
                  note: note, state: "draft" };
     if (ncWithProduct(nc.kind)) {
       var pool = nc.other ? (stop.credit_lines || []) : (stop.lines || []);
-      var line = pool.filter(function (l) { return l.id === nc.line_id; })[0], q = APP.parseMoney(nc.qty);
+      var line = pool.filter(function (l) { return l.id === nc.line_id; })[0], q = (APP.parseLoose || APP.parseMoney)(nc.qty);
       if (!line) return "Elegí el producto.";
       if (!(q > 0)) return "Poné la cantidad.";
       if (q + (nc.other ? 0 : lineUsed(d, line.id)) > (Number(line.qty) || 0) + 1e-6) {
@@ -1100,6 +1100,11 @@
   document.addEventListener("change", function (ev) {
     var el = ev.target;
     if (el && el.getAttribute && el.getAttribute("data-f5") === "nc-line") return ncInput(el, "nc-line");
+    // 19.0.1.129.108 (H-19): «25,000» asks «¿Quisiste decir…?» (app3.js moneyCheck)
+    if (el && el.getAttribute && el.getAttribute("data-f5") === "nc-amount" && APP.moneyCheck) {
+      APP.moneyCheck(el);
+      return;
+    }
     if (el && el.getAttribute && el.getAttribute("data-f5") === "photo") sendPhoto(el);
   });
 

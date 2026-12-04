@@ -18,6 +18,8 @@
     <link t-if="manifest" rel="manifest" t-att-href="manifest"/>
     <link rel="icon" type="image/png" t-att-href="icon or '/distri_pedido/static/src/img/marca/favicon-32.png?v=129.12'"/>
     <link rel="apple-touch-icon" href="/distri_pedido/static/src/img/marca/dn-icono-180.png?v=129.12"/>
+    <!-- 19.0.1.129.108 (H-19): window.DNMonto, before the page's scripts -->
+    <script t-if="dn.get('montos')" defer="defer" t-att-src="dn['montos']"/>
     <script defer="defer" t-att-src="dn['js']"/>
     <t t-foreach="dn['page_js']" t-as="src"><script defer="defer" t-att-src="src"/></t>
   </template>

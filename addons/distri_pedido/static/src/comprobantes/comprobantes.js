@@ -139,23 +139,14 @@
   }
 
   // the Argentine way of /cobro (distri.cash.collection._cash_amount): the
-  // number, 0 when empty, null when it cannot be understood
-  var THOUSANDS = /^\d{1,3}(\.\d{3})+$/, DOT_DECIMAL = /^\d{4,}\.\d{1,2}$/;
+  // number, 0 when empty, null when it cannot be understood. 19.0.1.129.108
+  // (H-19): the one rule of static/src/kit/montos.js; an ambiguous «25,000»
+  // is null too, and the form asks «¿Quisiste decir…?» before sending
   function parseAmount(text) {
-    var raw = String(text || '').replace(/[$\s]/g, '');
-    if (!raw) { return 0; }
-    if (raw.indexOf(',') >= 0) {
-      var whole = raw.split(',')[0];
-      if (whole.indexOf('.') >= 0 && !THOUSANDS.test(whole)) { return null; }
-      raw = raw.replace(/\./g, '').replace(',', '.');
-    } else if (THOUSANDS.test(raw)) {
-      raw = raw.replace(/\./g, '');
-    } else if (raw.indexOf('.') >= 0 && !DOT_DECIMAL.test(raw)) {
-      return null;
-    }
-    if (!/^\d+(\.\d+)?$/.test(raw)) { return null; }
-    var value = Math.round(parseFloat(raw) * 100) / 100;
-    return value > 0 && value <= 100000000 ? value : null;
+    var r = window.DNMonto.leer(text);
+    if (r.estado === 'vacio') { return 0; }
+    if (r.estado !== 'ok') { return null; }
+    return r.valor > 0 && r.valor <= 100000000 ? r.valor : null;
   }
   var AMOUNT_HELP = 'Escribí 150000 o 150.000, con coma para los centavos (150000,50).';
 
@@ -175,8 +166,10 @@
     if (bad && !msg && label) {
       msg = document.createElement('small');
       msg.className = 'comp-thumb__err';
-      msg.textContent = AMOUNT_HELP;
       label.appendChild(msg);
+    }
+    if (bad && msg) {
+      msg.textContent = window.DNMonto.pregunta(input.value) || AMOUNT_HELP;
     } else if (!bad && msg) {
       msg.remove();
     }
@@ -608,6 +601,14 @@
     // ---- send
     form.addEventListener('submit', function (ev) {
       ev.preventDefault();
+      // 19.0.1.129.108 (H-19): «¿Quisiste decir $ 25.000 o $ 25?» first
+      if (window.DNMonto.hayAmbiguo(form)) {
+        window.DNMonto.antes(form).then(function (ok) {
+          if (!ok) { return; }
+          if (form.requestSubmit) { form.requestSubmit(); } else { form.dispatchEvent(new Event('submit', {cancelable: true})); }
+        });
+        return;
+      }
       if (!files.length && !sharedCount) {
         DN.toast('Primero sacá una foto o elegí el comprobante.', 'err');
         return;
@@ -911,7 +912,7 @@
           var value = parseAmount(input.value);
           if (!value) {
             input.setAttribute('aria-invalid', 'true');
-            DN.toast('Revisá el importe. ' + AMOUNT_HELP, 'err');
+            DN.toast(window.DNMonto.pregunta(input.value) || 'Revisá el importe. ' + AMOUNT_HELP, 'err');
             input.focus();
             return;
           }

@@ -24,6 +24,9 @@
   <div id="app"><div class="cargando">Cargando…</div></div>
   <div id="toast" hidden="hidden"></div>
   <script t-att-src="static + 'claim.js?v=' + version" defer="defer"></script>
+  <!-- 19.0.1.129.108 (H-19): the one typed-amount rule (window.DNMonto),
+       before app3.js; app3.js keeps its old reading if it is missing -->
+  <script t-att-src="montos_js + '?v=' + version" defer="defer"></script>
   <!-- 19.0.1.115.0: app3.js (app2.js stays for the cached 19.0.1.114.0 page) -->
   <script t-att-src="static + 'app3.js?v=' + version" defer="defer"></script>
   <!-- 19.0.1.129.16: app4.js extends app3.js («Pagado / comprobante cargado»);

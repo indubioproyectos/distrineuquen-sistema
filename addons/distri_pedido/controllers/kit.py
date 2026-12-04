@@ -62,6 +62,8 @@ FILES = {
     # 19.0.1.129.43: the design system's token values, only with ui_v2 on
     "dn-v2.css": ("kit/dn-v2.css", "text/css; charset=utf-8"),
     "dn.js": ("kit/dn.js", "text/javascript; charset=utf-8"),
+    # 19.0.1.129.108 (H-19): the one rule for typed amounts (window.DNMonto)
+    "montos.js": ("kit/montos.js", "text/javascript; charset=utf-8"),
     "dn-icons.svg": ("kit/dn-icons.svg", "image/svg+xml; charset=utf-8"),
     "armado.css": ("armado/armado.css", "text/css; charset=utf-8"),
     "armado.js": ("armado/armado.js", "text/javascript; charset=utf-8"),
@@ -191,6 +193,7 @@ def kit_context(*page_files):
         # while distri_pedido.ui_v2 is on; off, the pages are as before
         "css_v2": kit_url("dn-v2.css", version) if _ui_v2_request() else "",
         "js": kit_url("dn.js", version),
+        "montos": kit_url("montos.js", version),
         "icons": kit_url("dn-icons.svg", version),
         "font": (fonts() or [""])[0],
         "page_css": [],

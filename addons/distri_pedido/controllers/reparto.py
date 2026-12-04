@@ -58,6 +58,9 @@ STATIC = "/distri_pedido/static/src/reparto/"
 _DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "static", "src", "reparto")
 ASSETS = ("claim.js", "app.js", "app2.js", "app3.js", "app4.js", "app5.js", "app.css",
           "icon-192.png", "icon-512.png")
+# 19.0.1.129.108 (H-19): the one typed-amount rule of every screen
+# (window.DNMonto), cached with the shell so it works without signal
+MONTOS_JS = "/distri_pedido/static/src/kit/montos.js"
 # The look shared with the packing screen (/armado)
 SHARED_CSS = "/distri_pedido/static/src/css/distri_ui.css"
 # Figtree, self-hosted by the theme; distri_ui.css points at these files
@@ -86,7 +89,7 @@ def asset_version():
     """Changes whenever an app file changes: new service worker, new cache."""
     digest = hashlib.sha256()
     paths = [os.path.join(_DIR, name) for name in ASSETS + ("sw.js",)]
-    paths += [_disk(SHARED_CSS)] + [_disk(url) for url in fonts()]
+    paths += [_disk(SHARED_CSS), _disk(MONTOS_JS)] + [_disk(url) for url in fonts()]
     for path in paths:
         stat = os.stat(path)
         digest.update(("%s:%s:%s;" % (path, stat.st_mtime_ns, stat.st_size)).encode())
@@ -117,6 +120,7 @@ class Reparto(http.Controller):
             "uid": request.env.user.id,
             "static": STATIC,
             "shared_css": SHARED_CSS,
+            "montos_js": MONTOS_JS,
             "empresa": FICHA["nombre"],
         })
         return request.make_response(html, headers=[
@@ -154,7 +158,7 @@ class Reparto(http.Controller):
             source = handle.read()
         shell = ["/reparto", "/reparto/manifest.webmanifest"] + [
             "%s%s?v=%s" % (STATIC, name, version) for name in ASSETS] + [
-            "%s?v=%s" % (SHARED_CSS, version)] + fonts()
+            "%s?v=%s" % (SHARED_CSS, version), "%s?v=%s" % (MONTOS_JS, version)] + fonts()
         source = source.replace("__VERSION__", version).replace(
             "__SHELL__", json.dumps(shell))
         return request.make_response(source, headers=[

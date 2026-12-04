@@ -159,12 +159,42 @@
   function qty(n) { return String(Math.round((Number(n) || 0) * 1000) / 1000).replace(".", ","); }
   function round2(n) { return Math.round((Number(n) || 0) * 100) / 100; }
 
+  // 19.0.1.129.108 (H-19): money typed by the driver follows the one rule of
+  // every screen (static/src/kit/montos.js, window.DNMonto): «.» thousands,
+  // «,» cents. «25,000» is ambiguous ($ 25.000 or $ 25?): NaN here, and the
+  // field asks (moneyCheck) instead of guessing. Empty is 0. Without
+  // montos.js (an older cached shell) the loose reading of 19.0.1.115.0.
+  function parseMoney(text) {
+    var M = window.DNMonto;
+    if (!M) return parseLoose(text);
+    var r = M.leer(text);
+    if (r.estado === "vacio") return 0;
+    return r.estado === "ok" && r.valor >= 0 ? r.valor : NaN;
+  }
+  // the field after the driver typed: true when it is not a clean amount
+  // (it asks «¿Quisiste decir…?» or says why, and keeps what was typed)
+  function moneyCheck(el) {
+    var M = window.DNMonto;
+    if (!M || !el) return false;
+    var r = M.leer(el.value);
+    if (r.estado === "ambiguo") {
+      M.revisar([el]).then(function (ok) {
+        if (ok) el.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      return true;
+    }
+    if (r.estado === "invalido" || (r.estado === "ok" && r.valor < 0)) {
+      toast("No se entiende el importe «" + el.value + "»: escribí 1500 (o 1.500) y usá la coma " +
+            "para los centavos (1500,50).", true);
+      return true;
+    }
+    return false;
+  }
   // 19.0.1.115.0: pesos with optional cents. A «,» or «.» followed by one or
   // two digits at the end is the cents separator, any other «.» or «,» is a
-  // thousands separator: «14.307,60», «14.307.60», «14307.6» and «14,307.60»
-  // are all 14307,6; «25.000» and «25,000» are 25000; «25.00» is 25. An
-  // amount is never divided by a thousand.
-  function parseMoney(text) {
+  // thousands separator. Since 19.0.1.129.108 only for quantities (returns)
+  // and the fallback above.
+  function parseLoose(text) {
     var s = String(text == null ? "" : text).replace(/[^\d.,]/g, "");
     if (!s) return 0;
     var m = /^(.*?)[.,](\d{1,2})$/.exec(s);
@@ -2841,7 +2871,7 @@
     },
     "ret-add": function (el, stop) {
       var line = stop.lines.filter(function (l) { return l.id === draft.retLine; })[0];
-      var q = parseMoney(draft.retQty);
+      var q = parseLoose(draft.retQty);
       if (!line) return toast("Elegí el producto devuelto.", true);
       var already = draft.returns.filter(function (r) { return r.line_id === line.id; })
         .reduce(function (s, r) { return s + r.qty; }, 0);
@@ -3255,6 +3285,8 @@
   document.addEventListener("change", function (ev) {
     var el = ev.target, f = el.getAttribute && el.getAttribute("data-f");
     if (f === "ret-line") draft.retLine = +el.value || null;
+    // 19.0.1.129.108: an ambiguous or unreadable amount stays as typed
+    if ((f === "cash" || f === "tamount" || f === "pcost" || f === "exp-amount") && moneyCheck(el)) return;
     if (f === "cash" && draft) {
       el.value = draft.cash ? money(draft.cash) : "";
       // the «exigí el total» warning follows the cash
@@ -3381,6 +3413,8 @@
     qty: qty,
     // 19.0.1.129.79: the amounts typed on the «Nota de crédito» of app5.js
     parseMoney: parseMoney,
+    parseLoose: parseLoose,
+    moneyCheck: moneyCheck,
     reasons: REASONS,
     icons: { camera: ICON_CAMERA, check: ICON_CHECK, pin: ICON_PIN },
     // 19.0.1.129.105: «Cómo llegar» inside the stop (app5.js's visit)

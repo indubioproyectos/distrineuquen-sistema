@@ -38,7 +38,6 @@ the search (`_cash_partner_domain`, `_cash_visible`, also used by
 /comprobantes) leaves the others out and `_cash_partner` refuses them with
 an AccessError. «Cliente nuevo» still creates a customer, which is then his.
 """
-import re
 from datetime import date, timedelta
 
 from markupsafe import Markup
@@ -46,16 +45,12 @@ from markupsafe import Markup
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, UserError
 
+from .montos import parse_monto
 from .lista_oculta import MAYORISTA_FUERA, ve_mayoristas
 from .reparto import _money
 from .reparto_cliente import today_ar
 from .venta_flexible import venta_flexible_on
 
-THOUSANDS_RE = re.compile(r"\d{1,3}(\.\d{3})+")
-# «1500.5»: a decimal dot after four digits or more is not a thousands dot
-DOT_DECIMAL_RE = re.compile(r"\d{4,}\.\d{1,2}")
-AMBIGUOUS = ("No se entiende el importe «%s»: escribí 1500 (o 1.500) para mil quinientos, y "
-             "usá la coma para los centavos (1500,50).")
 # open route states where a stop may still be collected by the driver
 OPEN_ROUTE_STATES = ("draft", "on_route")
 DUPLICATE_MINUTES = 5
@@ -188,24 +183,17 @@ class DistriCashCollection(models.Model):
 
     @api.model
     def _cash_amount(self, amount):
-        """«1.500», «1500,50», «1.500,50» or «1500.5» -> float (Argentine
-        style first: a dot followed by three digits groups thousands). «1.5»
-        is refused as ambiguous (19.0.1.93.0, C12)."""
+        """«1.500», «1500,50», «1.500,50» or «1500.5» -> float above zero.
+        19.0.1.129.108 (H-19): the one rule of models/montos.py; «25,000»
+        (a comma and three digits) is ambiguous and refused with the
+        question «¿Quisiste decir $ 25.000 o $ 25?», never guessed; «1.5»
+        stays refused (19.0.1.93.0, C12)."""
         typed = str(amount if amount is not None else "").strip()
-        raw = typed.replace("$", "").replace(" ", "")
-        if "," in raw:
-            whole = raw.split(",", 1)[0]
-            if "." in whole and not THOUSANDS_RE.fullmatch(whole):
-                raise UserError(AMBIGUOUS % typed)
-            raw = raw.replace(".", "").replace(",", ".")
-        elif THOUSANDS_RE.fullmatch(raw):
-            raw = raw.replace(".", "")
-        elif "." in raw and not DOT_DECIMAL_RE.fullmatch(raw):
-            raise UserError(AMBIGUOUS % typed)
         try:
-            value = round(float(raw), 2)
-        except (TypeError, ValueError):
-            value = 0.0
+            value = parse_monto(typed)
+        except ValueError as exc:
+            raise UserError(str(exc)) from None
+        value = value or 0.0
         if value > MAX_AMOUNT:
             raise UserError(TOO_BIG % typed)
         if not value > 0:

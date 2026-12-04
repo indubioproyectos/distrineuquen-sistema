@@ -18,18 +18,15 @@
 (function () {
   'use strict';
 
+  // 19.0.1.129.108 (H-19): the one rule of static/src/kit/montos.js; an
+  // empty, ambiguous («25,000») or unreadable amount counts 0 in the preview
+  // and the form asks before sending (send)
   function amount(text) {
-    var raw = String(text || '').replace(/\$/g, '').replace(/\s/g, '');
-    if (!raw) { return 0; }
-    if (raw.indexOf(',') !== -1) { raw = raw.replace(/\./g, '').replace(',', '.'); }
-    else if (/^\d{1,3}(\.\d{3})+$/.test(raw)) { raw = raw.replace(/\./g, ''); }
-    var n = parseFloat(raw);
+    var n = window.DNMonto.valor(text);
     return isFinite(n) ? n : 0;
   }
   function money(n) {
-    var neg = n < 0;
-    var t = Math.abs(n).toLocaleString('es-AR', {minimumFractionDigits: 0, maximumFractionDigits: 2});
-    return (neg ? '− ' : '') + '$ ' + t;
+    return (n < 0 ? '− ' : '') + window.DNMonto.formato(Math.abs(n));
   }
   function qty(input) {
     var n = parseInt(String(input.value || '').replace(/\D/g, ''), 10);
@@ -176,6 +173,11 @@
 
   function send(form, ev) {
     if (ev) { ev.preventDefault(); }
+    // 19.0.1.129.108: «¿Quisiste decir $ 25.000 o $ 25?» before sending
+    if (window.DNMonto.hayAmbiguo(form)) {
+      window.DNMonto.antes(form).then(function (ok) { if (ok) { send(form); } });
+      return;
+    }
     var tab = printTab(form);
     var buttons = DN.$$('button[type=submit]', form).concat(
       form.id ? DN.$$('button[form="' + form.id + '"]') : []);

@@ -28,6 +28,7 @@ Everything is behind the parameter distri_pedido.nueva_venta, OFF by
 default: with it off there is no screen, no tile and nothing changes.
 """
 import math
+import re
 from datetime import datetime, time
 
 import pytz
@@ -37,6 +38,7 @@ from odoo import api, fields, models
 from odoo.exceptions import AccessError, UserError
 
 from .deposito import ADMIN_GROUP, _check_admin
+from .montos import MontoAmbiguo, MontoInvalido, parse_monto
 from .venta_flexible import fecha_de_venta, venta_flexible_on
 
 PARAM_NUEVA_VENTA = "distri_pedido.nueva_venta"
@@ -93,6 +95,8 @@ def salidas_de(user):
 # product on the spot in «Nueva venta»; sellers see and may do neither
 GRUPOS_PRECIOS = (ADMIN_GROUP, "base.group_system")
 PRECIO_MAXIMO = 100_000_000
+# a number written by JavaScript's String(n), rounded to cents
+MAQUINA_RE = re.compile(r"\d+\.\d{1,2}")
 CATEGORIA_PRODUCTO_NUEVO = "Varios"
 
 
@@ -109,12 +113,21 @@ def precio_valido(valor):
     if isinstance(valor, (int, float)):
         precio = float(valor)
     else:
-        texto = str(valor).strip().replace("$", "").replace(" ", "")
-        if "," in texto:
-            texto = texto.replace(".", "").replace(",", ".")
+        # 19.0.1.129.108 (H-19): typed text follows models/montos.py; an
+        # ambiguous «25,000» is refused, never guessed. A JavaScript number
+        # posted as text («25.5», «1500.25»: a dot and one or two digits) is
+        # still read as such: the screens send the parsed number that way,
+        # and three digits after a dot (thousands) never come from it.
+        texto = str(valor).strip()
         try:
+            precio = parse_monto(texto)
+        except MontoAmbiguo:
+            return None
+        except MontoInvalido:
+            if not MAQUINA_RE.fullmatch(texto):
+                return None
             precio = float(texto)
-        except ValueError:
+        if precio is None:
             return None
     if not math.isfinite(precio) or precio <= 0 or precio > PRECIO_MAXIMO:
         return None

@@ -358,13 +358,12 @@
     return null;
   }
 
-  // «8.000», «8000,50», «$ 8000» → 8000 / 8000.5 (the server parses again)
+  // «8.000», «8000,50», «$ 8000» → 8000 / 8000.5 (the server parses again).
+  // 19.0.1.129.108 (H-19): the one rule of static/src/kit/montos.js; empty,
+  // ambiguous («25,000») or unreadable is 0 here, and «Cargar», «Entregar»
+  // and «Cobrar» ask «¿Quisiste decir…?» before sending (preguntarMontos)
   function parseMonto(text) {
-    var raw = String(text == null ? '' : text).replace(/\$/g, '').replace(/\s/g, '');
-    if (!raw) { return 0; }
-    if (raw.indexOf(',') !== -1) { raw = raw.replace(/\./g, '').replace(',', '.'); }
-    else if (/^\d{1,3}(\.\d{3})+$/.test(raw)) { raw = raw.replace(/\./g, ''); }
-    var n = parseFloat(raw);
+    var n = window.DNMonto.valor(text);
     return isFinite(n) ? n : 0;
   }
   // an amount to type in a field: «8000» or «8000,50», no thousands dots
@@ -381,8 +380,7 @@
   }
   function plata(n) {
     var c = Math.round((n || 0) * 100) / 100;
-    var s = Math.abs(c).toLocaleString('es-AR', {minimumFractionDigits: c % 1 ? 2 : 0, maximumFractionDigits: 2});
-    return (c < 0 ? '- ' : '') + '$ ' + s;
+    return (c < 0 ? '- ' : '') + window.DNMonto.formato(Math.abs(c));
   }
 
   // which field an error of the server belongs next to
@@ -1217,6 +1215,7 @@
       if (ev.key === 'Escape') { cerrarProducto(); }
     });
     $('pl-producto-crear').addEventListener('click', function () {
+      if (preguntarMontos($('pl-producto'), function () { $('pl-producto-crear').click(); })) { return; }
       var err = $('pl-err-producto');
       var nombre = $('pl-p-nombre').value.trim();
       var precio = precioValido($('pl-p-precio').value);
@@ -1358,8 +1357,17 @@
   // ------------------------------------------------------------ «Cargar la venta»
 
   var cargando = false;
+  // 19.0.1.129.108 (H-19): an ambiguous amount of `el` is asked first;
+  // true = it was (then `seguir` runs again after the answer)
+  function preguntarMontos(el, seguir) {
+    if (!window.DNMonto.hayAmbiguo(el)) { return false; }
+    window.DNMonto.antes(el).then(function (ok) { if (ok) { seguir(); } });
+    return true;
+  }
+
   function cargar() {
     if (cargando || venta) { return; }
+    if (preguntarMontos(form, cargar)) { return; }
     limpiarErrores();
     if (!cliente) { mostrarError('Elegí el cliente.', 'pl-err-cliente'); $('pl-q-cliente').focus(); return; }
     if (lineas.sueltas()) {
@@ -1698,6 +1706,7 @@
   var entregando = false;
   function entregar() {
     if (entregando || !venta || !venta.entrega) { return; }
+    if (preguntarMontos($('pl-card-entrega'), entregar)) { return; }
     limpiarErrores();
     var conTransf = $('pl-transferencia').value === 'yes';
     var subir = (document.querySelector('#pl-entrega-form input[name=comprobante]:checked') || {}).value !== 'despues';
@@ -1781,6 +1790,7 @@
   var cobrando = false;
   function cobrar() {
     if (cobrando || !venta || !venta.cobrar) { return; }
+    if (preguntarMontos($('pl-card-cobrar'), cobrar)) { return; }
     limpiarErrores();
     var fd = new FormData($('pl-cobro-form'));
     transf.forEach(function (t, i) {

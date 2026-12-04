@@ -17,7 +17,9 @@ const read = (p) => fs.readFileSync(path.join(root, p), "utf8");
 const out = {};
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-const window = {};
+// 19.0.1.129.108: the kit's amount rule (dn_head loads it before planilla.js)
+const DNMonto = require(path.join(root, "static/src/kit/montos.js"));
+const window = { DNMonto };
 const src = read("static/src/nueva_venta/planilla.js");
 new Function("window", "document", src)(window, undefined);
 const P = window.DNPlanilla;
