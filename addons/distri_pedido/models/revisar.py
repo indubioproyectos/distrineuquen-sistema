@@ -45,8 +45,8 @@ from odoo.exceptions import UserError
 from odoo.fields import Domain
 
 from .semaforo import (
-    DIAS_CLIENTE_NUEVO, ESTADO_COLOR, ESTADO_ORDEN, RED, SEMAFORO, SEMAFORO_ORDEN, ULTIMOS,
-    color_estado, evaluar, inicio_del_dia_utc, link_whatsapp, promedio_base,
+    DIAS_CLIENTE_NUEVO, ESTADO_COLOR, ESTADO_ORDEN, RED, SEMAFORO, SEMAFORO_ORDEN, SIN_CONFIRMAR,
+    ULTIMOS, color_estado, evaluar, inicio_del_dia_utc, link_whatsapp, promedio_base,
 )
 
 GRUPO_REVISAR = "distri_pedido.grupo_administracion"
@@ -136,7 +136,8 @@ class SaleOrderRevisar(models.Model):
     distri_revisar_en_lista = fields.Boolean(
         string="Para revisar", compute="_compute_distri_revisar_en_lista",
         search="_search_distri_revisar_en_lista",
-        help="De hoy o de ayer y sin cancelar, más todos los retenidos.")
+        help="De hoy o de ayer y sin cancelar, más todos los retenidos y todos los que "
+             "siguen sin confirmar, de cualquier fecha.")
     distri_revisar_hoy = fields.Boolean(
         string="De hoy", compute="_compute_distri_revisar_en_lista",
         search="_search_distri_revisar_hoy")
@@ -240,15 +241,27 @@ class SaleOrderRevisar(models.Model):
             vivo = order.state != "cancel" and not order.distri_borrador
             order.distri_revisar_hoy = bool(vivo and fecha and fecha >= hoy)
             order.distri_revisar_en_lista = vivo and (
-                order.distri_retenido or bool(fecha and fecha >= ayer))
+                order.distri_retenido or order.state in SIN_CONFIRMAR
+                or bool(fecha and fecha >= ayer))
 
     @api.model
     def _distri_revisar_dominio(self):
         """Today's and yesterday's orders (Argentine days) not cancelled, and
-        every held order still alive."""
+        every held order still alive.
+
+        19.0.1.129.109 (owner): plus every order still not confirmed
+        (quotation or sent, the red and yellow of «Por confirmar»), whatever
+        its date: a Saturday order without customer or confirmation left the
+        queue on Monday. It leaves when it is confirmed (green, then gone
+        after yesterday) or cancelled. No date bound: the sales of this
+        system start on 19/11/2026 (nothing migrated as sale.order; the old
+        history is distri.cuenta.movimiento), so every quotation is a real
+        one waiting for a decision. The badges and banner of /tablero use
+        this same domain."""
         # 19.0.1.129.102: never a draft of «Nueva venta» (models/borrador_venta.py)
         return Domain("state", "!=", "cancel") & Domain("distri_borrador", "=", False) & (
             Domain("distri_retenido", "=", True)
+            | Domain("state", "in", list(SIN_CONFIRMAR))
             | Domain("date_order", ">=", inicio_del_dia_utc(1)))
 
     def _search_distri_revisar_en_lista(self, operator, value):

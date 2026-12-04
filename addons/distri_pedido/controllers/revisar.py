@@ -3,7 +3,8 @@
 
     /tablero (staff home)
       /revisar                       the cards of today's and yesterday's
-                                     orders plus every held one, what is
+                                     orders plus every held and (129.109)
+                                     every unconfirmed one, what is
                                      missing confirmation first (tabs Por
                                      confirmar / Confirmados / Retenidos /
                                      Todos, filtered in the page)
@@ -83,6 +84,16 @@ def cuando(moment, now=None):
     return "%s %s/%s %s" % (DIAS[local.weekday()], local.day, local.month, hora)
 
 
+def antiguedad(moment, now=None):
+    """19.0.1.129.109: «hace 3 días» for an order older than yesterday
+    (Argentine days), so an old one still waiting is obvious; "" otherwise."""
+    if not moment:
+        return ""
+    local = moment.replace(tzinfo=UTC).astimezone(AR_TZ).date()
+    dias = ((now or datetime.now(UTC)).astimezone(AR_TZ).date() - local).days
+    return "hace %s días" % dias if dias >= 2 else ""
+
+
 def _phone(value):
     """«299 512-0447» for a stored Argentine phone (no line break inside),
     as written otherwise."""
@@ -143,6 +154,8 @@ def card(order, deudas=None):
         "chips": riesgos,
         "motivos": " · ".join(riesgos),
         "pendiente": color in (RED, YELLOW),
+        # 19.0.1.129.109: the queue keeps every unconfirmed order, of any date
+        "antiguedad": antiguedad(o.date_order) if color in (RED, YELLOW) else "",
         "wa_label": WA_CHIP.get(wa_state, ("", ""))[0],
         "wa_kind": WA_CHIP.get(wa_state, ("", ""))[1],
         "code_line": o.distri_wa_code_line or "",

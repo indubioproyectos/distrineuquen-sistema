@@ -18,6 +18,8 @@
         <a class="rv-name dn-tap__a" t-att-href="c['odoo_url']" t-esc="c['name']"
            t-att-aria-label="'Abrir el pedido %s de %s' % (c['name'], c['cliente'])"/>
         <span t-if="c['retenido']" class="dn-chip dn-chip--warn">Retenido</span>
+        <!-- 19.0.1.129.109: an old order still waiting -->
+        <span t-if="c.get('antiguedad')" class="dn-chip dn-chip--warn" data-rv-antiguedad="" t-esc="c['antiguedad']"/>
         <span t-if="c['estado']" class="dn-chip dn-chip--neutral" t-esc="c['estado']"/>
         <b class="rv-amount dn-num" t-esc="c['amount']"/>
       </div>
@@ -100,7 +102,7 @@
     <div class="rv-top__txt">
       <span class="dn-top__kicker">Distri Neuquén · Administración</span>
       <h1 class="rv-title">Pedidos para revisar</h1>
-      <p class="rv-sub">Hoy y ayer, más los retenidos. Primero lo que falta confirmar.</p>
+      <p class="rv-sub">Hoy y ayer, más los retenidos y todo lo que falta confirmar, de cualquier fecha. Primero lo que falta confirmar.</p>
     </div>
   </header>
   <div t-if="error" class="dn-banner dn-banner--err" role="alert"><span t-esc="error"/></div>

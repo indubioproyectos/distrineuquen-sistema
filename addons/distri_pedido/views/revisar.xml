@@ -217,7 +217,7 @@
         (0, 0, {'view_mode': 'form', 'view_id': ref('sale.view_order_form')})]"/>
     <field name="help" type="html">
       <p class="o_view_nocontent_smiling_face">No hay pedidos para revisar.</p>
-      <p>Los pedidos de hoy y de ayer, y todos los retenidos: primero lo que falta confirmar y al
+      <p>Los pedidos de hoy y de ayer, todos los retenidos y todos los sin confirmar de cualquier fecha: primero lo que falta confirmar y al
          final los confirmados. Verde: confirmado. Amarillo: falta confirmarlo. Rojo: falta
          confirmarlo y no tiene cliente asignado. En los que faltan confirmar, las señales de
          riesgo (cliente nuevo, sin compras anteriores, más del doble de lo que compra
