@@ -288,6 +288,51 @@ class TestV129111CajaGerencia(GerenciaMixin, AccountTestInvoicingCommon):
         with self.assertRaisesRegex(UserError, "histórica"):
             old.with_user(self.gonzalo).action_gerencia_undo("no")
 
+    def test_10_withdrawals_to_gerencia(self):
+        """Step 3: a «Retiro del dueño» given to the manager before the
+        version moves to Caja gerencia (by its recipient, once); one to
+        somebody else stays. From now on such an outflow is booked straight
+        to Caja gerencia's cash at the closing."""
+        company = self.env.company
+        group = self.env.ref(GRUPO_CAJA_GERENCIA)
+        retiro = caja_account(self.env, company, "retiro")
+        self.gonzalo.sudo().group_ids = [Command.unlink(group.id)]
+        old = self._caja().open_session("0")
+        self.env["distri.cash.collection"].with_user(self.cashier).cash_register(
+            self.partner.id, "50000", confirmed=True, route_ok=True, over_ok=True)
+        to_him = old.with_user(self.cashier).add_outflow("retiro", "30000", who="GONZALO")
+        to_other = old.with_user(self.cashier).add_outflow("retiro", "5000", who="Socio Pedro")
+        old.with_user(self.cashier).close_session(self._count(b10000=1, b1000=5), left="15000")
+        old.sudo().date = today_ar() - timedelta(days=1)
+        self.gonzalo.sudo().group_ids = [Command.link(group.id)]
+        Gerencia = self.env["distri.caja.gerencia"]
+        found = Gerencia._historical_withdrawals(self.gonzalo, company)
+        self.assertEqual([m for m, _l in found], [to_him])
+        self.assertEqual(found[0][1].account_id, retiro)
+        cger_before = self._gerencia_balance()
+        line = Gerencia._receive_historical_withdrawal(found[0][0], found[0][1], self.gonzalo)
+        self.assertEqual(line.amount, 30000)
+        self.assertEqual(line.date, found[0][1].date)
+        self.assertEqual(self._gerencia_balance() - cger_before, 30000)
+        self.assertEqual(to_him.gerencia_line_id, line)
+        self.assertFalse(to_other.gerencia_line_id)
+        self.assertFalse(Gerencia._historical_withdrawals(self.gonzalo, company))
+        self.assertFalse(Gerencia._receive_historical_withdrawal(to_him, found[0][1], self.gonzalo))
+        # after the version: straight to Caja gerencia's cash at the closing
+        cash = gerencia_journal(self.env, company).default_account_id
+        caja = self._caja().open_session("15000")
+        self.env["distri.cash.collection"].with_user(self.cashier).cash_register(
+            self.partner.id, "30000", confirmed=True, route_ok=True, over_ok=True)
+        new = caja.with_user(self.cashier).add_outflow("retiro", "20000",
+                                                       who="Gonzalo (Gerencia)")
+        other = caja.with_user(self.cashier).add_outflow("retiro", "5000", who="Socio Pedro")
+        caja.with_user(self.cashier).close_session(self._count(b10000=2), left="0")
+        self.assertEqual(new.statement_line_ids.move_id.line_ids.filtered(
+            lambda l: l.debit).account_id, cash)
+        self.assertEqual(other.statement_line_ids.move_id.line_ids.filtered(
+            lambda l: l.debit).account_id, retiro)
+        self.assertEqual(self._gerencia_balance() - cger_before, 50000)
+
     def test_8_left_for_tomorrow_only_no_mark(self):
         caja = self._caja().open_session("0")
         self.env["distri.cash.collection"].with_user(self.cashier).cash_register(

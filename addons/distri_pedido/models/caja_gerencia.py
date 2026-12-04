@@ -42,6 +42,7 @@ of a daily caja (models/caja_contabilidad.py):
   (`_book`), like the daily caja's outflows.
 """
 import logging
+import unicodedata
 
 from markupsafe import Markup
 
@@ -90,6 +91,29 @@ def gerencia_users(env, company):
         return env["res.users"]
     return group.sudo().with_context(active_test=False).user_ids.filtered(
         lambda u: not u.share and company in u.company_ids)
+
+
+def _fold(text):
+    text = unicodedata.normalize("NFKD", (text or "").casefold())
+    return "".join(ch for ch in text if not unicodedata.combining(ch))
+
+
+def is_gerencia_recipient(move, user=None):
+    """A «Retiro del dueño» movement whose recipient is a gerencia-final
+    user (`user`, or any of the company's): its partner, or the «A quién»
+    text naming his login or first name as a word («GONZALO», «Gonzalo
+    (Gerencia)»)."""
+    if move.kind != "retiro":
+        return False
+    users = user or gerencia_users(move.env, move.caja_id.company_id)
+    for member in users:
+        if move.partner_id and move.partner_id == member.partner_id:
+            return True
+        words = set("".join(c if c.isalnum() else " " for c in _fold(move.who)).split())
+        names = {_fold(member.login)} | {_fold((member.name or "").split(" ")[0])}
+        if words & {n for n in names if len(n) >= 3}:
+            return True
+    return False
 
 
 def gerencia_on(env, company):
@@ -284,6 +308,53 @@ class DistriCajaGerencia(models.AbstractModel):
                cger.move_id.name))
         return cger
 
+    @api.model
+    def _historical_withdrawals(self, user, company=None):
+        """[(movement, line)]: «Retiro del dueño» outflows of closed cajas
+        given to `user` (is_gerencia_recipient: the movement's recipient,
+        not the entry's label) whose closing booked them to the owner's
+        withdrawal account, not yet moved to Caja gerencia."""
+        from .caja_contabilidad import caja_account
+        company = company or self.env.company
+        retiro = caja_account(self.env, company, "retiro")
+        moves = self.env["distri.caja.movimiento"].sudo().search([
+            ("kind", "=", "retiro"), ("gerencia_line_id", "=", False),
+            ("caja_id.state", "=", "closed"), ("caja_id.company_id", "=", company.id)],
+            order="moment, id")
+        result = []
+        for move in moves.filtered(lambda m: is_gerencia_recipient(m, user)):
+            lines = move.statement_line_ids.move_id.line_ids.filtered(
+                lambda l: l.account_id == retiro and l.parent_state == "posted")
+            if len(lines) == 1 and not move.currency_id.compare_amounts(lines.debit, -move.amount):
+                result.append((move, lines))
+        return result
+
+    @api.model
+    def _receive_historical_withdrawal(self, move, line, user):
+        """One CGER line dated the outflow's day: Caja gerencia against the
+        owner's withdrawal account; the movement keeps it (idempotent)."""
+        move = move.sudo()
+        self.env.cr.execute("SELECT id FROM distri_caja_movimiento WHERE id = %s FOR UPDATE",
+                            [move.id])
+        move.invalidate_recordset(["gerencia_line_id"])
+        if move.gerencia_line_id:
+            return self.env["account.bank.statement.line"]
+        company = move.caja_id.company_id
+        cger = self.env["account.bank.statement.line"].sudo().with_company(company).create({
+            "journal_id": gerencia_journal(self.env, company).id,
+            "date": line.date,
+            "payment_ref": "Retiro del dueño recibido por gerencia · %s · %s · %s" % (
+                move.caja_id.name, move.who or "", HISTORIC_NOTE),
+            "amount": line.debit,
+            "counterpart_account_id": line.account_id.id,
+        })
+        move.gerencia_line_id = cger
+        move.caja_id.message_post(body=Markup(
+            "«Retiro del dueño» de %s a %s pasa de «%s» a la Caja gerencia (%s, asiento %s).")
+            % (_money(line.debit), move.who or user.name, line.account_id.name,
+               HISTORIC_NOTE, cger.move_id.name))
+        return cger
+
     # ------------------------------------------------------------ collections
 
     @api.model
@@ -436,6 +507,15 @@ class DistriCaja(models.Model):
             caja.can_receive_gerencia = allowed
 
     # ------------------------------------------------------------ closing
+
+    def _outflow_account(self, move, account):
+        """A «Retiro del dueño» given to a gerencia-final user goes straight
+        to Caja gerencia's cash account: it is his cash, not a withdrawal."""
+        account = super()._outflow_account(move, account)
+        if is_gerencia_recipient(move):
+            journal = gerencia_journal(self.env, self.company_id)
+            return journal.default_account_id or account
+        return account
 
     def _withdrawn_item(self):
         item = super()._withdrawn_item()
@@ -605,6 +685,15 @@ class DistriCajaGerenciaDeshacer(models.TransientModel):
         self.ensure_one()
         self.caja_id.action_gerencia_undo(self.reason)
         return {"type": "ir.actions.act_window_close"}
+
+
+class DistriCajaMovimientoGerencia(models.Model):
+    _inherit = "distri.caja.movimiento"
+
+    gerencia_line_id = fields.Many2one(
+        "account.bank.statement.line", string="Pasó a la Caja gerencia", readonly=True,
+        copy=False, ondelete="set null",
+        help="Retiro del dueño a gerencia de antes de 129.111, movido a la Caja gerencia.")
 
 
 class DistriCashCollectionGerencia(models.Model):
