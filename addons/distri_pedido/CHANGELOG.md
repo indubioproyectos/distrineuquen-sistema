@@ -2598,3 +2598,42 @@ stay and are listed by the dry-run. Checks: no customer balance change,
 Cta particular socio down and Caja gerencia up by exactly the reclassified  
 total, idempotent.  
 Tests: tests/test_v129_111_caja_gerencia.py (tag distri_v129_111).
+
+## Unreleased
+
+**«Reposición de empleado» in the Caja del día** (owner-approved).  
+Until now the cashier could only take back an employee's debt with «Lo  
+trajo», and only for a whole «Lo trae mañana» shortage; anything else was  
+an «ajuste» typed by hand. New button «Reposición de empleado» on /caja  
+(with distri_pedido.caja_v2 on, like «Adelanto para la ruta»):  
+/caja/reposicion lists the employees (internal drivers and cashiers, and  
+anyone who owes in «Deudas de empleados» or «Deudores varios») with what  
+each one owes and his open charges; the cashier picks one, types the amount  
+and an optional note. `distri.caja.add_employee_repayment`  
+(models/caja_reposicion.py) makes exactly the hand-made movement: an  
+«ajuste», positive, `who` = the employee, `debt_partner_id` = his res.users  
+partner, no case; the closing books it against «Deudores varios» of that  
+partner. An amount equal to one open charge (case «cash»/«expense» booked as  
+his debt, open, not replenished) takes that case and marks it «Repuesto», so  
+«Deudas de empleados» shows it settled. The debt checked is the posted  
+balance plus what the open cajas will book at their closing; more than that  
+is refused (a surplus is not a debt cancellation). Only on the cashier's own  
+open caja; the same «Guardar» twice is one movement (like «Salida de caja»).  
+Tests: tests/test_caja_reposicion_empleado.py (tag distri_caja_reposicion).
+
+**A route whose driver may self-dispatch leaves without the load control**
+(owner-approved). When the route's driver may self-dispatch
+(`can_self_dispatch`: Administración or Gerencia), the driver app skips
+«Control de carga» and shows «Iniciar ruta» with «Salir a repartir» right
+away (`skip_dispatch` in the route payload and the load poll; app3.js
+`viewStart`). On «Salir a repartir» (reparto_sync `_apply_depart`, via
+despacho.py `_skip_dispatch_before_depart`) every order not ticked yet is
+marked loaded (after his own ticks, which keep their place, in route order)
+and checked by the driver at that moment, the route is controlled by him,
+and the route gets one note «Salida sin control de despacho (autodespacho de
+<name>)». «Controlado» on /despacho fills the ticks the same way. Orders
+«Queda en el depósito» stay as they are; a load fully ticked by hand gets no
+note. /despacho keeps such routes on the board with the pill «SIN CONTROL:
+AUTODESPACHO» and a banner on the route. Ordinary drivers keep the full
+double control.  
+Tests: tests/test_autodespacho_salida.py (tag distri_autodespacho).

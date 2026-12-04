@@ -152,6 +152,18 @@ class TestTypedAmountWins(HttpCase):
         cls.env["ir.config_parameter"].sudo().set_param(
             "distri_pedido.cuenta_propia", "23-99999999-9, 0000003100090000000018")
         cls.when = datetime(2026, 11, 25, 9, 2)
+        # The base the suite runs on is a copy of real data, and it holds the
+        # very transfer these receipts imitate: a pending $ 55.000 income at
+        # 09:02:34. Inside TYPED_INCOME_WINDOW it rightly makes the typed
+        # amount win, so the incomes of that day are put aside: each test
+        # sees only the incomes it creates.
+        start = local_to_utc(cls.when, AR_TZ) - timedelta(days=1)
+        cls.env.flush_all()
+        cls.env.cr.execute(
+            "UPDATE distri_mp_collection SET state = 'ignored' WHERE kind = 'income' "
+            "AND state = 'draft' AND date BETWEEN %s AND %s",
+            [start, start + timedelta(days=2)])
+        cls.env.invalidate_all()
 
     def _upload(self, color, typed):
         self.authenticate("vendedor_v129_93", "vendedor_v129_93")

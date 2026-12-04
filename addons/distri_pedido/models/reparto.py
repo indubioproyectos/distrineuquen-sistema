@@ -448,6 +448,9 @@ class DistriRoute(models.Model):
             "left": self._left_payload(),
             # «Controlado»: the load ticks are locked
             "controlled": bool(self.departure_controlled_at),
+            # the driver may self-dispatch: no «Control de carga» on the
+            # phone, «Salir a repartir» right away (despacho.py)
+            "skip_dispatch": self._skip_dispatch(),
             # 19.0.1.129.25 «Reabrir la ruta» on the phone; since 25/11/2026 only
             # administración, caja or gerencia reopen a route: always locked
             "reopen_locked": True,
@@ -910,6 +913,10 @@ class DistriRoute(models.Model):
             if route.state == "draft":
                 # 19.0.1.127.0: administración/gerencia may control their own load
                 route._check_own_load(self.env.user)
+                # a route whose driver may self-dispatch needs no ticks
+                # (despacho.py `_skip_dispatch_fill`)
+                if route._skip_dispatch():
+                    route._skip_dispatch_fill(fields.Datetime.now())
                 route._check_dispatch_complete("No se puede dar por controlada")
                 if route.driver_id == self.env.user:
                     route._note_self_dispatch(self.env.user)

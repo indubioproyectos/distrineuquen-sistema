@@ -203,8 +203,9 @@
       var done = r.orders_total && r.orders_checked === r.orders_total;
       return '<a class="route-card' + (r.is_driver ? " mine" : "") + '" href="#ruta/' + r.id + '">' +
         '<div class="split"><span class="t">' + h(r.driver) + "</span>" +
-        '<span class="pill ' + (r.controlled ? "ok" : done ? "ok" : "warn") + '">' +
-        (r.controlled ? "CONTROLADO" : r.orders_checked + " DE " + r.orders_total) + "</span></div>" +
+        '<span class="pill ' + (r.controlled || done || r.skip_dispatch ? "ok" : "warn") + '">' +
+        (r.controlled ? "CONTROLADO" : r.skip_dispatch ? "SIN CONTROL: AUTODESPACHO" :
+          r.orders_checked + " DE " + r.orders_total) + "</span></div>" +
         '<div class="d">Viaje ' + h(r.trip) + " · " + h(r.day) + (r.zones ? " · " + h(r.zones) : "") + "</div>" +
         '<div class="d">' + plural(r.orders_total, "pedido", "pedidos") + " · " + r.orders_checked +
         " con doble control" + (r.is_driver ? " · sos el repartidor" : "") + "</div></a>";
@@ -257,6 +258,10 @@
         h(r.controlled.at) + "</div>";
     } else if (r.state !== "draft") {
       out += '<div class="banner info">La ruta ya salió.</div>';
+    } else if (r.skip_dispatch) {
+      out += '<div class="banner info">Sin control: autodespacho. ' + h(r.driver_first) +
+        " puede salir sin control de carga: al salir, todos los pedidos quedan cargados y controlados " +
+        "a su nombre.</div>";
     }
     out += '<div class="counters">' +
       '<div class="counter' + (ordersDone ? " done" : "") + '"><span>Pedidos con doble control</span><b>' +
