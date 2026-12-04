@@ -37,7 +37,7 @@ Related records (the invoice's payments, the order's pickings and stops) are
 read with sudo only after that check, as the backend form shows them. «Ver en
 el sistema» (the Odoo form; #86 keeps «Odoo» out of visible text) is offered to administración (gerencia implies it) and Sistemas.
 """
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 from werkzeug.exceptions import Forbidden, NotFound
 
@@ -74,6 +74,9 @@ PAYMENT_STATE = {
 PICKING_STATE = {"draft": "Borrador", "waiting": "Esperando", "confirmed": "Esperando",
                  "assigned": "Listo para salir", "done": "Hecho", "cancel": "Cancelado"}
 RECENT_ORDERS = 10
+# 19.0.1.129.109: «Ver todas sus ventas» on the customer sheet (?todas=1);
+# the older ones were reachable nowhere in the app (nor «Anular venta»)
+ALL_ORDERS = 500
 OPEN_INVOICES = 20
 # 19.0.1.129.35: /pedidos/<id>?hecho=… after «Aprobar» or «Anular venta»
 HECHO = {
@@ -690,7 +693,7 @@ class Fichas(http.Controller):
 
     @http.route("/clientes/<int:partner_id>", type="http", auth="user", methods=["GET"],
                 sitemap=False)
-    def cliente(self, partner_id, desde="", hecho="", **kw):
+    def cliente(self, partner_id, desde="", hecho="", todas="", **kw):
         self._check()
         partner = self._get("res.partner", partner_id)
         commercial = partner.sudo().commercial_partner_id
@@ -701,13 +704,16 @@ class Fichas(http.Controller):
         here = "/clientes/%s" % commercial.id
         p = commercial.sudo()
         env = request.env
+        todas = bool(todas)
+        orders_domain = [("partner_id", "child_of", p.id), ("distri_borrador", "=", False)]
         try:
             orders = env["sale.order"].search(
-                [("partner_id", "child_of", p.id), ("distri_borrador", "=", False)],
-                order="date_order desc, id desc",
-                limit=RECENT_ORDERS)
+                orders_domain, order="date_order desc, id desc",
+                limit=ALL_ORDERS if todas else RECENT_ORDERS)
+            # the same access as the list: only the orders the user may see
+            orders_n = env["sale.order"].search_count(orders_domain)
         except AccessError:
-            orders = env["sale.order"].browse()
+            orders, orders_n = env["sale.order"].browse(), 0
         pedidos = []
         if orders:
             from ..models.mis_ventas import fila
@@ -763,6 +769,12 @@ class Fichas(http.Controller):
             "saldo": _money(balance) if balance is not None else "",
             "saldo_kind": ("err" if (balance or 0) > 0.005 else "ok") if balance is not None else "",
             "pedidos": pedidos,
+            "pedidos_todas": todas,
+            "pedidos_n": orders_n,
+            "pedidos_mas_url": "%s?%s" % (here, urlencode(dict(
+                {"todas": 1}, **({"desde": desde} if desde else {}))))
+            if not todas and orders_n > len(pedidos) else "",
+            "pedidos_menos_url": ficha_url("cliente", p.id, desde) if todas else "",
             "facturas": facturas,
             "acts": acts,
         }

@@ -400,7 +400,8 @@
     </t>
     <p t-else="" class="dp-meta" t-esc="rotular('No tiene facturas a cobrar que puedas ver.')"/>
 
-    <h2 class="dn-label">Últimos pedidos</h2>
+    <h2 t-if="pedidos_todas" class="dn-label">Todas sus ventas (<t t-esc="pedidos_n"/>)</h2>
+    <h2 t-else="" class="dn-label">Últimos pedidos</h2>
     <t t-if="pedidos">
       <a t-foreach="pedidos" t-as="o" class="dp-row fi-row" t-att-href="o['url']" data-fi-pedido="">
         <span class="dp-row__txt"><b t-esc="o['name']"/><span class="dp-meta" t-esc="o['cuando']"/>
@@ -410,6 +411,11 @@
       </a>
     </t>
     <p t-else="" class="dp-meta">No tiene pedidos que puedas ver.</p>
+    <!-- 19.0.1.129.109: the older sales too (and so their «Anular venta») -->
+    <a t-if="pedidos_mas_url" class="dn-btn dn-btn--ghost dn-btn--sm dn-btn--auto" t-att-href="pedidos_mas_url"
+       data-fi-pedidos-todas="">Ver todas sus ventas (<t t-esc="pedidos_n"/>)</a>
+    <p t-if="pedidos_todas and pedidos_n &gt; len(pedidos)" class="dp-meta">Se muestran las últimas <t t-esc="len(pedidos)"/>.</p>
+    <a t-if="pedidos_menos_url" class="dn-btn dn-btn--ghost dn-btn--sm dn-btn--auto" t-att-href="pedidos_menos_url">Ver solo las últimas</a>
     <div class="dp-note">
       <t t-call="distri_pedido.dn_icon"><t t-set="i" t-value="'user'"/></t>
       <span t-if="editar_url and not editar_parcial">Los datos se corrigen con «Editar».</span>
