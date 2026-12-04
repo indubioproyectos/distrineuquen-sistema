@@ -2495,3 +2495,37 @@ Online cash 7 days; /comprobantes/mios 30 days; the customer sheet's open
 invoices 20).  
 Tests: tests/test_v129_109_filtros_fecha.py (tag distri_v129_109);  
 tests/test_v129_18_mis_ventas.py follows (1), tests/test_revisar.py (3).
+
+## 19.0.1.129.110
+
+19.0.1.129.110 (review findings H-45, H-46; plan stage 5.1 and 5.2, layout  
+only: no data, route or JavaScript change):  
+(1) Design variables (5.1). `--dn-surface`, `--dn-err`, `--dn-err-ink`,  
+`--dn-ok-ink` and `--dn-warn-ink` were used by nueva_venta.css and  
+planilla.css and defined nowhere (their fallbacks were a fourth red, green  
+and amber). kit/dn.css now defines them as aliases of `--dn-card`,  
+`--dn-red`, `--dn-red-text`, `--dn-green-text` and `--dn-amber-text`, so  
+«Nueva venta» and the PC sheet take the kit's colours (green text  
+#1b6e3c → #00675a, amber #8a5a00 → #6b5200, red #c92a2a → #b42318).  
+`--dn-scale` (ajustes.css) gets its default 1; the legacy `--red-border`  
+is `var(--dn-red-line)` (same #eeb2aa). Not touched: distri_ui.css's own  
+legacy palette (driver app, /cobro without ui_v2, login; `--green-border`  
+of login.xml keeps its fallback).  
+(2) Wide office screens (5.2). New kit layout: `<body class="dn-wide">`;  
+from 1024 px the column, the top bar and the form bar use `--dn-page-w`  
+= 1440 px (760 px before; below 1024 px nothing changes). `.dn-cols`: the  
+cards of a page side by side (columns of at least 420 px; every other  
+child spans the row). `.dn-tablewrap`: a wide table scrolls inside its box  
+and its header row stays visible. deposito.css and revisar.css read the  
+same token for their top bars.  
+Applied to: «Mis comprobantes»; every «Listas y accesos» page (the  
+cigarette grid and the upload preview in .dn-tablewrap); «Tablero de  
+verificación», its queues and «Comprobantes subidos» (cards in columns);  
+«Pedidos para revisar» (cards in columns); the order, invoice and  
+customer sheets (/pedidos/<id>, /facturas, /clientes/<id>); the Depósito  
+hub and «Mis comprobantes a reclamar» (cards in columns).  
+Kept at 760 px on purpose (single-column forms, a two-column redesign is  
+not a mechanical change): «Subir comprobante» and the receipt pages,  
+«Anular venta», «Volver a borrador», «Entrega en depósito», «Venta en  
+mostrador», «Cierre de caja depósito». /rutas was already 1600 px wide.  
+Tests: tests/test_v129_110_diseno_ancho.py (tag distri_v129_110).
