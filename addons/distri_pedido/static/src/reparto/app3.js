@@ -1383,7 +1383,36 @@
     }).join("") + "</div>";
   }
 
+  // A driver who may self-dispatch (administración or gerencia) skips
+  // «Control de carga»: «Iniciar ruta» right away, and the server ticks
+  // every order for him when he leaves (despacho.py `_skip_dispatch`).
+  function viewStart() {
+    var list = stops(), total = 0;
+    var rows = list.map(function (s) {
+      total += s.parcels || 0;
+      return '<div class="visit"><div class="split"><span class="t">' + h(s.name) + "</span>" +
+        '<span class="pill">' + (s.parcels || 0) + (s.parcels === 1 ? " bulto" : " bultos") + "</span></div>" +
+        '<div class="d">' + h([s.parcel ? "Encomienda · " + s.parcel.town : s.address, s.order].filter(Boolean).join(" · ")) +
+        "</div></div>";
+    }).join("");
+    var ready = list.length > 0;
+    return '<div class="head"><div class="kicker">Ruta de ' + h(dateLabel(S.route.date)) + " · Viaje " + h(S.route.trip) +
+      "</div><h1>" + h(S.route.zones || "Ruta") + '</h1><div class="sub">' + list.length +
+      (list.length === 1 ? " pedido · " : " pedidos · ") + total + " bultos</div>" + pastRoutesHtml() + "</div>" +
+      '<div id="status">' + statusBanner() + "</div>" + routesBar() + (extHook("homeHtml") || "") +
+      (S.departError ? '<div class="banner err depart-err"><span>' + h(S.departError) + "</span></div>" : "") +
+      '<div class="intro"><h2>Iniciar ruta</h2><p>Salís sin control de carga: al salir, todos los pedidos ' +
+      "quedan cargados y controlados a tu nombre.</p></div>" +
+      '<div class="body">' + (rows || '<div class="card">La ruta no tiene pedidos.</div>') + leftHtml() +
+      '<button class="link" data-a="download">Actualizar la ruta</button></div>' +
+      '<div class="foot"><button class="btn" data-a="depart-self"' + (ready && S.online && !S.departing ? "" : " disabled") + ">" +
+      (S.departing ? "Saliendo…" : "Salir a repartir") + "</button>" +
+      '<div class="hint">' + h(S.online ? "Sale con el orden de la ruta." : "Para salir necesitás conexión.") +
+      "</div></div>";
+  }
+
   function viewLoad() {
+    if (S.route.skip_dispatch && !S.route.controlled) return viewStart();
     var list = stops();
     var total = 0, loaded = 0, both = 0;
     var rows = list.map(function (s) {
@@ -2855,6 +2884,10 @@
       // the ticks first, so the proposed order is the one the server applies
       S.departError = null;
       syncNow().then(pollLoad).then(function () { go("#salida"); });
+    },
+    "depart-self": function () {
+      S.departError = null;
+      withGps("start", "salir a repartir", function (gps) { departNow(false, gps); });
     },
     "depart-go": function (el) {
       var reverse = el.getAttribute("data-v") === "1";

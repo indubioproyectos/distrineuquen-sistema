@@ -2517,3 +2517,20 @@ balance plus what the open cajas will book at their closing; more than that
 is refused (a surplus is not a debt cancellation). Only on the cashier's own  
 open caja; the same «Guardar» twice is one movement (like «Salida de caja»).  
 Tests: tests/test_caja_reposicion_empleado.py (tag distri_caja_reposicion).
+
+**A route whose driver may self-dispatch leaves without the load control**
+(owner-approved). When the route's driver may self-dispatch
+(`can_self_dispatch`: Administración or Gerencia), the driver app skips
+«Control de carga» and shows «Iniciar ruta» with «Salir a repartir» right
+away (`skip_dispatch` in the route payload and the load poll; app3.js
+`viewStart`). On «Salir a repartir» (reparto_sync `_apply_depart`, via
+despacho.py `_skip_dispatch_before_depart`) every order not ticked yet is
+marked loaded (after his own ticks, which keep their place, in route order)
+and checked by the driver at that moment, the route is controlled by him,
+and the route gets one note «Salida sin control de despacho (autodespacho de
+<name>)». «Controlado» on /despacho fills the ticks the same way. Orders
+«Queda en el depósito» stay as they are; a load fully ticked by hand gets no
+note. /despacho keeps such routes on the board with the pill «SIN CONTROL:
+AUTODESPACHO» and a banner on the route. Ordinary drivers keep the full
+double control.  
+Tests: tests/test_autodespacho_salida.py (tag distri_autodespacho).
