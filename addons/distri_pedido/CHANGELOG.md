@@ -2476,10 +2476,22 @@ totals are those of the listed orders (the 300 note says so).
 ventas (N)» (?todas=1) lists up to 500 orders, same access as the last 10;  
 «Ver solo las últimas» goes back. So «Anular venta» on an older order's  
 sheet is reachable from the customer too.  
+(3) «Pedidos para revisar» (owner-approved): the queue kept only today's  
+and yesterday's orders plus the held ones, so a Saturday order without  
+customer or confirmation was gone on Monday. `_distri_revisar_dominio`  
+(and the compute of `distri_revisar_en_lista`) now also keeps every order  
+still not confirmed (state draft/sent: the red and yellow of «Por  
+confirmar»), of any date, never a «Nueva venta» draft nor a cancelled  
+one; it leaves when confirmed (green, gone after yesterday) or cancelled.  
+No date bound: the sales of this system start on 19/11/2026 (the old  
+history is distri.cuenta.movimiento, not sale.order); in práctica the new  
+rule adds 0 orders today (9 unconfirmed, all already listed). The /tablero  
+badge and banner use the same domain. A card older than yesterday still  
+waiting shows «hace N días»; the sort (red, yellow, green; newest first)  
+is unchanged, so the waiting ones stay before the confirmed under LIMIT.  
 Audit of the other kit lists with a date or recent window: not changed in  
-this version, reported to the owner (notably /revisar keeps only today,  
-yesterday and the held orders; /rendiciones «Rendidas» 7 days; /caja  
+this version, reported to the owner (/rendiciones «Rendidas» 7 days; /caja  
 Online cash 7 days; /comprobantes/mios 30 days; the customer sheet's open  
 invoices 20).  
 Tests: tests/test_v129_109_filtros_fecha.py (tag distri_v129_109);  
-tests/test_v129_18_mis_ventas.py follows (1).
+tests/test_v129_18_mis_ventas.py follows (1), tests/test_revisar.py (3).
