@@ -40,6 +40,7 @@
         <field name="gerencia_received_by_id" invisible="not gerencia_received_by_id"/>
         <field name="gerencia_received_at" invisible="not gerencia_received_at"/>
         <field name="gerencia_line_id" invisible="not gerencia_line_id"/>
+        <field name="gerencia_note" invisible="not gerencia_note"/>
       </field>
     </field>
   </record>
@@ -128,8 +129,9 @@
     <xpath expr="//section[hasclass('caja-detalle')]/t[@t-if=&quot;caja.state == 'closed'&quot;]" position="inside">
       <t t-if="caja.gerencia_state == 'received'">
         <p class="caja-nota"><span class="dn-chip dn-chip--ok">Recibida por gerencia</span>
-          <t t-esc="caja.gerencia_received_by_id.name"/> el <t t-esc="fecha_hora(caja.gerencia_received_at)"/></p>
-        <details t-if="es_caja_gerencia" class="caja-nota" t-att-open="'open' if form.get('motivo_gerencia') is not None or error else None">
+          <t t-esc="caja.gerencia_received_by_id.name"/> el <t t-esc="fecha_hora(caja.gerencia_received_at)"/>
+          <t t-if="caja.gerencia_note"> · <t t-esc="caja.gerencia_note"/></t></p>
+        <details t-if="es_caja_gerencia and not caja.gerencia_note" class="caja-nota" t-att-open="'open' if form.get('motivo_gerencia') is not None or error else None">
           <summary>Deshacer la recepción de gerencia</summary>
           <form method="post" t-att-action="'/caja/cerradas/%s/gerencia/deshacer' % caja.id" class="caja-form">
             <input type="hidden" name="csrf_token" t-att-value="csrf_token"/>

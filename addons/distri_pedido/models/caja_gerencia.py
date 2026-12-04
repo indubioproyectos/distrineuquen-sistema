@@ -71,6 +71,7 @@ GERENCIA_STATES = [
     ("received", "Recibida por gerencia"),
 ]
 GERENCIA_HINT = "Este efectivo entra directo en la Caja gerencia."
+HISTORIC_NOTE = "recepción histórica, migración 129.111"
 
 
 def is_gerencia_final(user, company=None):
@@ -176,7 +177,7 @@ class DistriCajaGerencia(models.AbstractModel):
         gerencia against `account`; `to_reconcile` (items of `account`) are
         reconciled with its counterpart."""
         journal = gerencia_journal(self.env, company)
-        line = self.env["account.bank.statement.line"].sudo().create({
+        line = self.env["account.bank.statement.line"].sudo().with_company(company).create({
             "journal_id": journal.id,
             "date": today_ar(),
             "payment_ref": label[:250],
@@ -217,6 +218,71 @@ class DistriCajaGerencia(models.AbstractModel):
         return self.env["distri.caja"].sudo().search(
             [("gerencia_state", "=", "pending"), ("company_id", "=", company.id)],
             order="date, id")
+
+    # ------------------------------------------------------------ history
+    # 19.0.1.129.111 (owner, 04/12): the «se retira» of every closing before
+    # this version went to the manager too. scripts/caja-gerencia-migrar.py
+    # reclassifies them from «Cta particular socio» into Caja gerencia.
+
+    @api.model
+    def _historical_closings(self, company=None):
+        """[(caja, line)]: the closed cajas not marked for gerencia whose
+        closing statement booked «se retira» to the owner's withdrawal
+        account. Found by origin (the closing's own statement line «Se
+        retira al cerrar la caja»: in the caja's statement, linked to no
+        movement, amount = -withdrawn), never by account alone: «Retiro del dueño» outflows and
+        manual entries on that account are not here."""
+        from .caja_contabilidad import caja_account
+        company = company or self.env.company
+        retiro = caja_account(self.env, company, "retiro")
+        result = []
+        cajas = self.env["distri.caja"].sudo().search([
+            ("state", "=", "closed"), ("gerencia_state", "=", False),
+            ("statement_id", "!=", False), ("company_id", "=", company.id)], order="date, id")
+        for caja in cajas:
+            if caja.currency_id.is_zero(caja.withdrawn):
+                continue
+            # the caja's own statement, the one line of the closing that is
+            # no movement's («Retiro del dueño» and every other outflow is
+            # linked to its movement) for exactly -withdrawn. Not by label:
+            # the practice copy rewrites the labels, and the name in front
+            # follows the cashier's name.
+            st_lines = caja.statement_id.line_ids.filtered(
+                lambda l, c=caja: l not in c.movement_ids.statement_line_ids
+                and not c.currency_id.compare_amounts(l.amount, -c.withdrawn))
+            lines = st_lines.move_id.line_ids.filtered(
+                lambda l: l.account_id == retiro and l.parent_state == "posted")
+            if len(lines) == 1 and not caja.currency_id.compare_amounts(lines.debit, caja.withdrawn):
+                result.append((caja, lines))
+        return result
+
+    @api.model
+    def _receive_historical(self, caja, line, user):
+        """One CGER line dated the closing day: Caja gerencia against the
+        owner's withdrawal account (not reconcilable: the entry itself
+        cancels the closing's debit), and the caja marked received by
+        `user` at its closing moment."""
+        caja = caja.sudo()
+        caja._gerencia_lock()
+        if caja.gerencia_state:
+            return self.env["account.bank.statement.line"]
+        company = caja.company_id
+        journal = gerencia_journal(self.env, company)
+        cger = self.env["account.bank.statement.line"].sudo().with_company(company).create({
+            "journal_id": journal.id,
+            "date": caja.date,
+            "payment_ref": "Recibida por gerencia · %s · %s" % (caja.name, HISTORIC_NOTE),
+            "amount": line.debit,
+            "counterpart_account_id": line.account_id.id,
+        })
+        caja.write({"gerencia_state": "received", "gerencia_received_by_id": user.id,
+                    "gerencia_received_at": caja.closed_at or fields.Datetime.now(),
+                    "gerencia_line_id": cger.id, "gerencia_note": HISTORIC_NOTE})
+        caja.message_post(body=Markup(
+            "Recibida por gerencia (%s): %s, %s pasa de «%s» a la Caja gerencia (asiento %s).")
+            % (HISTORIC_NOTE, user.name, _money(line.debit), line.account_id.name,
+               cger.move_id.name))
+        return cger
 
     # ------------------------------------------------------------ collections
 
@@ -334,7 +400,7 @@ class DistriCajaGerencia(models.AbstractModel):
             return False
         try:
             with self.env.cr.savepoint():
-                self._sync_user(user, company)
+                self.with_company(company)._sync_user(user, company)
         except Exception:  # noqa: BLE001 - logged, the cron retries
             _logger.exception("Caja gerencia: could not bring the cash of %s in", user.login)
             return False
@@ -360,6 +426,7 @@ class DistriCaja(models.Model):
     gerencia_line_id = fields.Many2one("account.bank.statement.line",
                                        string="Asiento de la Caja gerencia", readonly=True,
                                        copy=False, ondelete="set null")
+    gerencia_note = fields.Char(string="Nota de gerencia", readonly=True, copy=False)
     can_receive_gerencia = fields.Boolean(compute="_compute_can_receive_gerencia")
 
     @api.depends_context("uid")
@@ -405,7 +472,8 @@ class DistriCaja(models.Model):
     def _undo_closing(self):
         super()._undo_closing()
         self.write({"gerencia_state": False, "gerencia_received_by_id": False,
-                    "gerencia_received_at": False, "gerencia_line_id": False})
+                    "gerencia_received_at": False, "gerencia_line_id": False,
+                    "gerencia_note": False})
 
     def reopen_block(self, user=None):
         block = super().reopen_block(user)
@@ -498,6 +566,9 @@ class DistriCaja(models.Model):
         caja._gerencia_lock()
         if caja.gerencia_state != "received":
             raise UserError("Gerencia todavía no recibió %s." % caja.name)
+        if caja.gerencia_note == HISTORIC_NOTE:
+            raise UserError("Es una recepción histórica de la migración 129.111: se corrige "
+                            "con administración, no desde acá.")
         before = (caja.gerencia_received_by_id.name, caja.gerencia_received_at)
         amount = caja.gerencia_line_id.amount
         self.env["distri.caja.gerencia"]._unbook(caja.gerencia_line_id)

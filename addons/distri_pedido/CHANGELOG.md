@@ -2545,4 +2545,18 @@ Sin recibir por gerencia» and «Movimientos de la Caja gerencia», list
 column/filters and form buttons.  
 Outflows of Caja gerencia (suppliers, expenses, withdrawals) are not built:  
 they will be CGER statement lines (`distri.caja.gerencia._book`).  
+(6) Owner, 04/12: the «se retira» of every closing before this version  
+went to the manager as well. scripts/caja-gerencia-migrar.py step 2  
+(`distri.caja.gerencia._historical_closings` / `_receive_historical`)  
+finds those closings by origin (the closing statement's own line «Se  
+retira al cerrar la caja»: linked to no movement, amount = -withdrawn, on  
+«Cta particular socio»; not by label, the practice copy rewrites labels),  
+books one CGER statement line per closing dated the closing day  
+(Caja gerencia against Cta particular socio) and marks the caja received by  
+the manager at its closing moment, `gerencia_note` «recepción histórica,  
+migración 129.111» (shown on the page and the form; not undone from the  
+screens). «Retiro del dueño» outflows and manual entries on that account  
+stay and are listed by the dry-run. Checks: no customer balance change,  
+Cta particular socio down and Caja gerencia up by exactly the reclassified  
+total, idempotent.  
 Tests: tests/test_v129_111_caja_gerencia.py (tag distri_v129_111).

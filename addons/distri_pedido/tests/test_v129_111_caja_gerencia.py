@@ -240,6 +240,54 @@ class TestV129111CajaGerencia(GerenciaMixin, AccountTestInvoicingCommon):
         self.assertEqual(caja.gerencia_state, "received")
         self.assertEqual(caja.gerencia_received_by_id, self.gonzalo)
 
+    def test_9_historical_closings_reclassified(self):
+        """The script's step 2: a closing of before the version (its «se
+        retira» in «Cta particular socio») moves to Caja gerencia, marked
+        received at its closing; a «Retiro del dueño» outflow stays."""
+        company = self.env.company
+        group = self.env.ref(GRUPO_CAJA_GERENCIA)
+        self.gonzalo.sudo().group_ids = [Command.unlink(group.id)]
+        self.assertFalse(gerencia_on(self.env, company))
+        old = self._caja().open_session("0")
+        self.env["distri.cash.collection"].with_user(self.cashier).cash_register(
+            self.partner.id, "30000", confirmed=True, route_ok=True, over_ok=True)
+        old.with_user(self.cashier).add_outflow("retiro", "10000", who="Socio")
+        old.with_user(self.cashier).close_session(self._count(b10000=2), left="0")
+        self.assertEqual(old.withdrawn, 20000)
+        self.assertFalse(old.gerencia_state)
+        old.sudo().date = today_ar() - timedelta(days=2)
+        self.gonzalo.sudo().group_ids = [Command.link(group.id)]
+        Gerencia = self.env["distri.caja.gerencia"]
+        found = Gerencia._historical_closings(company)
+        self.assertEqual([c for c, _l in found], [old])
+        retiro = caja_account(self.env, company, "retiro")
+        self.assertEqual(found[0][1].account_id, retiro)
+        self.assertEqual(found[0][1].debit, 20000)  # not the 10000 outflow
+
+        def retiro_balance():
+            return sum(self.env["account.move.line"].search([
+                ("account_id", "=", retiro.id), ("parent_state", "=", "posted")]).mapped("balance"))
+
+        partner = self.partner.commercial_partner_id
+        before = self.env["res.partner"]._distri_account_balances([partner.id])
+        retiro_before, cger_before = retiro_balance(), self._gerencia_balance()
+        line = Gerencia._receive_historical(old, found[0][1], self.gonzalo)
+        self.assertEqual(line.date, old.date)
+        self.assertEqual(line.amount, 20000)
+        self.assertEqual(retiro_before - retiro_balance(), 20000)
+        self.assertEqual(self._gerencia_balance() - cger_before, 20000)
+        self.assertEqual(self.env["res.partner"]._distri_account_balances([partner.id]), before)
+        self.assertEqual(old.gerencia_state, "received")
+        self.assertEqual(old.gerencia_received_by_id, self.gonzalo)
+        self.assertEqual(old.gerencia_received_at, old.closed_at)
+        self.assertIn("histórica", old.gerencia_note)
+        self.assertNotIn(old, Gerencia.pending_cajas(company))
+        # idempotent; and not undone from the screens
+        self.assertFalse(Gerencia._historical_closings(company))
+        self.assertFalse(Gerencia._receive_historical(old, found[0][1], self.gonzalo))
+        with self.assertRaisesRegex(UserError, "histórica"):
+            old.with_user(self.gonzalo).action_gerencia_undo("no")
+
     def test_8_left_for_tomorrow_only_no_mark(self):
         caja = self._caja().open_session("0")
         self.env["distri.cash.collection"].with_user(self.cashier).cash_register(
