@@ -410,8 +410,12 @@ class TestRevisar(RepartoMixin, AccountTestInvoicingCommon):
         hoy = self._pedido()
         ayer = self._pedido()
         self._fechar(ayer, semaforo.inicio_del_dia_utc(1) + timedelta(hours=1))
-        viejo = self._pedido()
+        # 19.0.1.129.109: an old order leaves the list once confirmed; one
+        # still waiting for the confirmation stays, whatever its date
+        viejo = self._pedido(confirmar=True)
         self._fechar(viejo, semaforo.inicio_del_dia_utc(3))
+        viejo_pendiente = self._pedido()
+        self._fechar(viejo_pendiente, semaforo.inicio_del_dia_utc(4))
         viejo_retenido = self._pedido()
         self._fechar(viejo_retenido, semaforo.inicio_del_dia_utc(5))
         self._retener(viejo_retenido)
@@ -419,12 +423,12 @@ class TestRevisar(RepartoMixin, AccountTestInvoicingCommon):
         cancelado.action_cancel()
         rojo = self._pedido(self.generico)
 
-        todos = hoy | ayer | viejo | viejo_retenido | cancelado | rojo
+        todos = hoy | ayer | viejo | viejo_pendiente | viejo_retenido | cancelado | rojo
         lista = Order.search([("distri_revisar_en_lista", "=", True), ("id", "in", todos.ids)],
                              order="distri_revisar_orden, date_order desc, id desc")
-        self.assertEqual(lista, rojo | hoy | ayer | viejo_retenido)
+        self.assertEqual(lista, rojo | hoy | ayer | viejo_pendiente | viejo_retenido)
         self.assertEqual(lista[0], rojo, "los rojos primero")
-        self.assertEqual(lista[1:].ids, (hoy | ayer | viejo_retenido).ids,
+        self.assertEqual(lista[1:].ids, (hoy | ayer | viejo_pendiente | viejo_retenido).ids,
                          "dentro del color, el más nuevo primero")
         # the compute agrees with the search
         self.assertEqual(todos.filtered("distri_revisar_en_lista"), lista)

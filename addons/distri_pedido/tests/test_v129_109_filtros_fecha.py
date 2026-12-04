@@ -6,15 +6,21 @@
   scoping and LIMIT; the totals are those of what is listed.
 - The customer sheet (/clientes/<id>, controllers/fichas.py): «Ver todas sus
   ventas» (?todas=1) lists more than the last RECENT_ORDERS orders.
+- «Pedidos para revisar» (models/revisar.py): an order still not confirmed
+  stays in the queue whatever its date (a Saturday one is there on Monday);
+  confirmed or cancelled old ones do not come back; the /tablero badge
+  counts the same orders as the «Por confirmar» tab.
 """
 import re
 from datetime import datetime, timedelta
 
 from odoo import Command
-from odoo.tests import HttpCase, TransactionCase, new_test_user, tagged
+from odoo.tests import HttpCase, TransactionCase, freeze_time, new_test_user, tagged
 
 from odoo.addons.distri_pedido.controllers.fichas import RECENT_ORDERS
 from odoo.addons.distri_pedido.controllers.kit import PARAM_UI_V2
+from odoo.addons.distri_pedido.controllers.revisar import antiguedad
+from odoo.addons.distri_pedido.controllers.tablero import pendientes_domain, sin_cliente_domain
 from odoo.addons.distri_pedido.models import mis_ventas
 
 from .common_pedido import ensure_company_chart
@@ -155,3 +161,91 @@ class TestFichaClienteTodas(HttpCase):
         self.assertIn("Todas sus ventas (%s)" % len(self.orders), res.text)
         self.assertNotIn("data-fi-pedidos-todas", res.text)
         self.assertIn("Ver solo las últimas", res.text)
+
+
+class RevisarDatos:
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        ensure_company_chart(cls.env)
+        company = cls.env.company
+        cls.admin = new_test_user(
+            cls.env, login="admin_rv109", name="Admin RV109",
+            groups="base.group_user,distri_pedido.grupo_administracion",
+            company_id=company.id, company_ids=[Command.set(company.ids)])
+        cls.partner = cls.env["res.partner"].create({"name": "ALMACEN RV109", "customer_rank": 1})
+        cls.product = cls.env["product.product"].create({"name": "Yerba RV109", "type": "consu",
+                                                         "list_price": 10.0})
+
+    @classmethod
+    def _order(cls, when, confirm=False, cancel=False):
+        order = cls.env["sale.order"].create({
+            "partner_id": cls.partner.id,
+            "order_line": [Command.create({"product_id": cls.product.id, "product_uom_qty": 1,
+                                           "price_unit": 10.0, "tax_ids": [Command.clear()]})]})
+        if confirm:
+            order.action_confirm()
+        if cancel:
+            order.action_cancel()
+        cls.env.cr.execute("UPDATE sale_order SET date_order = %s WHERE id = %s", (when, order.id))
+        order.invalidate_recordset(["date_order"])
+        return order
+
+    def _listed(self, orders):
+        return self.env["sale.order"].search([("distri_revisar_en_lista", "=", True),
+                                              ("id", "in", orders.ids)])
+
+
+@tagged("post_install", "-at_install", "distri_v129_109")
+class TestRevisarSinVentana(RevisarDatos, TransactionCase):
+
+    def test_saturday_order_is_still_there_on_monday(self):
+        # Saturday 05/12/2026 10:00 and Friday 04/12 10:00 in Argentina (UTC-3)
+        sabado = self._order(datetime(2026, 12, 5, 13, 0))
+        sabado_confirmado = self._order(datetime(2026, 12, 5, 13, 0), confirm=True)
+        viernes_cancelado = self._order(datetime(2026, 12, 4, 13, 0), cancel=True)
+        mes_pasado = self._order(datetime(2026, 11, 2, 13, 0))
+        todos = sabado | sabado_confirmado | viernes_cancelado | mes_pasado
+        # Monday 07/12/2026 12:00 in Argentina: Saturday is before yesterday
+        with freeze_time("2026-12-07 15:00:00"):
+            self.assertEqual(self._listed(todos), sabado | mes_pasado)
+            self.assertEqual(todos.filtered("distri_revisar_en_lista"), sabado | mes_pasado,
+                             "the compute agrees with the search")
+            self.assertEqual(antiguedad(sabado.date_order), "hace 2 días")
+            self.assertEqual(antiguedad(datetime(2026, 12, 6, 13, 0)), "", "yesterday")
+        # handled: confirming or cancelling takes it off the queue
+        sabado.action_confirm()
+        mes_pasado.action_cancel()
+        with freeze_time("2026-12-07 15:00:00"):
+            self.assertFalse(self._listed(todos))
+
+    def test_badge_counts_what_the_tab_lists(self):
+        viejo = self._order(datetime(2026, 10, 10, 13, 0))
+        generico = self.env["res.partner"].search([("distri_generic_partner", "=", True)], limit=1)
+        if generico:
+            viejo.partner_id = generico
+        self._order(datetime(2026, 10, 11, 13, 0), confirm=True)
+        Order = self.env["sale.order"].sudo()
+        listed = Order.search([("distri_revisar_en_lista", "=", True)])
+        pendientes = listed.filtered(lambda o: o.distri_revisar_color in ("rojo", "amarillo"))
+        self.assertIn(viejo, pendientes)
+        self.assertEqual(Order.search_count(pendientes_domain(self.env)), len(pendientes))
+        self.assertEqual(Order.search_count(sin_cliente_domain(self.env)),
+                         len(pendientes.filtered(lambda o: o.distri_revisar_color == "rojo")))
+
+
+@tagged("post_install", "-at_install", "distri_v129_109")
+class TestRevisarSinVentanaPagina(RevisarDatos, HttpCase):
+
+    def test_old_pending_order_on_the_page_with_its_age(self):
+        viejo = self._order(datetime.now() - timedelta(days=5))
+        confirmado = self._order(datetime.now() - timedelta(days=5), confirm=True)
+        self.authenticate(self.admin.login, self.admin.login)
+        res = self.url_open("/revisar")
+        self.assertEqual(res.status_code, 200)
+        self.assertIn(viejo.name, res.text)
+        self.assertNotIn(confirmado.name, res.text)
+        self.assertRegex(res.text, r'data-rv-antiguedad="">hace [45] días<')
+        n = self.env["sale.order"].sudo().search_count(pendientes_domain(self.env))
+        self.assertIn('data-count="pendientes">%s<' % n, res.text)
