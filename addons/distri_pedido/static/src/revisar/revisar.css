@@ -2,13 +2,13 @@
    with the semaphore, the tabs and the «Retener» / «Pegar número» sheets,
    from the owner-approved mockups. On the kit tokens (../kit/dn.css). */
 .rv-top{position:relative;padding-bottom:18px}
-.rv-top__row{justify-content:space-between;padding-left:8px;max-width:760px}
+.rv-top__row{justify-content:space-between;padding-left:8px;max-width:var(--dn-page-w,760px)}
 .rv-back{display:inline-flex;align-items:center;min-height:44px;color:var(--dn-mint);font-size:15px;font-weight:700;
   text-decoration:none}
-.rv-top__txt{max-width:760px;margin:0 auto;padding:0 8px;display:flex;flex-direction:column;gap:2px}
+.rv-top__txt{max-width:var(--dn-page-w,760px);margin:0 auto;padding:0 8px;display:flex;flex-direction:column;gap:2px}
 .rv-title{margin:0;font-size:24px;font-weight:800;line-height:1.15}
 .rv-sub{margin:4px 0 0;font-size:14px;color:var(--dn-on-navy)}
-.rv-tabs{display:flex;flex-wrap:wrap;gap:6px;max-width:760px;margin:0 auto;padding:12px 16px 0}
+.rv-tabs{display:flex;flex-wrap:wrap;gap:6px;max-width:var(--dn-page-w,760px);margin:0 auto;padding:12px 16px 0}
 .rv-tab{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 12px;border-radius:22px;
   border:1px solid var(--dn-input);background:#fff;color:var(--dn-ink);font-size:15px;font-weight:700;
   text-decoration:none;white-space:nowrap}
