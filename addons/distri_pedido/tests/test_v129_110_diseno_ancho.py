@@ -63,7 +63,7 @@ class TestDisenoAncho(HttpCase):
                                   groups="base.group_user,distri_pedido.grupo_administracion",
                                   **company)
         cls.gerente = new_test_user(cls.env, login="gerente_v110", name="Gerente V110",
-                                    groups="base.group_user,distri_pedido.grupo_gerencia",
+                                    groups="base.group_user,distri_pedido.grupo_gerencia,distri_pedido.grupo_listas_accesos",
                                     **company)
         cls.cliente = cls.env["res.partner"].create({"name": "Kiosco Ancho V110",
                                                      "customer_rank": 1})
