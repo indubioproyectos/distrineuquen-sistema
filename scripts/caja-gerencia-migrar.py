@@ -20,11 +20,22 @@
 # - his open depot boxes of past days whose cash all entered: closed
 #   (counted = expected).
 #
+# Step 2 (owner, 04/12: the «se retira» of every closing before 129.111
+# went to the manager): `_historical_closings` finds, by origin, each closed
+# caja whose closing statement line «Se retira al cerrar la caja» (linked to
+# no movement, amount = -withdrawn) debited «Cta particular socio»; `_receive_historical`
+# books ONE CGER statement line per closing, dated the closing day (Caja
+# gerencia against Cta particular socio) and marks the caja received by the
+# manager at its closing moment («recepción histórica, migración 129.111»).
+# Every other movement of that account («Retiro del dueño» outflows, manual
+# entries) stays and is listed.
+#
 # Checks (any failure: nothing is committed):
 # - no customer balance changes (res.partner._distri_account_balances on
 #   every customer, before and after);
-# - «Recibos pendientes» decreases by exactly the migrated amount and Caja
-#   gerencia increases by the same;
+# - «Recibos pendientes» decreases by exactly the migrated amount, Cta
+#   particular socio by exactly the reclassified closings, and Caja gerencia
+#   increases by both;
 # - idempotent: a second pass right after finds nothing to move.
 import os
 
@@ -86,7 +97,39 @@ for box in boxes:
         box.id, box.name, box.date, _money(box.cash_expected), len(box.payment_ids),
         len(box.return_ids.filtered(lambda r: r.settlement_state == "pending"))))
 
+from odoo.addons.distri_pedido.models.caja_contabilidad import caja_account  # noqa: E402
+
+retiro = caja_account(env, company, "retiro")
+historical = Gerencia._historical_closings(company)
+hist_lines = env["account.move.line"].concat(*[line for _c, line in historical])
+print("Cierres de caja con «se retira» en %s %s: %s · total %s" % (
+    retiro.code, retiro.name, len(historical), _money(sum(hist_lines.mapped("debit")))))
+for caja, line in historical:
+    print("  caja %s · %s · %s · %s · asiento del cierre %s -> CGER %s, Debe %s %s / Haber %s %s" % (
+        caja.id, caja.date, caja.user_id.name, _money(line.debit), line.move_id.name,
+        caja.date, cash_account.code, _money(line.debit), retiro.code, _money(line.debit)))
+others = env["account.move.line"].sudo().search([
+    ("account_id", "=", retiro.id), ("company_id", "=", company.id),
+    ("parent_state", "=", "posted"), ("id", "not in", hist_lines.ids)], order="date, id")
+Movement = env["distri.caja.movimiento"].sudo()
+print("Otros movimientos de %s (quedan como están): %s" % (retiro.code, len(others)))
+for aml in others:
+    st_line = aml.move_id.statement_line_id
+    outflow = Movement.search([("statement_line_ids", "in", st_line.ids)], limit=1) \
+        if st_line else Movement
+    if outflow:
+        kind = "salida de caja «%s» (%s)" % (dict(outflow._fields["kind"].selection).get(
+            outflow.kind), outflow.caja_id.name)
+    elif st_line:
+        kind = "línea de extracto %s" % (st_line.payment_ref or "")
+    else:
+        kind = "asiento manual"
+    print("  %s · %s · Debe %s · Haber %s · %s · %s" % (
+        aml.date, aml.move_id.name, _money(aml.debit), _money(aml.credit), kind,
+        aml.name or aml.move_id.ref or ""))
+
 balances_before = customer_balances()
+retiro_before = account_balance(retiro, company)
 pending_before = account_balance(outstanding, company)
 gerencia_before = account_balance(cash_account, company)
 
@@ -102,7 +145,18 @@ if left:
     print("Cajas depósito que siguen abiertas: %s" % ", ".join(
         "%s (%s)" % (b.name, b.id) for b in left))
 
+hist_cger = env["account.bank.statement.line"]
+for caja, line in historical:
+    hist_cger |= Gerencia._receive_historical(caja, line, user)
+env.flush_all()
+reclassified = sum(hist_cger.mapped("amount"))
+print("Recepciones históricas: %s asientos · total %s" % (len(hist_cger), _money(reclassified)))
+for cger in hist_cger:
+    print("  %s · %s · %s · %s" % (cger.move_id.name, cger.date, _money(cger.amount),
+                                   cger.payment_ref))
+
 balances_after = customer_balances()
+retiro_after = account_balance(retiro, company)
 pending_after = account_balance(outstanding, company)
 gerencia_after = account_balance(cash_account, company)
 changed = {pid: (balances_before.get(pid, 0.0), balances_after.get(pid, 0.0))
@@ -111,6 +165,9 @@ changed = {pid: (balances_before.get(pid, 0.0), balances_after.get(pid, 0.0))
 print("Saldos de clientes revisados: %s · cambiados: %s" % (len(balances_before), len(changed)))
 print("Recibos pendientes: %s -> %s (baja %s)" % (
     _money(pending_before), _money(pending_after), _money(pending_before - pending_after)))
+print("%s %s: %s -> %s (baja %s)" % (
+    retiro.code, retiro.name, _money(retiro_before), _money(retiro_after),
+    _money(retiro_before - retiro_after)))
 print("Caja gerencia: %s -> %s (sube %s)" % (
     _money(gerencia_before), _money(gerencia_after), _money(gerencia_after - gerencia_before)))
 
@@ -119,8 +176,13 @@ checks = {
     "sin cambios de saldo de clientes": not changed,
     "Recibos pendientes baja exactamente lo migrado":
         abs((pending_before - pending_after) - moved) < 0.005,
-    "Caja gerencia sube exactamente lo migrado": abs((gerencia_after - gerencia_before) - moved) < 0.005,
-    "idempotente (segunda pasada sin nada)": not again,
+    "Cta particular socio baja exactamente lo reclasificado":
+        abs((retiro_before - retiro_after) - reclassified) < 0.005,
+    "Caja gerencia sube exactamente lo migrado + lo reclasificado":
+        abs((gerencia_after - gerencia_before) - moved - reclassified) < 0.005,
+    "una recepción por cierre": len(hist_cger) == len(historical),
+    "idempotente (segunda pasada sin nada)":
+        not again and not Gerencia._historical_closings(company),
 }
 for name, ok in checks.items():
     print("  [%s] %s" % ("OK" if ok else "FALLA", name))
