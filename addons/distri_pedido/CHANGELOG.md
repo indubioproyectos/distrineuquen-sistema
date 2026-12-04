@@ -2495,3 +2495,54 @@ Online cash 7 days; /comprobantes/mios 30 days; the customer sheet's open
 invoices 20).  
 Tests: tests/test_v129_109_filtros_fecha.py (tag distri_v129_109);  
 tests/test_v129_18_mis_ventas.py follows (1), tests/test_revisar.py (3).
+
+## 19.0.1.129.111
+
+19.0.1.129.111 (owner, 04/12: «Caja gerencia»). The manager's cash is the  
+business's FINAL cash, never handed to anyone; until now he was one more  
+cashier: his cash waited in «Recibos pendientes» (1.1.1.02.003) for a  
+daily caja he never opened («No tenés la caja abierta…») and his own depot  
+boxes waited for a cashier. models/caja_gerencia.py:  
+(1) New group «Caja gerencia: efectivo final» (own privilege «Caja  
+gerencia»); migrations/19.0.1.129.111 puts the user «gonzalo» in it  
+(archived too) and sets distri_pedido.caja_gerencia_desde = the upgrade  
+day. With nobody in the group for a company nothing changes there.  
+(2) Ledger: cash journal «Caja gerencia» (CGER, account.journal  
+distri_caja_gerencia; its default account, created by Odoo under the cash  
+group, is the final cash balance) and the reconcilable transit account  
+«Efectivo a entregar a gerencia» (distri_pedido.caja_cuenta_gerencia_transito,  
+default 1.1.1.01.090), both created by the migration / the first time.  
+Every entry is a CGER statement line, like the daily closing.  
+(3) His collections (Cobrar / Registrar pago cash in CSH1, the 118 rule;  
+/cobro and depot deliveries in his own «Caja depósito») go straight into  
+Caja gerencia: a CGER line reconciles the payment's «Recibos pendientes»  
+line (customer receivable untouched). No daily caja takes them, no  
+warning (the Cobrar wizard says «Este efectivo entra directo en la Caja  
+gerencia»), other cashiers no longer see nor receive his boxes; his boxes  
+of past days close by themselves once all their cash entered. Hooks never  
+block a collection; the hourly cron «Caja gerencia: traer el efectivo de  
+gerencia» retries. A payment reset/cancelled afterwards leaves Caja gerencia.  
+Only payments/boxes dated from caja_gerencia_desde: the older ones are moved  
+once by scripts/caja-gerencia-migrar.py (odoo shell; DRY-RUN by default,  
+COMMIT=1 applies; checks no customer balance change, «Recibos pendientes»  
+down and Caja gerencia up by exactly the moved amount, idempotent).  
+(4) Every other cashier's closing books «se retira» to the transit account  
+instead of «Cta particular socio» and the caja is «Sin recibir por  
+gerencia». «Recibir en gerencia» (only the group; /caja/cerradas/<id> and  
+the backend form) books transit -> Caja gerencia reconciled with the  
+closing's line and records who/when (distri.caja gerencia_state,  
+gerencia_received_by_id, gerencia_received_at, gerencia_line_id). Undo  
+only by the group with a reason (chatter; backend wizard or the page). A  
+received caja cannot be reopened until undone; reopening a pending one  
+drops the mark and the next closing sets it again. A gerencia user's own  
+daily caja (if he opens one) is received by himself at its closing.  
+Closings before this version are not marked (their «se retira» stayed in  
+«Cta particular socio»).  
+(5) Screens: «Historial de cajas» tab «Sin recibir por gerencia», chips and  
+the line «Caja gerencia $ X · sin recibir por gerencia: N cajas, $ Y»  
+(template inheritance, views/caja_gerencia.xml); backend menus «Caja >  
+Sin recibir por gerencia» and «Movimientos de la Caja gerencia», list  
+column/filters and form buttons.  
+Outflows of Caja gerencia (suppliers, expenses, withdrawals) are not built:  
+they will be CGER statement lines (`distri.caja.gerencia._book`).  
+Tests: tests/test_v129_111_caja_gerencia.py (tag distri_v129_111).

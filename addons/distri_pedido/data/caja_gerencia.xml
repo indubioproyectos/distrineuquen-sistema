@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+  <!-- 19.0.1.129.111 (models/caja_gerencia.py): the safety net of the hooks.
+       Brings into the Caja gerencia the cash of the «gerencia final» users
+       that a hook could not take, and closes their depot boxes of past days. -->
+  <record id="cron_caja_gerencia" model="ir.cron">
+    <field name="name">Caja gerencia: traer el efectivo de gerencia</field>
+    <field name="model_id" ref="model_distri_caja_gerencia"/>
+    <field name="state">code</field>
+    <field name="code">model._cron_sync()</field>
+    <field name="user_id" ref="base.user_root"/>
+    <field name="interval_number">1</field>
+    <field name="interval_type">hours</field>
+    <field name="active">True</field>
+  </record>
+</odoo>

@@ -257,3 +257,4 @@ acceso_deuda_config_sistema,distri.deuda.config sistema,model_distri_deuda_confi
 acceso_ubicacion_admin,distri.ubicacion administracion,model_distri_ubicacion,distri_pedido.grupo_administracion,1,1,1,0
 acceso_ubicacion_sistema,distri.ubicacion sistema,model_distri_ubicacion,base.group_system,1,1,1,1
 acceso_ubicacion_usuario,distri.ubicacion usuario,model_distri_ubicacion,base.group_user,1,0,0,0
+access_caja_gerencia_deshacer,distri.caja.gerencia.deshacer caja gerencia,model_distri_caja_gerencia_deshacer,distri_pedido.grupo_caja_gerencia,1,1,1,1
