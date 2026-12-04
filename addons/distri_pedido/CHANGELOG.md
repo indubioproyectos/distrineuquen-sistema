@@ -2407,3 +2407,50 @@ also lists the withdrawals and bank deposits that the totals show apart
 as «Retiros y banco».  
 Tests: tests/test_v129_106_decisiones.py (tag distri_v129_106);  
 tests/test_v129_102_borradores.py follows (1).
+
+## 19.0.1.129.108
+
+19.0.1.129.108 (review findings H-19, H-20, H-31):  
+(1) One rule for typed amounts (H-19). «25,000» was $ 25.000 in the driver  
+app and $ 25 on /cobro, /deposito and the caja. models/montos.py  
+(`parse_monto`) is the only server parser and static/src/kit/montos.js  
+(window.DNMonto) its JavaScript twin, same rule and same test table: «.»  
+groups thousands, «,» marks cents; «25.000» = 25000, «25.000,50» and  
+«25000,5» = 25000,5, «1500.5» (keypad) = 1500,5; a comma followed by  
+exactly three digits («25,000», «1,500») is AMBIGUOUS and never guessed:  
+the screens ask «¿Quisiste decir $ 25.000 o $ 25?» (kit sheet, or a plain  
+dialog on /cobro and the driver app) and write the answer back  
+unambiguously; the server refuses it with the same question  
+(distri.cash.collection._cash_amount, used by /cobro, cobrar, the caja,  
+/deposito, the receipt uploads; models/nueva_venta.py precio_valido), so an  
+old cached page cannot slip it through. «1.5» / «12.50» stay refused  
+(C12). Replaced copies: caja.js, deposito.js, planilla.js, comprobantes.js,  
+nueva_venta.js (prices), reparto/app3.js parseMoney (app5 NC amount asks  
+too; returns quantities keep the loose reading). montos.js is loaded by  
+dn_head (every kit page), /cobro and the driver app (cached by its service  
+worker). Not changed on purpose: editar_venta (inputs type=number, the  
+browser sends «1500.5»), listas.py CSV prices, MP/OCR/AgilPedido text  
+parsers (not typed by people on these screens).  
+(2) A truthful «not saved» in «Nueva venta» (H-20). sale.order  
+`distri_idem_clave` (indexed, unique): the sale's own token (`envio`, one  
+per sale on the device, kept until «Nueva venta») and the exit, hashed  
+with the user id (the same token as another exit is another sale, as 129.30).  
+/nueva-venta/crear returns the sale already made with that key (even  
+with the cart touched); a parallel post of the same key rolls back with  
+«ya se está cargando». On a timeout or network error the PC and the phone  
+say «No sabemos si se guardó. Verificando…» and ask GET  
+/nueva-venta/verificar?envio=… (same gate as the screen; only the same  
+user finds it): saved = it goes on with that sale; not saved = «Cargar la  
+venta» again sends the same key, never a duplicate. No migration (new  
+empty column).  
+(3) Safe deploy (H-31, scripts only): scripts/actualizar-modulo.sh refuses  
+to deploy code without a passing stamp of the new scripts/probar-commit.sh  
+(whole suite on a throwaway Postgres and data volume, golden copy of the  
+practice environment, never production; stamp keyed by the tree of  
+addons/), unless --sin-pruebas "<motivo>" (loud warning, logged); takes  
+scripts/respaldo-antes.sh deploy-<version>-<snapshot> before stopping Odoo  
+(aborts if it fails); checks /web/login = 200 and the installed version  
+after the start and prints the rollback command and the backup on  
+failure; --dry-run prints every step; logs/despliegues.log.  
+Tests: tests/test_v129_108_montos.py, tests/test_v129_108_idempotencia.py  
+(tag distri_v129_108), tests/js/test_montos.js (node).
