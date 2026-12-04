@@ -2519,7 +2519,8 @@ child spans the row). `.dn-tablewrap`: a wide table scrolls inside its box
 and its header row stays visible. deposito.css and revisar.css read the  
 same token for their top bars.  
 Applied to: «Mis comprobantes»; every «Listas y accesos» page (the  
-cigarette grid and the upload preview in .dn-tablewrap); «Tablero de  
+customers in columns, the cigarette grid and the upload preview in  
+.dn-tablewrap); «Tablero de  
 verificación», its queues and «Comprobantes subidos» (cards in columns);  
 «Pedidos para revisar» (cards in columns); the customer sheet  
 /clientes/<id> (its invoice and order rows in columns); the Depósito hub  
