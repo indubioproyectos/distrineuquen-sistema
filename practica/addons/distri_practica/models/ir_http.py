@@ -4,6 +4,10 @@ The staff pages of distri_pedido are standalone documents (the kit, the
 legacy apps, /pedido, the website and the Odoo backend), so instead of
 inheriting each template the banner is inserted right after <body> of every
 HTML response, once, here. Only while distri_practica.activo = '1'.
+
+Mirror mode (distri_practica.espejo = '1', set by sanitizar.sql): the staff
+screens look exactly like production, so the banner goes only on the
+landing's own responses (marked with LANDING_HEADER by controllers/main.py).
 """
 import logging
 import re
@@ -11,7 +15,7 @@ import re
 from odoo import models
 from odoo.http import request
 
-from ..controllers.main import banner_html, is_active
+from ..controllers.main import LANDING_HEADER, banner_html, is_active, is_mirror
 
 _logger = logging.getLogger(__name__)
 
@@ -42,6 +46,8 @@ class IrHttp(models.AbstractModel):
         if request.httprequest.headers.get("Sec-Fetch-Dest") == "iframe":
             return
         if not is_active(request.env):
+            return
+        if is_mirror(request.env) and not response.headers.get(LANDING_HEADER):
             return
         data = response.get_data()
         if _MARK in data:

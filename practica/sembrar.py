@@ -10,6 +10,10 @@
 #     it), one visit «transfiere más tarde» (a pending receipt), and today's
 #     route ON THE STREET with orders and receipt codes (codes on the landing).
 #   - Repartidor 2: today's route assigned, not loaded (Depósito controls it).
+#   - Repartidor 3: today's route ON THE STREET with six visits to do, one per
+#     case of the «Reparto v2» visit: cash, «paga por transferencia», already
+#     paid (invoice paid), a receipt uploaded not credited yet («a confirmar»),
+#     a customer with «cuenta corriente» and a plain one.
 #   - packed orders without a route (to plan in /rutas), one «lo retira».
 #   - approved orders waiting for the packer (/armado).
 #   - quotations of the seller waiting for approval (administración).
@@ -22,7 +26,7 @@
 import json
 import secrets
 import uuid
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from odoo import Command, fields
 
@@ -35,7 +39,7 @@ assert ICP.get_param('distri_practica.activo') == '1', 'not a practice database'
 TAG = 'Práctica'
 R = env.ref
 U = {k: R('distri_practica.user_' + k) for k in (
-    'armador', 'repartidor_1', 'repartidor_2', 'deposito', 'cajero', 'administracion',
+    'armador', 'repartidor_1', 'repartidor_2', 'repartidor_3', 'deposito', 'cajero', 'administracion',
     'gerencia', 'vendedor')}
 admin, armador, deposito = U['administracion'], U['armador'], U['deposito']
 for user in U.values():
@@ -119,21 +123,21 @@ assert len(products) >= 8, 'few products'
 rng = secrets.SystemRandom()
 
 
-def lines(n):
+def lines(n, qtys=(1, 2, 3, 6, 12)):
     picked = rng.sample(list(products), n)
     vals = []
     for product in picked:
         tmpl = product.product_tmpl_id
         unit = (tmpl.uom_ids[:1] if 'uom_ids' in tmpl._fields else tmpl.uom_id) or tmpl.uom_id
-        vals.append(Command.create({'product_id': product.id, 'product_uom_qty': rng.choice((1, 2, 3, 6, 12)),
+        vals.append(Command.create({'product_id': product.id, 'product_uom_qty': rng.choice(qtys),
                                     'product_uom_id': unit.id}))
     return vals
 
 
-def order(key, partner, n=3, seller=None, date=None, **extra):
+def order(key, partner, n=3, seller=None, date=None, qtys=(1, 2, 3, 6, 12), **extra):
     vals = {
         'partner_id': partner.id,
-        'order_line': lines(n),
+        'order_line': lines(n, qtys),
         'user_id': (seller or partner.user_id or admin).id,
     }
     if partner.property_product_pricelist:
@@ -187,7 +191,38 @@ today = today_ar()
 yesterday = today - timedelta(days=1)
 yday_morning = datetime.combine(yesterday, datetime.min.time()) + timedelta(hours=11)  # 08:00 AR
 Route = env['distri.route'].sudo()
-d1, d2 = U['repartidor_1'], U['repartidor_2']
+d1, d2, d3 = U['repartidor_1'], U['repartidor_2'], U['repartidor_3']
+
+# ------------------------------------------------------------ ids never repeat across resets
+# Every night restores the same golden copy, so without this the day's routes
+# got the SAME ids every day (e.g. route 130 for practica.repartidor1). The
+# driver app keeps its phone state in IndexedDB keyed by those ids
+# (static/src/reparto/app3.js: "u:<uid>:local:<route_id>", "u:<uid>:route:<id>"
+# and outbox keys "visit:<stop_id>", "load:<stop_id>", "arrive:<stop_id>",
+# "receipt:<stop_id>"): a phone that used route 130 on an earlier day kept its
+# old local state (visits saved, route closed) and the visits looked frozen.
+# Deterministic per-day jump: the sequences start at least at
+# <days since 2026-01-01> * 100000, so each day uses its own id range
+# (int4 ids: room for ~58 years). Sequences are not transactional: done first.
+ID_EPOCH = date(2026, 1, 1)
+ID_DAY_STEP = 100000
+id_floor = (today - ID_EPOCH).days * ID_DAY_STEP
+for table in ('distri_route', 'distri_route_stop'):
+    env.cr.execute("SELECT pg_get_serial_sequence(%s, 'id')", (table,))
+    seq = env.cr.fetchone()[0]
+    env.cr.execute("SELECT setval(%%s, greatest((SELECT last_value FROM %s), %%s))" % seq,
+                   (seq, id_floor))
+    out.setdefault('id_floor', {})[table] = env.cr.fetchone()[0]
+
+# «Caja v2» (flags.sql) books cash shortfalls to «Deudores varios»: create it
+# now like scripts/correcciones/v129_27_activar_caja_v2.sh does
+try:
+    with env.cr.savepoint():
+        from odoo.addons.distri_pedido.models.caja_v2 import caja_v2_on, debt_account
+        if caja_v2_on(env):
+            debt_account(env, env.company)
+except Exception as exc:
+    print('WARN «Deudores varios» not created: %r' % (exc,))
 
 # ------------------------------------------------------------ yesterday: route closed, to receive
 y_orders = [order('ayer_%d' % i, pool_main.pop(0), n=3, date=yday_morning) for i in range(3)]
@@ -220,6 +255,90 @@ sync(d1, [ev(r1, 'load', {'stop_id': s.id, 'loaded': True}) for s in r1.stop_ids
 r1.stop_ids.with_user(deposito).action_dispatch_check()
 sync(d1, [ev(r1, 'depart', {})])
 out['routes']['hoy_1'] = r1
+
+# ------------------------------------------------------------ today: route 3 on the street, v2 cases
+# Six pending visits, one per case of the «Reparto v2» visit screen. Small
+# quantities so the amounts are realistic to collect in cash.
+cases = {}
+t3 = [order('ruta3_%d' % i, pool_main.pop(0), n=rng.choice((2, 3)), qtys=(1, 2, 3)) for i in range(6)]
+o_cash, o_transfer, o_paid, o_confirm, o_cc, o_plain = t3
+o_transfer.distri_comentario = 'Pago por transferencia cuando llega el pedido'
+partner_cc = o_cc.partner_id.commercial_partner_id
+partner_cc.distri_cuenta_corriente = True
+for o in t3:
+    approve(o)
+    pack(o, bultos=rng.choice((1, 2)))
+r3 = Route.with_user(admin).create({'driver_id': d3.id, 'date': today, 'trip': '1',
+                                    'zone_ids': [Command.set(main_zone.ids)]})
+r3._add_orders(SO.browse([o.id for o in t3]))
+sync(d3, [ev(r3, 'load', {'stop_id': s.id, 'loaded': True}) for s in r3.stop_ids])
+r3.stop_ids.with_user(deposito).action_dispatch_check()
+sync(d3, [ev(r3, 'depart', {})])
+
+
+def receipt_message(o, i):
+    """A receipt image the customer uploaded from the order page."""
+    from odoo.addons.distri_pedido.tests import receipt_images as ri
+    partner = o.partner_id.commercial_partner_id
+    png, _extra = ri.mercado_pago({
+        'amount': o.amount_total, 'operation': '98%010d' % rng.randrange(10 ** 10),
+        'date': fields.Datetime.now() - timedelta(hours=1), 'payer_name': partner.name.upper(),
+        'payer_cuit': (partner.vat or '20900000001').replace('-', ''),
+        'payer_cvu': '%022d' % (10 ** 21 + partner.id), 'dest_name': 'Distri Neuquén Práctica',
+        'dest_cuit': ri.cuit_with_check('30', 1), 'dest_cvu': '0000003100000000000000',
+        'dest_alias': 'PRACTICA.DISTRI.NQN'})
+    att = env['ir.attachment'].sudo().create({
+        'name': 'comprobante-ruta3-%d.png' % i, 'raw': png, 'mimetype': 'image/png'})
+    return env['distri.whatsapp.message'].sudo().create({
+        'wa_message_id': 'wamid.PRACTICA-R3-%s-%d' % (today.isoformat(), i), 'direction': 'in',
+        'message_type': 'image', 'media_mime_type': 'image/png', 'media_state': 'done',
+        'attachment_id': att.id, 'distri_partner_id': partner.id,
+        'distri_customer_order_id': o.id, 'body': 'Te paso el comprobante'})
+
+
+def card(o, msg, state):
+    credited = state == 'confirmed'
+    return env['distri.mp.collection'].sudo().create({
+        'kind': 'verify', 'amount': o.amount_total, 'date': fields.Datetime.now(),
+        'partner_id': o.partner_id.commercial_partner_id.id, 'state': state, 'receipt_id': msg.id,
+        'credited_at': fields.Datetime.now() if credited else False,
+        'credited_by_id': admin.id if credited else False,
+        'audit_state': 'pendiente' if credited else False})
+
+
+# already paid: the invoice paid by transfer (bank journal) + its credited receipt
+try:
+    with env.cr.savepoint():
+        invoices = o_paid._distri_facturas_emitidas()
+        bank = env['account.journal'].sudo().search(
+            [('type', '=', 'bank'), ('company_id', '=', o_paid.company_id.id)], limit=1)
+        if invoices and bank:
+            env['account.payment.register'].sudo().with_context(
+                active_model='account.move', active_ids=invoices.ids).create(
+                {'journal_id': bank.id, 'payment_date': today}).action_create_payments()
+        card(o_paid, receipt_message(o_paid, 1), 'confirmed')
+        stop = r3.stop_ids.filtered(lambda s: s.order_id == o_paid)
+        if not stop._app_payments()['paid']:
+            raise ValueError('not paid: %s' % stop._app_payments())
+        cases[o_paid.id] = 'Ya pagó por transferencia'
+except Exception as exc:
+    print('WARN route 3 «ya pagado» not prepared: %r' % (exc,))
+# a receipt uploaded from the order page, not credited yet: «Ya estaba pagado · a confirmar»
+try:
+    with env.cr.savepoint():
+        card(o_confirm, receipt_message(o_confirm, 2), 'draft')
+        stop = r3.stop_ids.filtered(lambda s: s.order_id == o_confirm)
+        if not stop._app_payments()['to_confirm']:
+            raise ValueError('not to confirm: %s' % stop._app_payments())
+        cases[o_confirm.id] = 'Mandó comprobante, sin acreditar'
+except Exception as exc:
+    print('WARN route 3 «a confirmar» not prepared: %r' % (exc,))
+cases.update({o_cash.id: 'Paga en efectivo', o_transfer.id: 'Paga por transferencia',
+              o_cc.id: 'Cuenta corriente: puede pagar una parte', o_plain.id: 'Entrega común'})
+# the landing shows the case next to each receipt code
+ICP.set_param('distri_practica.casos', json.dumps({str(k): v for k, v in cases.items()},
+                                                  ensure_ascii=False))
+out['routes']['hoy_3'] = r3
 
 # ------------------------------------------------------------ today: route 2 assigned, not loaded
 t2 = [order('ruta2_%d' % i, pool_other.pop(0), n=3) for i in range(3)]
@@ -296,11 +415,15 @@ env.flush_all()
 summary = {
     'today': str(today),
     'orders': {k: [o.name, o.state, o.distri_armado] for k, o in out['orders'].items()},
-    'routes': {k: [r.name, r.state, len(r.stop_ids)] for k, r in out['routes'].items()},
+    'routes': {k: [r.id, r.name, r.state, len(r.stop_ids),
+                   len(r.stop_ids.filtered(lambda s: s.state == 'pending'))]
+               for k, r in out['routes'].items()},
     'caja': [caja.id, caja.state],
     'receipts': receipts,
     'cliente': [cliente_user.login, practice_customer.name, round(practice_balance or 0, 2)],
     'codes_on_route_1': len([s for s in r1.stop_ids if s.order_id.distri_receipt_code]),
+    'route_3_cases': sorted(cases.values()),
+    'id_floor': out.get('id_floor'),
     'promises_pending': env['distri.promised.transfer'].sudo().search_count([('state', '=', 'pending')])
     if 'state' in env['distri.promised.transfer']._fields else None,
 }
