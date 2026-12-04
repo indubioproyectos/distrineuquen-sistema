@@ -75,13 +75,13 @@
   <t t-set="manifest" t-value="'/tablero/manifest.webmanifest'"/>
   <t t-call="distri_pedido.dn_head"/>
 </head>
-<body class="dn-has-nav" t-att-data-parent="inicio" data-page="verificacion">
+<body class="dn-has-nav dn-wide" t-att-data-parent="inicio" data-page="verificacion">
   <t t-call="distri_pedido.verificacion_top">
     <t t-set="volver" t-value="inicio"/>
     <t t-set="titulo" t-value="'Tablero de verificación'"/>
     <t t-set="sub" t-value="'Solo lo que necesita a una persona. Cada cola tiene un responsable y un plazo.'"/>
   </t>
-  <main class="dn-main">
+  <main class="dn-main dn-cols">
     <!-- 19.0.1.129.37: the upload of receipts, several at once (dropped on the PC) -->
     <a t-if="subir" class="dn-btn dn-btn--outline" href="/comprobantes" data-dn="down">Subir comprobantes
       (varios a la vez)</a>
@@ -118,7 +118,7 @@
   <title><t t-esc="cola['title']"/> · Distri Neuquén</title>
   <t t-call="distri_pedido.dn_head"/>
 </head>
-<body class="dn-has-nav" data-parent="/verificacion" t-att-data-page="'verificacion-' + cola['key']">
+<body class="dn-has-nav dn-wide" data-parent="/verificacion" t-att-data-page="'verificacion-' + cola['key']">
   <t t-call="distri_pedido.verificacion_top">
     <t t-set="volver" t-value="'/verificacion'"/>
     <t t-set="titulo" t-value="'%s. %s' % (cola['number'], cola['title'])"/>
@@ -126,7 +126,7 @@
   </t>
   <div t-if="ok" class="dn-banner dn-banner--ok" role="status"><span t-esc="ok"/></div>
   <div t-if="error" class="dn-banner dn-banner--err" role="alert"><span t-esc="error"/></div>
-  <main class="dn-main">
+  <main class="dn-main dn-cols">
     <p class="dn-label">
       <t t-esc="cola['who']"/><t t-if="cola['term_label']"> · plazo <t t-esc="cola['term_label']"/></t>
       · <t t-esc="cola['count']"/> en la cola<t t-if="cola['overdue']">, <t t-esc="cola['overdue']"/> vencidos</t>
@@ -219,13 +219,13 @@
   <title>Comprobantes subidos · Distri Neuquén</title>
   <t t-call="distri_pedido.dn_head"/>
 </head>
-<body class="dn-has-nav" data-parent="/verificacion" data-page="verificacion-subidos">
+<body class="dn-has-nav dn-wide" data-parent="/verificacion" data-page="verificacion-subidos">
   <t t-call="distri_pedido.verificacion_top">
     <t t-set="volver" t-value="'/verificacion'"/>
     <t t-set="titulo" t-value="'Comprobantes subidos'"/>
     <t t-set="sub" t-value="'Quién subió cada comprobante y en qué estado está.'"/>
   </t>
-  <main class="dn-main">
+  <main class="dn-main dn-cols">
     <div class="dn-row" data-dias="">
       <a t-foreach="(1, 7, 30)" t-as="d"
          t-att-class="'dn-chip ' + ('dn-chip--warn' if data['days'] == d else 'dn-chip--neutral')"

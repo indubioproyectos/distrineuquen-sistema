@@ -31,7 +31,7 @@
   <t t-set="manifest" t-value="'/tablero/manifest.webmanifest'"/>
   <t t-call="distri_pedido.dn_head"/>
 </head>
-<body class="dp dn-has-nav" t-att-data-parent="inicio" data-page="deposito">
+<body class="dp dn-has-nav dn-wide" t-att-data-parent="inicio" data-page="deposito">
   <t t-call="distri_pedido.deposito_top">
     <t t-set="volver" t-value="inicio"/>
     <t t-set="kicker" t-value="'Distri Neuquén · %s' % user.name"/>
@@ -273,14 +273,14 @@
   <title>Mis comprobantes a reclamar · Distri Neuquén</title>
   <t t-call="distri_pedido.dn_head"/>
 </head>
-<body class="dp dn-has-nav" data-parent="/deposito" data-page="reclamar">
+<body class="dp dn-has-nav dn-wide" data-parent="/deposito" data-page="reclamar">
   <t t-call="distri_pedido.deposito_top">
     <t t-set="volver" t-value="'/deposito'"/>
     <t t-set="kicker" t-value="'Depósito'"/>
     <t t-set="titulo" t-value="'Mis comprobantes a reclamar'"/>
     <t t-set="sub" t-value="('1 comprobante' if len(rows) == 1 else '%s comprobantes' % len(rows)) if rows else 'Nada para reclamar'"/>
   </t>
-  <main class="dn-main">
+  <main class="dn-main dn-cols">
     <!-- 19.0.1.129.48: a request to collaborate, no total and nothing «a tu cargo» -->
     <p class="dp-hint">Son las transferencias que entregaste con «Lo manda después». Te pedimos que nos ayudes a
       conseguir cada comprobante: subilo acá o pedíselo al cliente. Se borran solos cuando llega o cuando administración

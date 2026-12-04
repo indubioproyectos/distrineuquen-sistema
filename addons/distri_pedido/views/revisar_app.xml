@@ -8,7 +8,7 @@
   <!-- One card; `c` is controllers/revisar.py card(). Also rendered alone
        for the JSON answer of every action (the page swaps it). -->
   <template id="revisar_card" name="Pedidos para revisar: tarjeta">
-    <article t-att-class="'rv-card dn-tap rv-card--%s%s' % (c['color'], ' rv-card--compact' if c['compact'] else '')"
+    <article t-att-class="'rv-card dn-col dn-tap rv-card--%s%s' % (c['color'], ' rv-card--compact' if c['compact'] else '')"
              t-att-id="'rv-%s' % c['id']" t-att-data-id="c['id']" t-att-data-color="c['color']"
              t-att-data-ret="'1' if c['retenido'] else None" t-att-data-name="c['name']"
              t-att-data-cliente="c['cliente']" t-att-data-generic="'1' if c['generic'] else None"
@@ -93,7 +93,7 @@
   <t t-set="manifest" t-value="'/tablero/manifest.webmanifest'"/>
   <t t-call="distri_pedido.dn_head"/>
 </head>
-<body class="rv" t-att-data-parent="inicio" data-page="revisar" t-att-data-liberar="liberar_texto">
+<body class="rv dn-wide" t-att-data-parent="inicio" data-page="revisar" t-att-data-liberar="liberar_texto">
   <header class="dn-top rv-top">
     <div class="dn-top__row rv-top__row">
       <a class="rv-back" t-att-href="inicio" data-dn-back="">‹ Volver</a>
@@ -118,7 +118,7 @@
     </a>
   </nav>
 
-  <main class="dn-main rv-main" t-att-data-ver="ver">
+  <main class="dn-main rv-main dn-cols" t-att-data-ver="ver">
     <div class="dn-empty" data-rv-empty="" t-att-hidden="None if not cards else 'hidden'">
       <t t-call="distri_pedido.dn_icon"><t t-set="i" t-value="'empty'"/></t>
       <p>No hay pedidos para mostrar acá.</p>

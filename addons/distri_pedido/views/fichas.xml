@@ -119,7 +119,7 @@
   <t t-set="manifest" t-value="'/tablero/manifest.webmanifest'"/>
   <t t-call="distri_pedido.dn_head"/>
 </head>
-<body class="dp fi" t-att-data-parent="parent" data-page="pedido" t-att-data-order="o.id">
+<body class="dp fi dn-wide" t-att-data-parent="parent" data-page="pedido" t-att-data-order="o.id">
   <t t-call="distri_pedido.deposito_top">
     <t t-set="kicker" t-value="'Pedido · %s' % cuando"/>
     <t t-set="titulo" t-value="o.name"/>
@@ -282,7 +282,7 @@
   <t t-set="manifest" t-value="'/tablero/manifest.webmanifest'"/>
   <t t-call="distri_pedido.dn_head"/>
 </head>
-<body class="dp fi" t-att-data-parent="parent" data-page="factura" t-att-data-move="m.id">
+<body class="dp fi dn-wide" t-att-data-parent="parent" data-page="factura" t-att-data-move="m.id">
   <t t-call="distri_pedido.deposito_top">
     <t t-set="kicker" t-value="tipo"/>
     <t t-set="titulo" t-value="m.name or 'Borrador'"/>
@@ -350,7 +350,7 @@
   <t t-set="manifest" t-value="'/tablero/manifest.webmanifest'"/>
   <t t-call="distri_pedido.dn_head"/>
 </head>
-<body class="dp fi" t-att-data-parent="parent" data-page="cliente" t-att-data-partner="p.id">
+<body class="dp fi dn-wide" t-att-data-parent="parent" data-page="cliente" t-att-data-partner="p.id">
   <t t-call="distri_pedido.deposito_top">
     <t t-set="kicker" t-value="'Cliente'"/>
     <t t-set="titulo" t-value="p.name"/>
