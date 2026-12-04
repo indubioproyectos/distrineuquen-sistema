@@ -2454,3 +2454,32 @@ after the start and prints the rollback command and the backup on
 failure; --dry-run prints every step; logs/despliegues.log.  
 Tests: tests/test_v129_108_montos.py, tests/test_v129_108_idempotencia.py  
 (tag distri_v129_108), tests/js/test_montos.js (node).
+
+## 19.0.1.129.109
+
+19.0.1.129.109 (user report: an older sale could not be found nor  
+annulled):  
+(1) «Mis ventas» (models/mis_ventas.py, views/mis_ventas_app.xml,  
+static/src/mis_ventas/): new periods «Mes pasado» (the whole previous  
+calendar month, Argentine time) and «Todo» (no date limit); «Hoy», «Esta  
+semana», «Este mes» and the default «Esta semana» unchanged. A search  
+(`q`) ignores the period: it looks in every date, still within the status  
+tab, the seller scoping (`de_vendedor`; «Ventas: ver todas» and the  
+«Vendedor» select) and LIMIT (300); the page says «Buscando «…» en todas  
+las fechas» with «Quitar la búsqueda», no period tab is lit while  
+searching and picking one ends the search. Typing still filters the loaded  
+cards at once (now on the same fields as the server: number, customer,  
+web name, shop, reference); Enter sends a changed search to the server  
+(«Tocá Enter (Buscar) para buscar en todas las fechas» until then). The  
+totals are those of the listed orders (the 300 note says so).  
+(2) Customer sheet /clientes/<id> (controllers/fichas.py): «Ver todas sus  
+ventas (N)» (?todas=1) lists up to 500 orders, same access as the last 10;  
+«Ver solo las últimas» goes back. So «Anular venta» on an older order's  
+sheet is reachable from the customer too.  
+Audit of the other kit lists with a date or recent window: not changed in  
+this version, reported to the owner (notably /revisar keeps only today,  
+yesterday and the held orders; /rendiciones «Rendidas» 7 days; /caja  
+Online cash 7 days; /comprobantes/mios 30 days; the customer sheet's open  
+invoices 20).  
+Tests: tests/test_v129_109_filtros_fecha.py (tag distri_v129_109);  
+tests/test_v129_18_mis_ventas.py follows (1).
