@@ -7,7 +7,8 @@
 #                                     pg_dump distri_lab + filestore (read only, under
 #                                     the production maintenance lock), sanitize
 #                                     (sanitizar.sql), install distri_practica,
-#                                     verify (verificar.sh), dump golden; then reset
+#                                     verify (verificar.sh), feature flags
+#                                     (flags.sql), dump golden; then reset
 #   ./reiniciar.sh --solo-golden      like --renovar-golden without the final reset
 #
 # golden/: distri_practica.dump + filestore.tar + golden.txt (sanitized, before
@@ -85,6 +86,8 @@ renovar_golden() {
 
   log "verify (no real customer data, no production secret)"
   "$P/verificar.sh" || die "verification FAILED: golden NOT replaced"
+  log "feature flags (flags.sql)"
+  pg -d "$DB" < "$P/flags.sql"
 
   write_golden "$commit" "$version"
 }

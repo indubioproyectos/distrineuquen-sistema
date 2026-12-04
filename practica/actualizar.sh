@@ -6,8 +6,8 @@
 # Steps: export `git archive <commit> addons` into snapshots/<commit> (never
 # reads the working tree of /srv/odoo-lab/addons), restore the clean golden
 # copy, `-u distri_pedido,distri_tema,distri_practica` on it, sanitize again
-# (a new version may add crons/params), verify, save it as the new golden,
-# then load today's practice data. On any failure the old golden stays.
+# (a new version may add crons/params), verify, turn the feature flags on
+# (flags.sql), save it as the new golden, then load today's practice data. On any failure the old golden stays.
 set -euo pipefail
 source /srv/odoo-lab/practica/comun.sh
 umask 077
@@ -38,6 +38,8 @@ log "update modules"
 odoo_run -d "$DB" -u distri_pedido,distri_tema,distri_practica --stop-after-init --no-http --log-level=warn
 pg -d "$DB" -v codigo="$(tr -dc 'a-zA-Z0-9' < "$P/.codigo")" -v base_url="https://$HOST_HDR" < "$P/sanitizar.sql" >/dev/null
 "$P/verificar.sh" || die "verification FAILED: golden NOT replaced"
+log "feature flags (flags.sql)"
+pg -d "$DB" < "$P/flags.sql"
 
 log "write golden"
 docker exec odoo-practica-db pg_dump -U odoo -Fc "$DB" > "$GOLDEN/distri_practica.dump.tmp"

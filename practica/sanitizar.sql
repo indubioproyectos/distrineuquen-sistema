@@ -177,6 +177,12 @@ UPDATE distri_balance_review r SET partner_name = coalesce(p.name, 'Cliente'), s
   audited_note = NULL
 FROM distri_balance_review r2 LEFT JOIN res_partner p ON p.id = r2.partner_id WHERE r2.id = r.id;
 UPDATE distri_balance_review_line SET note = NULL;
+-- 26/11/2026: free text with customer names flagged by verificar.sh
+UPDATE account_bank_statement_line SET payment_ref = 'Movimiento ' || id WHERE payment_ref IS NOT NULL;
+UPDATE distri_caja_movimiento SET note = 'Nota (texto borrado en práctica)' WHERE note IS NOT NULL;
+UPDATE distri_caja_movimiento SET who = 'Persona ' || id WHERE who IS NOT NULL;
+UPDATE distri_mp_anomaly SET name = 'Anomalía ' || id WHERE name IS NOT NULL;
+UPDATE distri_supplier_payment SET note = 'Nota (texto borrado en práctica)' WHERE note IS NOT NULL;
 UPDATE distri_balance_adjustment SET motive = 'Ajuste de saldo (texto borrado en práctica)';
 UPDATE distri_account_comment SET body = 'Comentario (texto borrado en práctica)';
 UPDATE distri_carrier SET phone = '299 555-0999', note = NULL;
@@ -289,6 +295,9 @@ FROM (VALUES
   ('database.secret', gen_random_uuid()::text || gen_random_uuid()::text),
   ('database.is_neutralized', 'True'),
   ('distri_practica.activo', '1'),
+  -- mirror mode (owner, 25/11/2026): no orange banner on the staff screens,
+  -- they look like production; the landing keeps it (distri_practica ir_http)
+  ('distri_practica.espejo', '1'),
   ('distri_practica.codigo', :'codigo')
 ) AS t(k, v)
 ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, write_date = now() AT TIME ZONE 'utc';

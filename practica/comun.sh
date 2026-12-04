@@ -82,8 +82,11 @@ prod_installed_version() {
 commit_for_version() {  # $1 = version
   local v=$1 c
   for c in $(git -C "$LAB" log --format=%H -- addons/distri_pedido); do
+    # read the whole manifest before matching: `rg -q` stops at the first
+    # match and, with pipefail, git's SIGPIPE on a manifest over 64 KB
+    # (19.0.1.129.53) made every lookup fail
     if git -C "$LAB" show "$c:addons/distri_pedido/__manifest__.py" 2>/dev/null \
-        | rg -q "\"version\": \"$v\""; then
+        | rg -c "\"version\": \"$v\"" >/dev/null; then
       echo "$c"; return 0
     fi
   done

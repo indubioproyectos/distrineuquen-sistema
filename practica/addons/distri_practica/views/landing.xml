@@ -41,6 +41,9 @@
       background:#fff;color:#10243f;font:inherit;font-size:14px;font-weight:700;cursor:pointer}
     .cliente{margin:18px 0 0;padding:14px 16px;border:2px dashed #0f766e;border-radius:16px;background:#ecfdf5}
     .cliente h2{color:#0f5f58}
+    .role.role-mio{outline:3px solid #f59e0b;outline-offset:2px}
+    .role .mio{display:inline-block;margin:0 0 4px;padding:1px 8px;border-radius:10px;background:#f59e0b;
+      color:#231400;font-size:12px;font-weight:800;opacity:1}
     .role.role-cliente{background:#0f766e;box-shadow:0 2px 0 rgba(15,118,110,.3)}
     .role.role-cliente:hover,.role.role-cliente:focus-visible{background:#115e59}
     .cliente .alt{border-color:#0f766e;color:#0f5f58}
@@ -72,9 +75,12 @@
         <p t-if="error" class="err" role="alert" t-esc="error"/>
       </div>
       <p t-if="code_ok and error" class="err card" role="alert" t-esc="error"/>
+      <!-- 19.0.1.3.0: arrived from production with a signed pass -->
+      <p t-if="con_pase" class="card now">Entraste desde Capacitación: elegí tu rol, no hace falta el código.</p>
       <ul class="roles">
         <li t-foreach="roles" t-as="r">
-          <button class="role" type="submit" name="rol" t-att-value="r['key']">
+          <button t-att-class="'role role-mio' if r.get('mio') else 'role'" type="submit" name="rol" t-att-value="r['key']">
+            <span t-if="r.get('mio')" class="mio">Tu rol</span>
             <b t-esc="r['label']"/>
             <span t-esc="r['hint']"/>
           </button>
@@ -100,9 +106,11 @@
       <h2>Códigos de recibido para practicar</h2>
       <p class="muted" style="margin:0 0 8px">El repartidor los pide al entregar. Cada noche cambian.</p>
       <table>
-        <tr><th>Pedido</th><th>Cliente</th><th>Código</th></tr>
+        <tr><th>Repartidor</th><th>Pedido</th><th>Cliente</th><th>Código</th></tr>
         <tr t-foreach="datos['codes']" t-as="c">
-          <td t-esc="c['order']"/><td t-esc="c['partner']"/><td class="c" t-esc="c['code']"/>
+          <td t-esc="c['driver']"/>
+          <td><t t-esc="c['order']"/><span t-if="c.get('case')" class="muted" style="display:block;margin:2px 0 0" t-esc="c['case']"/></td>
+          <td t-esc="c['partner']"/><td class="c" t-esc="c['code']"/>
         </tr>
       </table>
     </div>
