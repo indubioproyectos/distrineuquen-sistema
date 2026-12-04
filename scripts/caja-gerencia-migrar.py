@@ -27,8 +27,15 @@
 # books ONE CGER statement line per closing, dated the closing day (Caja
 # gerencia against Cta particular socio) and marks the caja received by the
 # manager at its closing moment («recepción histórica, migración 129.111»).
-# Every other movement of that account («Retiro del dueño» outflows, manual
-# entries) stays and is listed.
+#
+# Step 3 (owner, 04/12): the «Retiro del dueño» outflows given to the
+# manager were his cash too. `_historical_withdrawals` finds them by the
+# movement's recipient (its partner, or the «A quién» text naming his login
+# or first name), not by the entry's label; `_receive_historical_withdrawal`
+# books one CGER line dated the outflow's day against Cta particular socio
+# and keeps it on the movement. Every other movement of that account (other
+# withdrawals, manual entries such as the opening adjustment) stays and is
+# listed.
 #
 # Checks (any failure: nothing is committed):
 # - no customer balance changes (res.partner._distri_account_balances on
@@ -108,9 +115,21 @@ for caja, line in historical:
     print("  caja %s · %s · %s · %s · asiento del cierre %s -> CGER %s, Debe %s %s / Haber %s %s" % (
         caja.id, caja.date, caja.user_id.name, _money(line.debit), line.move_id.name,
         caja.date, cash_account.code, _money(line.debit), retiro.code, _money(line.debit)))
+withdrawals = Gerencia._historical_withdrawals(user, company)
+wd_lines = env["account.move.line"].concat(*[line for _m, line in withdrawals])
+print("«Retiro del dueño» a %s en %s: %s · total %s" % (
+    user.name, retiro.code, len(withdrawals), _money(sum(wd_lines.mapped("debit")))))
+for move, line in withdrawals:
+    print("  movimiento %s · %s · caja de %s · a «%s» · %s · asiento %s -> CGER %s, Debe %s %s / "
+          "Haber %s %s" % (move.id, line.date, move.caja_id.user_id.name, move.who or "",
+                           _money(line.debit), line.move_id.name, line.date, cash_account.code,
+                           _money(line.debit), retiro.code, _money(line.debit)))
+done_moves = env["account.bank.statement.line"].sudo().search([
+    ("journal_id", "=", journal.id)]).move_id
 others = env["account.move.line"].sudo().search([
     ("account_id", "=", retiro.id), ("company_id", "=", company.id),
-    ("parent_state", "=", "posted"), ("id", "not in", hist_lines.ids)], order="date, id")
+    ("parent_state", "=", "posted"), ("id", "not in", (hist_lines | wd_lines).ids),
+    ("move_id", "not in", done_moves.ids)], order="date, id")
 Movement = env["distri.caja.movimiento"].sudo()
 print("Otros movimientos de %s (quedan como están): %s" % (retiro.code, len(others)))
 for aml in others:
@@ -150,8 +169,19 @@ for caja, line in historical:
     hist_cger |= Gerencia._receive_historical(caja, line, user)
 env.flush_all()
 reclassified = sum(hist_cger.mapped("amount"))
+wd_cger = env["account.bank.statement.line"]
+for move, line in withdrawals:
+    wd_cger |= Gerencia._receive_historical_withdrawal(move, line, user)
+env.flush_all()
+withdrawn_moved = sum(wd_cger.mapped("amount"))
 print("Recepciones históricas: %s asientos · total %s" % (len(hist_cger), _money(reclassified)))
 for cger in hist_cger:
+    print("  %s · %s · %s · %s" % (cger.move_id.name, cger.date, _money(cger.amount),
+                                   cger.payment_ref))
+
+print("Retiros del dueño a gerencia: %s asientos · total %s" % (
+    len(wd_cger), _money(withdrawn_moved)))
+for cger in wd_cger:
     print("  %s · %s · %s · %s" % (cger.move_id.name, cger.date, _money(cger.amount),
                                    cger.payment_ref))
 
@@ -176,13 +206,15 @@ checks = {
     "sin cambios de saldo de clientes": not changed,
     "Recibos pendientes baja exactamente lo migrado":
         abs((pending_before - pending_after) - moved) < 0.005,
-    "Cta particular socio baja exactamente lo reclasificado":
-        abs((retiro_before - retiro_after) - reclassified) < 0.005,
+    "Cta particular socio baja exactamente lo reclasificado (cierres + retiros)":
+        abs((retiro_before - retiro_after) - reclassified - withdrawn_moved) < 0.005,
     "Caja gerencia sube exactamente lo migrado + lo reclasificado":
-        abs((gerencia_after - gerencia_before) - moved - reclassified) < 0.005,
-    "una recepción por cierre": len(hist_cger) == len(historical),
+        abs((gerencia_after - gerencia_before) - moved - reclassified - withdrawn_moved) < 0.005,
+    "una recepción por cierre y por retiro":
+        len(hist_cger) == len(historical) and len(wd_cger) == len(withdrawals),
     "idempotente (segunda pasada sin nada)":
-        not again and not Gerencia._historical_closings(company),
+        not again and not Gerencia._historical_closings(company)
+        and not Gerencia._historical_withdrawals(user, company),
 }
 for name, ok in checks.items():
     print("  [%s] %s" % ("OK" if ok else "FALLA", name))
