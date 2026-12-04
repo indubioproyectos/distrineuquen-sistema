@@ -50,8 +50,8 @@
       <button type="submit" class="dn-btn dn-btn--secondary">Buscar</button>
     </form>
     <p class="ls-count"><t t-esc="total"/> cliente(s)<t t-if="total &gt; len(filas)"> · se muestran los primeros <t t-esc="len(filas)"/>: buscá para ver otros</t></p>
-    <ul class="ls-list">
-      <li t-foreach="filas" t-as="f">
+    <ul class="ls-list dn-cols">
+      <li t-foreach="filas" t-as="f" class="dn-col">
         <a class="ls-row" t-att-href="'/listas/cliente/%s' % f['socio'].id" t-att-data-cat="f['categoria']">
           <span class="ls-row__txt">
             <b t-esc="f['socio'].name"/>

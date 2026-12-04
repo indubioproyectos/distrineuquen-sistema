@@ -123,6 +123,8 @@ class TestDisenoAncho(HttpCase):
         self.assertIn('class="ls-tabla-wrap dn-tablewrap"',
                       self.env.ref("distri_pedido.listas_carga_page").arch_db)
         self.assertIn("rv-card dn-col", self.env.ref("distri_pedido.revisar_card").arch_db)
+        self.assertIn('<ul class="ls-list dn-cols">',
+                      self.env.ref("distri_pedido.listas_clientes_page").arch_db)
         hub = self.env.ref("distri_pedido.deposito_hub").arch_db
         self.assertIn('<main class="dn-main dn-cols">', hub)
         self.assertIn('class="dp-row dn-col dn-tap"', hub)
