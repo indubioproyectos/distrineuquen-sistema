@@ -119,7 +119,7 @@
   <t t-set="manifest" t-value="'/tablero/manifest.webmanifest'"/>
   <t t-call="distri_pedido.dn_head"/>
 </head>
-<body class="dp fi dn-wide" t-att-data-parent="parent" data-page="pedido" t-att-data-order="o.id">
+<body class="dp fi" t-att-data-parent="parent" data-page="pedido" t-att-data-order="o.id">
   <t t-call="distri_pedido.deposito_top">
     <t t-set="kicker" t-value="'Pedido · %s' % cuando"/>
     <t t-set="titulo" t-value="o.name"/>
@@ -282,7 +282,7 @@
   <t t-set="manifest" t-value="'/tablero/manifest.webmanifest'"/>
   <t t-call="distri_pedido.dn_head"/>
 </head>
-<body class="dp fi dn-wide" t-att-data-parent="parent" data-page="factura" t-att-data-move="m.id">
+<body class="dp fi" t-att-data-parent="parent" data-page="factura" t-att-data-move="m.id">
   <t t-call="distri_pedido.deposito_top">
     <t t-set="kicker" t-value="tipo"/>
     <t t-set="titulo" t-value="m.name or 'Borrador'"/>
@@ -356,7 +356,7 @@
     <t t-set="titulo" t-value="p.name"/>
     <t t-set="sub" t-value="''"/>
   </t>
-  <main class="dn-main fi-main">
+  <main class="dn-main fi-main dn-cols">
     <!-- 19.0.1.129.41 («Contactos»): a customer «a confirmar» -->
     <section t-if="provisorio" class="dn-card dn-card--warn fi-card" data-fi-provisorio="">
       <b>Cliente nuevo · a confirmar</b>
@@ -392,7 +392,7 @@
 
     <h2 class="dn-label" t-esc="rotular('Facturas a cobrar')"/>
     <t t-if="facturas">
-      <a t-foreach="facturas" t-as="f" class="dp-row fi-row" t-att-href="f['url']" data-fi-factura="">
+      <a t-foreach="facturas" t-as="f" class="dp-row fi-row dn-col" t-att-href="f['url']" data-fi-factura="">
         <span class="dp-row__txt"><b><t t-esc="f['type']"/> <t t-esc="f['name']"/></b>
           <span class="dp-meta"><t t-esc="f['date']"/><t t-if="f['vence']"> · vence <t t-esc="f['vence']"/></t></span></span>
         <b class="dp-amt dn-num" t-esc="f['saldo']"/>
@@ -403,7 +403,7 @@
     <h2 t-if="pedidos_todas" class="dn-label">Todas sus ventas (<t t-esc="pedidos_n"/>)</h2>
     <h2 t-else="" class="dn-label">Últimos pedidos</h2>
     <t t-if="pedidos">
-      <a t-foreach="pedidos" t-as="o" class="dp-row fi-row" t-att-href="o['url']" data-fi-pedido="">
+      <a t-foreach="pedidos" t-as="o" class="dp-row fi-row dn-col" t-att-href="o['url']" data-fi-pedido="">
         <span class="dp-row__txt"><b t-esc="o['name']"/><span class="dp-meta" t-esc="o['cuando']"/>
           <span class="dp-chips"><span t-att-class="'dn-chip dn-chip--%s' % o['estado_kind']" t-esc="o['estado']"/>
             <span t-if="o['pago']" t-att-class="'dn-chip dn-chip--%s' % o['pago_kind']" t-esc="o['pago']"/></span></span>
