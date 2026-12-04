@@ -33,13 +33,18 @@
   --dn-scrim:rgba(16,36,63,.5);--dn-shadow-pop:0 6px 20px rgba(16,36,63,.25);
   --dn-r:12px;--dn-shadow:0 2px 8px rgba(16,36,63,.12);
   --dn-safe-b:env(safe-area-inset-bottom,0px);
+  /* 19.0.1.129.110 (H-46, D-05): names the newer screens used without a
+     definition (nueva_venta.css, planilla.css, ajustes.css), now one source
+     of truth: aliases of the kit's own tokens, never a fifth palette */
+  --dn-surface:var(--dn-card);--dn-err:var(--dn-red);--dn-err-ink:var(--dn-red-text);
+  --dn-ok-ink:var(--dn-green-text);--dn-warn-ink:var(--dn-amber-text);--dn-scale:1;
   /* legacy names (distri_ui.css), so app.css, despacho.css and cuentas_app.css
      keep working when their page moves to the kit */
   --navy:var(--dn-navy);--navy-2:var(--dn-navy-2);--navy-bg:var(--dn-info-bg);--mint:var(--dn-mint);
   --teal:var(--dn-primary);--teal-dark:var(--dn-primary-press);--teal-bg:var(--dn-green-bg);
   --amber:var(--dn-amber);--amber-text:var(--dn-amber-text);--amber-bg:var(--dn-amber-bg);
   --amber-bg-2:#fff8e1;--amber-border:var(--dn-amber-line);
-  --red:var(--dn-red-text);--red-bg:var(--dn-red-bg);--red-bg-2:#fef6f5;--red-border:#eeb2aa;
+  --red:var(--dn-red-text);--red-bg:var(--dn-red-bg);--red-bg-2:#fef6f5;--red-border:var(--dn-red-line);
   --green:var(--dn-green-text);--green-bg:var(--dn-green-bg);
   --text:var(--dn-ink);--muted:var(--dn-muted);--soft:#3a4a60;--line:var(--dn-line);--line-2:#e8edf3;
   --input:var(--dn-input);--bg:var(--dn-bg);--card:var(--dn-card);--chip:var(--dn-info-bg);
