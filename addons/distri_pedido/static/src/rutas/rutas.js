@@ -23,96 +23,24 @@
     if (window.DN) { DN.toast(text, kind); } else if (text) { window.alert(text); }
   }
 
-  // ------------------------------------------------- lanes (19.0.1.129.113)
-  // On the PC the routes are lanes side by side (rutas.css): each lane and
-  // the depot scroll inside themselves, and the lane row scrolls sideways.
-  // A repaint must not throw the user back to the first lane or the top.
+  // ------------------------------------------------- bands (19.0.1.129.113)
+  // On the PC the depot and every route are full-width bands whose cards
+  // wrap onto rows (rutas.css); the page scrolls, nothing inside it does.
 
   var DESKTOP = window.matchMedia ? window.matchMedia('(min-width: 1024px)') : null;
   function desktop() { return !!(DESKTOP && DESKTOP.matches); }
 
-  // every scroller of the board, keyed so it is found again after a repaint
-  function scrollers() {
-    var out = {};
-    var routes = board.querySelector('.rt-routes');
-    if (routes) { out.routes = routes; }
-    var depot = board.querySelector('.rt-depot');
-    if (depot) { out.depot = depot; }
-    board.querySelectorAll('.rt-col[data-route]').forEach(function (col) {
-      var id = col.getAttribute('data-route');
-      out['col' + id] = col;
-      var list = col.querySelector('.rt-stops');
-      if (list) { out['stops' + id] = list; }
-    });
-    return out;
-  }
-  function saveScroll() {
-    var saved = {};
-    var all = scrollers();
-    Object.keys(all).forEach(function (k) { saved[k] = [all[k].scrollLeft, all[k].scrollTop]; });
-    return saved;
-  }
-  function restoreScroll(saved) {
-    var all = scrollers();
-    Object.keys(saved).forEach(function (k) {
-      if (all[k]) { all[k].scrollLeft = saved[k][0]; all[k].scrollTop = saved[k][1]; }
-    });
-  }
+  // a list laid out as a wrapping grid (the stops of a band on the PC)
+  function isGrid(zone) { return window.getComputedStyle(zone).display === 'grid'; }
 
-  // the lanes take the height left under the board's top, so the page
-  // itself does not scroll on the PC (the bottom bar of ui_v2 is kept clear)
-  function sizeLanes() {
-    if (!desktop()) { board.style.removeProperty('--rt-lane-h'); return; }
-    var top = board.getBoundingClientRect().top + window.pageYOffset;
-    var nav = doc.querySelector('.dn-bottom');
-    // (a fixed element has no offsetParent: its height is 0 when hidden)
-    var navH = nav ? nav.getBoundingClientRect().height : 0;
-    board.style.setProperty('--rt-lane-h', Math.floor(window.innerHeight - top - navH - 16) + 'px');
-  }
-
-  // a «Mover a…» menu inside a scrolling lane would be cut by it: on the PC
-  // it opens fixed under its button (or over it when it does not fit below)
-  function placeMenu(menu) {
-    var list = menu.querySelector('.rt-menu__list');
-    if (!list) { return; }
-    list.classList.remove('rt-menu__list--fixed');
-    list.style.removeProperty('top');
-    list.style.removeProperty('left');
-    if (!menu.open || !desktop()) { return; }
-    var r = menu.querySelector('summary').getBoundingClientRect();
-    list.classList.add('rt-menu__list--fixed');
-    var w = list.offsetWidth;
-    var h = list.offsetHeight;
-    var top = r.bottom + 4;
-    if (top + h > window.innerHeight - 8) { top = Math.max(8, r.top - h - 4); }
-    var left = Math.min(Math.max(8, r.right - w), window.innerWidth - w - 8);
-    list.style.top = top + 'px';
-    list.style.left = left + 'px';
-  }
-  function closeMenus() {
-    doc.querySelectorAll('.rt-menu[open]').forEach(function (d) { d.removeAttribute('open'); });
-  }
-
-  // while dragging near the edge of a scroller, scroll it (lanes sideways,
-  // a long lane or the depot up and down)
-  var EDGE = 56;
-  var EDGE_STEP = 18;
+  // while dragging near the top or bottom of the window, scroll the page so
+  // a card can travel from the depot band to a band further down
+  var EDGE = 72;
+  var EDGE_STEP = 20;
   function edgeScroll(ev) {
     if (!desktop()) { return; }
-    var routes = board.querySelector('.rt-routes');
-    if (routes && routes.scrollWidth > routes.clientWidth) {
-      var r = routes.getBoundingClientRect();
-      if (ev.clientY >= r.top && ev.clientY <= r.bottom) {
-        if (ev.clientX < r.left + EDGE) { routes.scrollLeft -= EDGE_STEP; }
-        else if (ev.clientX > r.right - EDGE) { routes.scrollLeft += EDGE_STEP; }
-      }
-    }
-    var box = ev.target.closest && ev.target.closest('.rt-stops, .rt-depot');
-    if (box && box.scrollHeight > box.clientHeight) {
-      var b = box.getBoundingClientRect();
-      if (ev.clientY < b.top + EDGE) { box.scrollTop -= EDGE_STEP; }
-      else if (ev.clientY > b.bottom - EDGE) { box.scrollTop += EDGE_STEP; }
-    }
+    if (ev.clientY < EDGE + 56) { window.scrollBy(0, -EDGE_STEP); }
+    else if (ev.clientY > window.innerHeight - EDGE) { window.scrollBy(0, EDGE_STEP); }
   }
 
   // ------------------------------------------------------------ server
@@ -123,9 +51,10 @@
     var text = q ? q.value : '';
     var on = doc.querySelector('.rt-zchip.on');
     var zone = on ? on.getAttribute('data-rt-zona') : '';
-    var scroll = saveScroll();
+    var y = window.pageYOffset;
     board.innerHTML = html;
-    restoreScroll(scroll);
+    // 19.0.1.129.113: the page is long on the PC; a repaint keeps its place
+    if (window.pageYOffset !== y) { window.scrollTo(0, y); }
     var q2 = doc.querySelector('[data-rt-buscar]');
     if (q2 && text) { q2.value = text; }
     if (zone) {
@@ -223,18 +152,47 @@
   ph.setAttribute('aria-hidden', 'true');
 
   function dropZone(el) { return el && el.closest ? el.closest('[data-drop]') : null; }
-  function beforeItem(zone, y) {
+  // the stop the dragged card goes before (null: at the end). A vertical
+  // list compares the pointer with each card's middle in Y. A wrapping grid
+  // (the bands on the PC, 19.0.1.129.113) walks the cards in visit order: a
+  // card on a row below the pointer, or on the pointer's row with its middle
+  // right of the pointer, is the one; so the right end of a row means «after
+  // its last card» and the gap between rows means «start of the next row».
+  function beforeItem(zone, x, y) {
     var items = zone.querySelectorAll('.rt-stop[data-stop]');
+    var grid = isGrid(zone);
     for (var i = 0; i < items.length; i += 1) {
       if (items[i] === drag.el) { continue; }
       var r = items[i].getBoundingClientRect();
-      if (y < r.top + r.height / 2) { return items[i]; }
+      if (!grid) {
+        if (y < r.top + r.height / 2) { return items[i]; }
+      } else if (y < r.top || (y <= r.bottom && x < r.left + r.width / 2)) {
+        return items[i];
+      }
     }
     return null;
   }
+  function clearMark() {
+    if (ph.parentNode) { ph.parentNode.removeChild(ph); }
+    doc.querySelectorAll('.rt-ins').forEach(function (el) { el.classList.remove('rt-ins'); });
+    doc.querySelectorAll('.rt-ins-end').forEach(function (el) { el.classList.remove('rt-ins-end'); });
+  }
+  // show where the card lands: a line between rows in a list; in a grid a
+  // bar on the left of the card it goes before (or right of the last one),
+  // since a placeholder cell would reflow the rows under the pointer
+  function mark(zone, before) {
+    clearMark();
+    if (!isGrid(zone)) {
+      if (before) { zone.insertBefore(ph, before); } else { zone.appendChild(ph); }
+    } else if (before) {
+      before.classList.add('rt-ins');
+    } else {
+      zone.classList.add('rt-ins-end');
+    }
+  }
   function clearOver() {
     doc.querySelectorAll('.rt-over').forEach(function (z) { z.classList.remove('rt-over'); });
-    if (ph.parentNode) { ph.parentNode.removeChild(ph); }
+    clearMark();
   }
 
   board.addEventListener('dragstart', function (ev) {
@@ -261,8 +219,7 @@
     doc.querySelectorAll('.rt-over').forEach(function (z) { if (z !== zone) { z.classList.remove('rt-over'); } });
     zone.classList.add('rt-over');
     if (zone.getAttribute('data-drop') !== '0') {
-      var before = beforeItem(zone, ev.clientY);
-      if (before) { zone.insertBefore(ph, before); } else { zone.appendChild(ph); }
+      mark(zone, beforeItem(zone, ev.clientX, ev.clientY));
     }
   });
   board.addEventListener('dragleave', function (ev) {
@@ -275,7 +232,7 @@
     if (!zone) { return; }
     ev.preventDefault();
     var target = zone.getAttribute('data-drop');
-    var before = target !== '0' ? beforeItem(zone, ev.clientY) : null;
+    var before = target !== '0' ? beforeItem(zone, ev.clientX, ev.clientY) : null;
     var d = drag;
     clearOver();
     if (target === d.from) {
@@ -359,22 +316,7 @@
     }
   });
 
-  // «toggle» does not bubble: listen in the capture phase
-  board.addEventListener('toggle', function (ev) {
-    if (ev.target.classList && ev.target.classList.contains('rt-menu')) { placeMenu(ev.target); }
-  }, true);
-  // a fixed menu would stay behind while its lane scrolls away: close it
-  board.addEventListener('scroll', function (ev) {
-    if (doc.querySelector('.rt-menu[open]') && !(ev.target.closest && ev.target.closest('.rt-menu__list'))) {
-      closeMenus();
-    }
-  }, true);
-  window.addEventListener('scroll', function () { if (desktop()) { closeMenus(); } });
-  window.addEventListener('resize', function () { closeMenus(); sizeLanes(); });
-
-  sizeLanes();
   ready(function () {
-    sizeLanes();
     filter();
     setInterval(refresh, REFRESH_MS);
     doc.addEventListener('visibilitychange', function () {

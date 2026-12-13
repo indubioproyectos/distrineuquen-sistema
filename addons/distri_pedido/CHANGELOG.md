@@ -2640,22 +2640,28 @@ Tests: tests/test_autodespacho_salida.py (tag distri_autodespacho).
 
 ## 19.0.1.129.113
 
-19.0.1.129.113: «Planificación de rutas» (/rutas) shows the routes  
-HORIZONTALLY on the PC, as lanes side by side, so a 1366–1920 px screen  
-shows the whole day at once (the layout of the «tablero» in  
-proyectos/propuesta-rutas-2026-12-13; only the layout, no pre-assignment,  
-no «Pausa»). Layout only: same template, same actions, same rules.  
-From 1024 px (static/src/rutas/rutas.css): «Sin ruta · depósito» stays a  
-fixed 320 px lane on the left (the drag source never scrolls away); the  
-routes are 290–400 px lanes in a row that scrolls sideways (3 fit on 1366  
-px, 5 on 1920 px); every lane is as tall as the screen left under the  
-toolbar, its header (title, driver, totals of pedidos and bultos, prints)  
-and footer stay in view and only its stops scroll. Below 1024 px (tablet  
-and phone) the board is the vertical one, unchanged.  
-rutas.js: the lane height is measured (the ui_v2 bottom bar kept clear);  
-a repaint (every action and the 15 s refresh) keeps the sideways and  
-vertical scroll of every lane; dragging near the edge of the lane row or a  
-long lane scrolls it; a «Mover a…» menu inside a lane opens fixed under its  
-button so the lane does not cut it, and closes when the lane scrolls.  
-Drag and drop across lanes and the reorder inside a route are unchanged.  
+19.0.1.129.113: «Planificación de rutas» (/rutas) on the PC shows every  
+order of every route at once, without scrolling inside anything (owner,  
+13/12; only the layout, no pre-assignment, no «Pausa»). Same template,  
+same actions, same rules. From 1024 px (static/src/rutas/rutas.css) the  
+board is full-width BANDS stacked one under another and the page scrolls:  
+«Sin ruta · depósito» is the band on top (search and zone chips on its  
+header line, its orders in a wrapping grid of ~230 px cards per zone), and  
+every route is a band with one header line (title and state, driver,  
+pedidos/bultos totals, prints, footer actions) over its stops as compact  
+cards (visit number, amount and «Mover a…» on top, the customer in at most  
+two lines, order · bultos · notice, the load/state chip) that flow left to  
+right in visit order and wrap (minmax 170 px: ~10 per row on 1920 px, a  
+30-stop route takes 3 rows). Notes of the route stay above the cards, «Quedan  
+en el depósito», hints and «Zonas y asignación automática» below. Below  
+1024 px (tablet and phone) the board is the vertical one, unchanged.  
+rutas.js: in a wrapping grid the drop position walks the cards in visit  
+order and compares the pointer with each card's middle in both axes (a card  
+on a lower row, or on the pointer's row with its middle to the right, is the  
+one it goes before), shown as a bar beside that card instead of a  
+placeholder cell that would reflow the rows; the vertical list keeps the  
+Y-only rule and its line. Dragging near the top or bottom of the window  
+scrolls the page. A repaint (every action and the 15 s refresh) keeps the  
+page's scroll position. Drag and drop across bands, the reorder inside a  
+route and «Subir/Bajar una parada» are unchanged.  
 The page has no map panel; nothing to move there.
