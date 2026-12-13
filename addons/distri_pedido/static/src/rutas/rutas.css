@@ -1,7 +1,8 @@
 /* «Planificación de rutas» (19.0.1.110.0, controllers/rutas.py): the PC board
    of the owner-approved mockup «pc-reparto-planificacion», on the kit tokens
    (../kit/dn.css). Desktop first (1366 px); below 1024 px the depot column
-   goes on top and the routes wrap (tablet). */
+   goes on top and the routes wrap (tablet). 19.0.1.129.113: from 1024 px the
+   routes are horizontal lanes (block before the media queries). */
 
 .rt{font-size:15px;line-height:1.4}
 .rt-bar{position:sticky;top:0;z-index:20;background:var(--dn-navy);color:#fff;display:flex;flex-wrap:wrap;
@@ -125,6 +126,31 @@
 .rt-col__foot{justify-content:space-between}
 .rt-del{color:var(--dn-red-text)}
 .rt-busy{opacity:.6;pointer-events:none}
+
+/* 19.0.1.129.113: on the PC (>= 1024 px) the routes are lanes side by side,
+   so the whole day fits one screen: the depot stays as a fixed lane on the
+   left (the drag source), the routes scroll sideways, and every lane scrolls
+   its stops inside itself with its header and footer always in view.
+   --rt-lane-h is set by rutas.js (viewport minus the space above the board);
+   the calc is the fallback. 290 px lanes + a 320 px depot fit 3 routes on a
+   1366 px screen and 5 on a 1920 px one. Below 1024 px nothing changes. */
+@media (min-width:1024px){
+  .rt-wrap{max-width:none}
+  .rt-board{align-items:stretch;gap:12px}
+  .rt-depot{position:static;flex:0 0 320px;max-width:320px;padding:12px;max-height:none;
+    height:max(420px,var(--rt-lane-h,calc(100vh - 172px)))}
+  .rt-routes{display:flex;gap:12px;align-items:stretch;overflow-x:auto;overflow-y:hidden;padding-bottom:6px;
+    overscroll-behavior-x:contain}
+  .rt-routes>.rt-empty--routes{flex:1 1 auto;align-self:flex-start}
+  .rt-col{flex:1 0 290px;max-width:400px;padding:12px;gap:10px;overflow-y:auto;
+    height:max(420px,var(--rt-lane-h,calc(100vh - 172px)))}
+  .rt-col>*{flex-shrink:0}
+  .rt-col>.rt-stops{flex:1 1 auto;min-height:120px;overflow-y:auto;overscroll-behavior:contain;
+    border-top:1px solid var(--dn-line);border-bottom:1px solid var(--dn-line);margin:0 -12px;padding:0 12px}
+  .rt-col .rt-prints .rt-btn--sm{flex:1 1 auto;padding:0 8px}
+  /* a «Mover a…» menu inside a scrolling lane opens fixed (rutas.js placeMenu) */
+  .rt-menu__list.rt-menu__list--fixed{position:fixed;top:auto;right:auto}
+}
 
 @media (max-width:1023px){
   .rt-wrap{padding:12px 16px 24px}
