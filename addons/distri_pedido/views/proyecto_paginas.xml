@@ -246,7 +246,7 @@
           <li>Tildá cada pedido a medida que lo subís. Administración tilda lo mismo en «Despacho»: hace falta el control de los dos.</li>
           <li>Lo que no sube queda en <span class="txt">Quedan en el depósito</span>.</li>
           <li>Cuando todo tiene doble control, tocá <span class="k">Salir a repartir</span>.</li>
-          <li>Te pregunta <span class="txt">¿Visitás al revés de cómo cargaste?</span> Lo que cargaste primero quedó al fondo. Si no, tocá <span class="k2">No, salir con el orden de la ruta</span>.</li>
+          <li>La app te muestra el orden de las visitas: al revés de cómo cargaste, lo último que subió va primero (lo que cargaste primero quedó al fondo). Tocá <span class="k">Salir a repartir</span>.</li>
         </ol>
       </li>
       <li class="paso">

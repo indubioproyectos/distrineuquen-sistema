@@ -1396,7 +1396,7 @@
         "</div></div>";
     }).join("");
     var ready = list.length > 0;
-    return '<div class="head"><div class="kicker">Ruta de ' + h(dateLabel(S.route.date)) + " · Viaje " + h(S.route.trip) +
+    return '<div class="head"><div class="kicker">' + routeKicker() +
       "</div><h1>" + h(S.route.zones || "Ruta") + '</h1><div class="sub">' + list.length +
       (list.length === 1 ? " pedido · " : " pedidos · ") + total + " bultos</div>" + pastRoutesHtml() + "</div>" +
       '<div id="status">' + statusBanner() + "</div>" + routesBar() + (extHook("homeHtml") || "") +
@@ -1432,7 +1432,7 @@
     var hint = !S.online ? "Para salir necesitás conexión." :
       ready ? "Todo controlado por vos y por el depósito." :
       "Se habilita cuando cada pedido está tildado por vos y por el depósito.";
-    return '<div class="head"><div class="kicker">Ruta de ' + h(dateLabel(S.route.date)) + " · Viaje " + h(S.route.trip) +
+    return '<div class="head"><div class="kicker">' + routeKicker() +
       "</div><h1>" + h(S.route.zones || "Ruta") + '</h1><div class="sub">' + list.length +
       (list.length === 1 ? " pedido · " : " pedidos · ") + total + " bultos</div>" + pastRoutesHtml() + "</div>" +
       '<div id="status">' + statusBanner() + "</div>" + routesBar() + (extHook("homeHtml") || "") +
@@ -1451,8 +1451,9 @@
   }
 
   // «Salir a repartir», step 2: the visit order. What went up first is at
-  // the back of the truck, so the app offers the loading order reversed. The
-  // driver chooses; nothing is reordered without asking.
+  // the back of the truck, so the visits are the loading order reversed:
+  // since 19.0.1.129.113 the server always applies it at the departure
+  // (reparto_sync _apply_depart); this screen only shows it, last loaded on top.
   // the server's loading order (the one it applies); a tick still in the
   // outbox goes after, in the order it was made on the phone
   function loadRank(s) {
@@ -1460,6 +1461,12 @@
     if (!pending && s.load_sequence) return s.load_sequence;
     var i = (S.local.loadOrder || []).indexOf(s.id);
     return 100000 + (i >= 0 ? i : 0);
+  }
+  // 19.0.1.129.113: «Ruta N · <day>»; a route payload without title (an
+  // older server) keeps «Ruta de <day> · Viaje N»
+  function routeKicker() {
+    if (S.route.title) return h(S.route.title) + " · " + h(dateLabel(S.route.date));
+    return "Ruta de " + h(dateLabel(S.route.date)) + " · Viaje " + h(S.route.trip);
   }
   function viewDepart() {
     var proposed = stops().slice().sort(function (a, b) { return loadRank(b) - loadRank(a); });
@@ -1473,12 +1480,11 @@
     return '<div class="head"><a class="back" href="#carga">‹ Control de carga</a><h1>Orden de las visitas</h1>' +
       '<div class="sub">Lo que cargaste primero quedó al fondo de la camioneta</div>' + pastRoutesHtml() + "</div>" +
       '<div id="status">' + statusBanner() + "</div>" +
-      '<div class="intro"><h2>¿Visitás al revés de cómo cargaste?</h2><p>Así lo último que subió se entrega ' +
-      "primero. Si preferís el orden que armó administración, salí con el orden de la ruta.</p></div>" +
+      '<div class="intro"><h2>Visitás al revés de cómo cargaste</h2><p>Lo último que subió se entrega ' +
+      "primero. Este es el orden con el que salís.</p></div>" +
       '<div class="body">' + rows + "</div>" +
       '<div class="foot"><button class="btn teal" data-a="depart-go" data-v="1"' + busy + ">" +
-      (S.departing ? "Saliendo…" : "Sí, visitar en este orden y salir") + "</button>" +
-      '<button class="btn outline" data-a="depart-go" data-v="0"' + busy + ">No, salir con el orden de la ruta</button>" +
+      (S.departing ? "Saliendo…" : "Salir a repartir") + "</button>" +
       '<div class="hint">Para salir necesitás conexión.</div></div>';
   }
 
@@ -2887,7 +2893,7 @@
     },
     "depart-self": function () {
       S.departError = null;
-      withGps("start", "salir a repartir", function (gps) { departNow(false, gps); });
+      withGps("start", "salir a repartir", function (gps) { departNow(true, gps); });
     },
     "depart-go": function (el) {
       var reverse = el.getAttribute("data-v") === "1";

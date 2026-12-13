@@ -2665,3 +2665,42 @@ scrolls the page. A repaint (every action and the 15 s refresh) keeps the
 page's scroll position. Drag and drop across bands, the reorder inside a  
 route and «Subir/Bajar una parada» are unchanged.  
 The page has no map panel; nothing to move there.
+
+Same version, owner, 13/12, second batch:  
+(1) **Alphabetical before the departure.** The board lists «Sin ruta ·  
+depósito» (each zone; was oldest packed first) and every route still at  
+the depot alphabetically by customer, case- and accent-insensitive with  
+«ñ» after «n» (`despacho.alpha_key`); a customer's orders stay side by  
+side. /despacho lists each zone the same way. The stored `sequence` is  
+not touched; only the display. The reorder inside a route is gone from  
+the board (no drag inside a band, no «Subir/Bajar una parada»; the  
+`orden` action stays on the server); moving between routes is the same,  
+and a drop only says which route.  
+(2) **Reverse-load visit order, always.** «Salir a repartir» applies  
+`_sequence_by_reverse_load` at every departure (reparto_sync  
+`_apply_depart`), whatever the phone sends (55 of 62 drivers accepted it).  
+app3.js step 2 «Orden de las visitas» no longer asks: it shows the order  
+(last loaded on top; a tick still in the outbox after, as `loadRank` did)  
+and one «Salir a repartir». The chatter note stays («Al salir …, las  
+visitas quedaron al revés de la carga: …»). Training texts updated.  
+(3) **«Ruta N».** New field `distri.route.day_number`, set once at  
+creation: N counts every route of the date, trips apart, never reusing a  
+number. A new route's stored name is «Ruta N · dd/mm» (the date because  
+the name is shown alone in Caja, Rendiciones and the backend lists); the  
+board, /despacho, the driver app and the printed hoja de ruta / remitos  
+say «Ruta N» (`_planning_title`, was «Ruta N · Viaje T»), the driver  
+apart. Existing routes keep their stored name (no rename); their title  
+is their position among the day's routes. `trip` stays (the «Nueva ruta»  
+form, «Nuevo viaje 2 con …», the twin warning).  
+(4) **Band order.** Routes still at the depot first, in «Ruta N» order;  
+the ones that already left (and closed/settled) fold into «Rutas que ya  
+salieron» at the bottom (its open state survives the 15 s refresh, and it  
+does not pause it).  
+(5) **Cards.** The stop cards and the depot cards show the whole address  
+(street, street2, city), wrapping, never cut; the customer name is not  
+clamped; stop cards are 190 px minimum. No visit number on any card (as  
+19.0.1.129.105 did in the driver app); each band's header shows «N pedidos  
+· M bultos» in bold, and so does the depot's.  
+Tests updated: test_despacho (the reverse order without the flag),  
+test_v110_planificacion (titles, the new route's name, the sheet, the  
+remito, the «nueva» message), test_v113_reparto (the app's route title).

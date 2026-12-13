@@ -30,9 +30,6 @@
   var DESKTOP = window.matchMedia ? window.matchMedia('(min-width: 1024px)') : null;
   function desktop() { return !!(DESKTOP && DESKTOP.matches); }
 
-  // a list laid out as a wrapping grid (the stops of a band on the PC)
-  function isGrid(zone) { return window.getComputedStyle(zone).display === 'grid'; }
-
   // while dragging near the top or bottom of the window, scroll the page so
   // a card can travel from the depot band to a band further down
   var EDGE = 72;
@@ -52,7 +49,10 @@
     var on = doc.querySelector('.rt-zchip.on');
     var zone = on ? on.getAttribute('data-rt-zona') : '';
     var y = window.pageYOffset;
+    var outOpen = !!doc.querySelector('.rt-out[open]');
     board.innerHTML = html;
+    var out = doc.querySelector('.rt-out');
+    if (out && outOpen) { out.setAttribute('open', ''); }
     // 19.0.1.129.113: the page is long on the PC; a repaint keeps its place
     if (window.pageYOffset !== y) { window.scrollTo(0, y); }
     var q2 = doc.querySelector('[data-rt-buscar]');
@@ -85,7 +85,7 @@
   }
 
   function idle() {
-    return !busy && !drag && !doc.querySelector('.rt-board details[open], .rt-new[open]') &&
+    return !busy && !drag && !doc.querySelector('.rt-board details[open]:not(.rt-out), .rt-new[open]') &&
       !(doc.activeElement && board.contains(doc.activeElement) &&
         /^(SELECT|INPUT|TEXTAREA)$/.test(doc.activeElement.tagName));
   }
@@ -124,75 +124,14 @@
     });
   }
 
-  // ------------------------------------------------------------- reorder
-
-  function stopIds(list) {
-    return Array.prototype.map.call(list.querySelectorAll('.rt-stop[data-stop]'), function (li) {
-      return li.getAttribute('data-stop');
-    });
-  }
-
-  function step(btn) {
-    var routeId = btn.getAttribute('data-route');
-    var stop = btn.getAttribute('data-stop');
-    var col = board.querySelector('.rt-col[data-route="' + routeId + '"] .rt-stops');
-    if (!col) { return; }
-    var ids = stopIds(col);
-    var i = ids.indexOf(stop);
-    var j = i + parseInt(btn.getAttribute('data-rt-step'), 10);
-    if (i < 0 || j < 0 || j >= ids.length) { return; }
-    ids.splice(j, 0, ids.splice(i, 1)[0]);
-    send('orden', { route_id: routeId, stop_ids: ids.join(',') });
-  }
-
   // ------------------------------------------------------------- dragging
-
-  var ph = doc.createElement('div');
-  ph.className = 'rt-ph';
-  ph.setAttribute('aria-hidden', 'true');
+  // 19.0.1.129.113: a route is alphabetical until it leaves (the visit order
+  // is set at the departure), so a drop only says which route, not where in
+  // it, and there is no reorder inside a route any more.
 
   function dropZone(el) { return el && el.closest ? el.closest('[data-drop]') : null; }
-  // the stop the dragged card goes before (null: at the end). A vertical
-  // list compares the pointer with each card's middle in Y. A wrapping grid
-  // (the bands on the PC, 19.0.1.129.113) walks the cards in visit order: a
-  // card on a row below the pointer, or on the pointer's row with its middle
-  // right of the pointer, is the one; so the right end of a row means «after
-  // its last card» and the gap between rows means «start of the next row».
-  function beforeItem(zone, x, y) {
-    var items = zone.querySelectorAll('.rt-stop[data-stop]');
-    var grid = isGrid(zone);
-    for (var i = 0; i < items.length; i += 1) {
-      if (items[i] === drag.el) { continue; }
-      var r = items[i].getBoundingClientRect();
-      if (!grid) {
-        if (y < r.top + r.height / 2) { return items[i]; }
-      } else if (y < r.top || (y <= r.bottom && x < r.left + r.width / 2)) {
-        return items[i];
-      }
-    }
-    return null;
-  }
-  function clearMark() {
-    if (ph.parentNode) { ph.parentNode.removeChild(ph); }
-    doc.querySelectorAll('.rt-ins').forEach(function (el) { el.classList.remove('rt-ins'); });
-    doc.querySelectorAll('.rt-ins-end').forEach(function (el) { el.classList.remove('rt-ins-end'); });
-  }
-  // show where the card lands: a line between rows in a list; in a grid a
-  // bar on the left of the card it goes before (or right of the last one),
-  // since a placeholder cell would reflow the rows under the pointer
-  function mark(zone, before) {
-    clearMark();
-    if (!isGrid(zone)) {
-      if (before) { zone.insertBefore(ph, before); } else { zone.appendChild(ph); }
-    } else if (before) {
-      before.classList.add('rt-ins');
-    } else {
-      zone.classList.add('rt-ins-end');
-    }
-  }
   function clearOver() {
     doc.querySelectorAll('.rt-over').forEach(function (z) { z.classList.remove('rt-over'); });
-    clearMark();
   }
 
   board.addEventListener('dragstart', function (ev) {
@@ -218,9 +157,6 @@
     ev.dataTransfer.dropEffect = 'move';
     doc.querySelectorAll('.rt-over').forEach(function (z) { if (z !== zone) { z.classList.remove('rt-over'); } });
     zone.classList.add('rt-over');
-    if (zone.getAttribute('data-drop') !== '0') {
-      mark(zone, beforeItem(zone, ev.clientX, ev.clientY));
-    }
   });
   board.addEventListener('dragleave', function (ev) {
     var zone = dropZone(ev.target);
@@ -232,19 +168,10 @@
     if (!zone) { return; }
     ev.preventDefault();
     var target = zone.getAttribute('data-drop');
-    var before = target !== '0' ? beforeItem(zone, ev.clientX, ev.clientY) : null;
     var d = drag;
     clearOver();
-    if (target === d.from) {
-      if (target === '0' || !d.stop) { return; }
-      var ids = stopIds(zone).filter(function (x) { return x !== d.stop; });
-      var at = before ? ids.indexOf(before.getAttribute('data-stop')) : ids.length;
-      ids.splice(at < 0 ? ids.length : at, 0, d.stop);
-      send('orden', { route_id: target, stop_ids: ids.join(',') });
-      return;
-    }
-    send('mover', { order_id: d.order, route_id: target,
-                    before_id: before ? before.getAttribute('data-stop') : '' });
+    if (target === d.from) { return; }
+    send('mover', { order_id: d.order, route_id: target });
   });
 
   // -------------------------------------------------------------- clicks
@@ -260,9 +187,6 @@
     if ((el = t.closest('[data-rt-move]'))) {
       el.closest('details').removeAttribute('open');
       send('mover', { order_id: el.getAttribute('data-order'), route_id: el.getAttribute('data-rt-move') });
-    } else if ((el = t.closest('[data-rt-step]'))) {
-      el.closest('details').removeAttribute('open');
-      step(el);
     } else if ((el = t.closest('[data-rt-zona]'))) {
       pickZone(el);
       filter();

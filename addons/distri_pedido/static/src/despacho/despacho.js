@@ -206,7 +206,8 @@
         '<span class="pill ' + (r.controlled || done || r.skip_dispatch ? "ok" : "warn") + '">' +
         (r.controlled ? "CONTROLADO" : r.skip_dispatch ? "SIN CONTROL: AUTODESPACHO" :
           r.orders_checked + " DE " + r.orders_total) + "</span></div>" +
-        '<div class="d">Viaje ' + h(r.trip) + " · " + h(r.day) + (r.zones ? " · " + h(r.zones) : "") + "</div>" +
+        // 19.0.1.129.113: «Ruta N» (an older server sends no title: «Viaje N»)
+        '<div class="d">' + h(r.title || "Viaje " + r.trip) + " · " + h(r.day) + (r.zones ? " · " + h(r.zones) : "") + "</div>" +
         '<div class="d">' + plural(r.orders_total, "pedido", "pedidos") + " · " + r.orders_checked +
         " con doble control" + (r.is_driver ? " · sos el repartidor" : "") + "</div></a>";
     }).join("");

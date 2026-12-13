@@ -280,15 +280,15 @@ class DistriSyncEvent(models.Model):
         by the depot (despacho.py): otherwise rejected and the route stays
         «Asignada». The app sends it online, right after its load ticks.
         With reverse_load_order the driver accepted visiting in the reverse
-        order of the loading."""
+        order of the loading; since 19.0.1.129.113 that order is always
+        applied (55 of 62 drivers accepted it), whatever the phone sends."""
         if route.state != "draft":
             return "ya había salido"
         # a driver who may self-dispatch leaves without «Control de carga»
         # (despacho.py `_skip_dispatch`)
         route._skip_dispatch_before_depart(captured)
         route._check_ready_to_depart()
-        if payload.get("reverse_load_order"):
-            route._sequence_by_reverse_load()
+        route._sequence_by_reverse_load()
         route.write({"state": "on_route", "departed_at": captured})
 
     def _apply_close(self, user, route, payload, captured):

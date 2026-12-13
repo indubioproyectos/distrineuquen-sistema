@@ -78,7 +78,8 @@
 .rt-ord--held .rt-meta{color:var(--dn-amber-text)}
 .rt-notice{font-size:13px;color:var(--dn-amber-text)}
 /* 19.0.1.119.0: the customer's address, one line, and its orders side by side */
-.rt-addr{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* 19.0.1.129.113: the address is never cut, it wraps */
+.rt-addr{white-space:normal;overflow-wrap:anywhere}
 .rt-ord--sib{border-left:4px solid var(--dn-navy-2)}
 .rt-chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:2px}
 .rt-chips .dn-chip{min-height:22px;font-size:12px}
@@ -125,6 +126,17 @@
 .rt-check{display:inline-flex;align-items:center;gap:6px;min-height:36px;font-size:14px}
 .rt-check input{width:18px;height:18px;accent-color:var(--dn-primary)}
 .rt-col__foot{justify-content:space-between}
+/* 19.0.1.129.113: the counter of each band, the only count on the board */
+.rt-count{font-size:15px;color:var(--dn-ink);white-space:nowrap}
+.rt-count b{font-size:18px;font-weight:800}
+/* the routes that already left, folded at the bottom */
+.rt-out{display:flex;flex-direction:column;gap:12px}
+.rt-out__sum{cursor:pointer;display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;min-height:48px;padding:8px 16px;
+  background:var(--dn-card);border:1px solid var(--dn-line);border-radius:12px;list-style:none}
+.rt-out__sum::-webkit-details-marker{display:none}
+.rt-out__sum::before{content:"\25B8";color:var(--dn-muted);font-size:14px}
+.rt-out[open]>.rt-out__sum::before{content:"\25BE"}
+.rt-out__list{display:flex;flex-direction:column;gap:16px;margin-top:12px}
 .rt-del{color:var(--dn-red-text)}
 .rt-busy{opacity:.6;pointer-events:none}
 
@@ -132,8 +144,8 @@
    the bands stacked one under another, so every order of every route is in
    view without scrolling inside anything (the page scrolls). A band is one
    header line (title, driver, totals, prints, footer actions) and its stops
-   as compact cards that flow left to right in visit order and wrap (~10 per
-   row on 1920 px: a 30-stop route takes 3 rows). «Sin ruta · depósito» is
+   as compact cards that flow left to right (alphabetical until it leaves)
+   and wrap (~9 per row on 1920 px). «Sin ruta · depósito» is
    the band on top, its orders in the same wrapping grid, dragged down into
    the routes. Below 1024 px nothing changes. */
 @media (min-width:1024px){
@@ -148,13 +160,12 @@
   .rt-depot>.rt-inp{flex:0 1 280px}
   .rt-depot>.rt-zf{flex:1 1 auto}
   .rt-depot>.rt-drop,.rt-depot>.rt-small{flex:1 0 100%}
-  .rt-group{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px}
+  .rt-group{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px}
   .rt-group>.rt-lbl{grid-column:1/-1}
   .rt-group[hidden]{display:none}
   .rt-ord{align-items:flex-start;flex-wrap:wrap;padding:8px}
   .rt-ord[hidden]{display:none}
   .rt-ord .rt-ord__txt{flex:1 1 0}
-  .rt-ord .rt-ord__txt>b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
   .rt-ord .rt-amt{font-size:14px}
 
   /* route bands: one header line, then the cards */
@@ -164,30 +175,26 @@
   .rt-col>.rt-row--top{order:1;flex:0 1 auto;gap:8px;align-items:center}
   .rt-col>.rt-driver{order:2;flex:0 1 240px;flex-direction:row;align-items:center;gap:8px}
   .rt-col>.rt-driver .rt-inp{min-height:40px;padding:4px 8px;font-size:15px;flex:1 1 auto;min-width:0}
-  .rt-col>.rt-kpis{order:3;flex:0 1 auto}
+  .rt-col>.rt-kpis{order:3;flex:0 1 auto;align-items:baseline}
   .rt-col>.rt-prints{order:4;flex:0 1 auto}
   .rt-col>.rt-col__foot{order:5;flex:1 1 auto;justify-content:flex-end;gap:8px 16px}
   .rt-col>.rt-stops{order:7}
   .rt-col>.rt-left,.rt-col>.rt-note,.rt-col>.rt-small,.rt-col>.rt-zones{order:8}
   .rt-col>.rt-twin,.rt-col>.rt-sib{order:6}
 
-  /* compact stop cards: number, amount and menu on top, then the name */
-  .rt-col>.rt-stops{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px}
-  .rt-stops>.rt-stop{flex-wrap:wrap;align-items:center;gap:2px 6px;padding:6px 6px 8px 8px;border:1px solid var(--dn-line);
-    border-radius:10px;min-width:0}
+  /* compact stop cards: the customer, the whole address and the order line
+     (nothing cut), the menu at its right, the amount and state below */
+  .rt-col>.rt-stops{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px}
+  .rt-stops>.rt-stop{flex-wrap:wrap;align-items:flex-start;gap:2px 6px;padding:8px 6px 8px 10px;
+    border:1px solid var(--dn-line);border-radius:10px;min-width:0}
   .rt-stops>.rt-stop[draggable=true]:hover{border-color:var(--dn-input)}
   .rt-stops>.rt-stop>.rt-grip{display:none}
-  .rt-stops>.rt-stop>.rt-n{order:1;width:32px;height:32px;border-radius:16px;font-size:15px}
-  .rt-stops>.rt-stop>.rt-amt{order:2;margin-left:auto;font-size:13px}
-  .rt-stops>.rt-stop>.rt-menu{order:3}
+  .rt-stops>.rt-stop>.rt-stop__txt{order:1;flex:1 1 0;line-height:1.3}
+  .rt-stops>.rt-stop>.rt-menu{order:2}
   .rt-stops>.rt-stop>.rt-menu .rt-ib--sm{width:32px;height:32px}
-  .rt-stops>.rt-stop>.rt-stop__txt{order:4;flex:1 0 100%}
-  .rt-stop__txt>b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.3}
-  .rt-stop__txt>.rt-meta{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:12px}
+  .rt-stops>.rt-stop>.rt-amt{order:3;flex:1 0 100%;text-align:right;font-size:13px}
+  .rt-stop__txt>.rt-meta{font-size:12.5px}
   .rt-stops>.rt-empty--drop{grid-column:1/-1}
-  /* where a dragged card will land in the wrapped grid (rutas.js) */
-  .rt-stops>.rt-stop.rt-ins{box-shadow:-5px 0 0 -1px var(--dn-primary)}
-  .rt-stops.rt-ins-end>.rt-stop:last-of-type{box-shadow:5px 0 0 -1px var(--dn-primary)}
 }
 
 @media (max-width:1023px){

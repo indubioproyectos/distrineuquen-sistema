@@ -190,7 +190,9 @@ class TestRepartoV113(RepartoMixin, HttpCase):
         self.assertEqual(data["route"]["id"], second.id, "the one «En reparto» by default")
         row = data["routes"][0]
         self.assertEqual((row["state"], row["state_label"]), ("on_route", "En reparto"))
-        self.assertIn("Viaje 2", row["title"])
+        # 19.0.1.129.113: «Ruta N · zones» (was «Viaje 2 · zones»)
+        self.assertTrue(row["title"].startswith("Ruta "), row["title"])
+        self.assertNotIn("Viaje", row["title"])
         self.assertIn("1 pedido", row["detail"])
         # the other one opens without settling the first
         data = self._get("/reparto/api/route?id=%s" % first.id)

@@ -667,7 +667,7 @@
               <li><b>El repartidor toca cada pedido cuando sube a la camioneta.</b> Administración tilda el mismo pedido en su pantalla «Despacho». Se controla por pedido, no por bulto.</li>
               <li>Debajo de cada pedido se ve el tilde del depósito. En amarillo, los que tiene tildados uno solo de los dos.</li>
               <li><b>«Salir a repartir» se habilita recién con todos los pedidos tildados por los dos</b>, y necesita conexión: el sistema no deja salir si falta un control.</li>
-              <li>Al salir, la app propone <b>visitar al revés de cómo se cargó</b>: lo primero que subió queda al fondo y se entrega último. El repartidor elige; si no acepta, queda el orden de la ruta.</li>
+              <li>Al salir, las visitas quedan <b>al revés de cómo se cargó</b>: lo primero que subió queda al fondo y se entrega último.</li>
               <li>Después de «Controlado» los tildes quedan fijos: la carga ya fue controlada con Administración.</li>
               <li>Si el administrador cambia la ruta, «Actualizar la ruta» baja la versión nueva.</li>
             </ul>

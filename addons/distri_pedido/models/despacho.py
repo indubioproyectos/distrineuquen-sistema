@@ -18,6 +18,7 @@ claim that an order was missing.
   order double-checked. Routes that left before this check existed (not in
   «Asignada») are not blocked.
 """
+import unicodedata
 from zoneinfo import ZoneInfo
 
 from odoo import api, fields, models
@@ -54,6 +55,14 @@ LEAVE_DEFAULT_REASON = "Bajado en el despacho"
 
 def first_name(user):
     return (user.name or "").split(" ")[0] if user else ""
+
+
+def alpha_key(text):
+    """Sort key for customer names before the departure (19.0.1.129.113):
+    case- and accent-insensitive, «ñ» after every «n…» (Spanish order)."""
+    text = (text or "").strip().casefold().replace("ñ", "n~")
+    text = unicodedata.normalize("NFKD", text)
+    return "".join(c for c in text if not unicodedata.combining(c))
 
 
 def can_self_dispatch(user):
@@ -324,13 +333,14 @@ class DistriRouteDispatch(models.Model):
 
     def _sequence_by_reverse_load(self):
         """Visit order = loading order reversed: what went up first is at the
-        back of the truck and is delivered last. Only when the driver asks."""
+        back of the truck and is delivered last. Applied at every departure
+        (19.0.1.129.113; before, only when the driver accepted it)."""
         self.ensure_one()
         stops = self.stop_ids.sorted(lambda s: (s.load_sequence, s.sequence, s.id), reverse=True)
         for index, stop in enumerate(stops, start=1):
             stop.sequence = index * 10
-        self.message_post(body="%s ordenó las visitas al revés de la carga: %s." % (
-            self.driver_id.name, ", ".join(stops.order_id.mapped("name"))))
+        self.message_post(body="Al salir %s, las visitas quedaron al revés de la carga: %s." % (
+            self.driver_id.name or "el repartidor", ", ".join(stops.order_id.mapped("name"))))
 
     def _skip_dispatch(self):
         """The route leaves without «Control de carga»: its driver may
@@ -419,6 +429,8 @@ class DistriRouteDispatch(models.Model):
             "id": self.id,
             "driver": self.driver_id.name or "",
             "trip": self.trip,
+            # 19.0.1.129.113: «Ruta N» (planificacion.py) instead of «Viaje N»
+            "title": self._planning_title(),
             "day": day_label(self.date),
             "zones": ", ".join(self.zone_ids.mapped("name")),
             "orders_total": len(self.stop_ids),
@@ -441,6 +453,10 @@ class DistriRouteDispatch(models.Model):
                 index[key] = {"name": stop.zone_id.name or "Sin zona", "stops": []}
                 zones.append(index[key])
             index[key]["stops"].append(stop._dispatch_row(me, driver))
+        # 19.0.1.129.113: before the departure the list is alphabetical by
+        # customer inside each zone (the visit order is set when it leaves)
+        for zone in zones:
+            zone["stops"].sort(key=lambda row: (alpha_key(row["name"]), row["id"]))
         controlled = None
         if self.departure_controlled_at:
             controlled = {"by": self.departure_controlled_by_id.name or "",
@@ -451,6 +467,7 @@ class DistriRouteDispatch(models.Model):
             "driver": self.driver_id.name or "",
             "driver_first": driver,
             "trip": self.trip,
+            "title": self._planning_title(),
             "day": day_label(self.date),
             "zones_text": ", ".join(self.zone_ids.mapped("name")),
             "state": self.state,
