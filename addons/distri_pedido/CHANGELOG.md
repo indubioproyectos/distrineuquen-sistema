@@ -2684,8 +2684,8 @@ app3.js step 2 «Orden de las visitas» no longer asks: it shows the order
 and one «Salir a repartir». The chatter note stays («Al salir …, las  
 visitas quedaron al revés de la carga: …»). Training texts updated.  
 (3) **«Ruta N».** New field `distri.route.day_number`, set once at  
-creation: N counts every route of the date, trips apart, never reusing a  
-number. A new route's stored name is «Ruta N · dd/mm» (the date because  
+creation: N follows the highest of the date, trips apart (an empty route  
+deleted last frees its number). A new route's stored name is «Ruta N · dd/mm» (the date because  
 the name is shown alone in Caja, Rendiciones and the backend lists); the  
 board, /despacho, the driver app and the printed hoja de ruta / remitos  
 say «Ruta N» (`_planning_title`, was «Ruta N · Viaje T»), the driver  

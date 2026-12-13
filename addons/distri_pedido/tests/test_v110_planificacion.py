@@ -158,8 +158,9 @@ class TestPlanificacion(PlanningMixin, HttpCase):
         twin = self._new_route(self.driver)
         self.assertIn("Ojo", twin._planning_twin_warning())
         twin.sudo().unlink()
-        # numbered across trips, never reusing a number (the twin was «Ruta 4»)
-        self.assertEqual(self._new_route(self.driver, trip="2")._planning_title(), "Ruta 5")
+        # numbered across trips, after the highest of the day (the twin was
+        # «Ruta 4» and is gone, so its number is free again)
+        self.assertEqual(self._new_route(self.driver, trip="2")._planning_title(), "Ruta 4")
         with self.assertRaisesRegex(UserError, "de hoy en adelante"):
             self._planner().planning_create(fields.Date.subtract(today_ar(), days=1), "1")
         with self.assertRaisesRegex(UserError, "permiso de reparto"):

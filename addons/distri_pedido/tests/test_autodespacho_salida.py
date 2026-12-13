@@ -55,7 +55,9 @@ class TestSkipDispatch(RepartoMixin, HttpCase):
         self.assertEqual(route.state, "on_route")
         stops = route.stop_ids
         self.assertTrue(all(stops.mapped("loaded")))
-        self.assertEqual(stops.sorted(lambda s: (s.sequence, s.id)).mapped("load_sequence"), [1, 2, 3])
+        # loads marked in route order; 19.0.1.129.113: the departure then
+        # always visits in reverse of the loading, so the visit order reads 3, 2, 1
+        self.assertEqual(stops.sorted(lambda s: (s.sequence, s.id)).mapped("load_sequence"), [3, 2, 1])
         self.assertTrue(all(stops.mapped("dispatch_checked")))
         self.assertEqual(stops.dispatch_checked_by_id, self.boss)
         self.assertTrue(all(stops.mapped("dispatch_checked_at")))
