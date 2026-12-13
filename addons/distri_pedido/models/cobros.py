@@ -344,6 +344,22 @@ def operation_key(value):
     return digits(text)
 
 
+def _own_destination(account, own):
+    """A CVU/CBU or alias read on a receipt is one of the company's own: the
+    same alias, or a 22-digit number whose last 16 digits (the account) are
+    those of an own one or one digit away. The OCR misreads the leading
+    zeros («2200003100…» for «0000003100…») and slips one digit elsewhere;
+    another person's account differs in many of the last 16."""
+    number = digits(account)
+    if number and len(number) >= len(account.replace(" ", "")) / 2:
+        if number in own:
+            return True
+        return len(number) == 22 and any(
+            len(value) == 22 and value.isdigit()
+            and sum(a != b for a, b in zip(number[-16:], value[-16:])) <= 1 for value in own)
+    return " ".join(account.lower().split()) in own
+
+
 def own_account(env):
     """The company's own CUIT, holder, CVU/CBU and alias, normalized
     (ir.config_parameter distri_pedido.cuenta_propia, comma separated)."""
@@ -3189,14 +3205,22 @@ class WhatsappMessageComprobante(models.Model):
 
     def _distri_other_account(self, own):
         """The destination read on the receipt is not the company's own
-        account (CUIT, CVU/CBU, alias or holder)."""
+        account (CUIT, CVU/CBU, alias or holder).
+
+        19.0.1.129.112: an account read on the receipt (CVU/CBU or alias)
+        decides alone. The owner's CUIT and name also hold his personal bank
+        accounts (a $609.000 transfer to his BPN CBU passed as own on
+        03/12/2026), so they only count when no account was read. A CVU/CBU
+        one digit away from an own one is an OCR slip of it, not another
+        account."""
         self.ensure_one()
-        values = [v for v in (self.distri_dest_cuit, self.distri_destination) if v]
-        if not values:
+        account = (self.distri_destination or "").strip()
+        if account:
+            return not _own_destination(account, own)
+        if not self.distri_dest_cuit:
             return False
-        for value in values:
-            if digits(value) in own or value.lower() in own:
-                return False
+        if digits(self.distri_dest_cuit) in own:
+            return False
         name = " ".join((self.distri_dest_name or "").lower().split())
         return name not in own
 

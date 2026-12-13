@@ -1523,6 +1523,29 @@ class TestCobros(RepartoMixin, AccountTestInvoicingCommon):
         self.assertFalse(card.receipt_other_account)
         self.assertIn("CVU/CBU 0000003100090000000018", card.receipt_destination)
 
+    def test_owner_cuit_on_another_cbu_is_another_account(self):
+        """19.0.1.129.112: the owner's CUIT and name on a CBU that is not the
+        company's (his personal bank account) is another account; a one-digit
+        OCR slip of the own CVU is not; with no account read, the CUIT counts."""
+        receipt = self._receipt("5492995000111", datetime(2026, 9, 24, 14, 40),
+                                caption="Comprobante $ 38.777 operación 900000000002")
+        write = receipt.with_context(distri_receipt_matching=True).write
+        write({"distri_destination": "0970026010005195710050",
+               "distri_dest_cuit": "23999999999", "distri_dest_name": "Marcos Daniel Ejemplar"})
+        self.assertTrue(receipt.distri_other_account)
+        write({"distri_destination": "0000003100090000000013"})
+        self.assertFalse(receipt.distri_other_account, "one digit misread by the OCR")
+        write({"distri_destination": "2200003100090000000018"})
+        self.assertFalse(receipt.distri_other_account, "leading zeros misread by the OCR")
+        write({"distri_destination": "0000003100090000000555"})
+        self.assertTrue(receipt.distri_other_account, "three digits away is another CVU")
+        write({"distri_destination": "alias.ejemplo"})
+        self.assertFalse(receipt.distri_other_account)
+        write({"distri_destination": False})
+        self.assertFalse(receipt.distri_other_account, "no account read: the own CUIT counts")
+        write({"distri_dest_cuit": "20111111112", "distri_dest_name": "Otra Persona"})
+        self.assertTrue(receipt.distri_other_account)
+
     # ------------------------------------------------------------ «Confirmado sin comprobante»
 
     def test_confirm_without_receipt_is_allowed_after_a_notice_and_flagged(self):
