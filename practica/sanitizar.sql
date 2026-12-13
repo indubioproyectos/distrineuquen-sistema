@@ -194,6 +194,16 @@ UPDATE distri_route_stop SET comment = NULL;
 UPDATE distri_route_expense SET comment = NULL;
 UPDATE distri_promised_transfer SET comment = NULL, partial_note = NULL;
 UPDATE distri_cash_collection SET note = NULL, memo = NULL;
+-- 13/12/2026: free text with customer data flagged by verificar.sh (weekly renewal failed)
+UPDATE distri_caja SET reason = 'Motivo (texto borrado en práctica)' WHERE reason IS NOT NULL;
+UPDATE distri_caja_cierre SET reopen_reason = 'Motivo (texto borrado en práctica)' WHERE reopen_reason IS NOT NULL;
+UPDATE distri_parcel SET ocr_text = NULL WHERE ocr_text IS NOT NULL;
+UPDATE distri_route_stop SET not_delivered_reason = 'Motivo (texto borrado en práctica)'
+  WHERE not_delivered_reason IS NOT NULL;
+UPDATE mail_activity SET feedback = NULL WHERE feedback IS NOT NULL;
+-- draft-sale screen state (JSON with the typed customer data) and the typed shop/contact names
+UPDATE sale_order SET distri_borrador_datos = NULL, distri_comercio = NULL, distri_contacto_nombre = NULL
+  WHERE distri_borrador_datos IS NOT NULL OR distri_comercio IS NOT NULL OR distri_contacto_nombre IS NOT NULL;
 
 -- ------------------------------------------------------------- chatter and mail
 UPDATE mail_message SET
