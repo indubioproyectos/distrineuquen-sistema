@@ -2851,3 +2851,62 @@ and the flag; the town routes: Centenario, Plottier – Senillosa together,
 next trip and Fiorino limit, a departed route, pause and manual pin,  
 weekday gating and the board trigger, orders packed earlier in the week); test_v129_114_ruta_sugerida and  
 test_v129_105_ubicaciones (no `waze` any more).
+
+## 19.0.1.129.116
+
+19.0.1.129.116: fixes of the review of 14/12 (revision-fable-2026-12-14,  
+owner-approved) and an OCR bug seen in production the same day. Also  
+releases 19.0.1.129.112 (own-account CVU/CBU, entry above).  
+(1) **OCR: a value printed before its label** (production, wa message  
+16197). A Coinag receipt photo puts the destination holder's name on the  
+line BEFORE «Titular destino:»; the company's holder fell on the payer's  
+side, the customer's payment was flagged `payer_own` and auto-ignored as  
+«cuenta propia». `_sections` (models/ocr_comprobante.py): a holder or  
+bank label of one side with nothing after its colon, followed by another  
+labeled field, takes the bare value line before it (a heading alone,  
+«Destino:», owns nothing before it). The same receipt read «importe: -1  
+60700,00» as 60.700: a 1-3 digit head split off a labeled amount is  
+joined again (160.700), as a doubtful read («Revisar importe»). Replayed on  
+the 7.662 receipt texts of production: only that receipt and one more of  
+the same layout change.  
+(2) **Pre-assignment in a cron** (review C1, C2, M6). The recompute ran in  
+a postcommit hook inside the packer's «Terminar armado» request and  
+waited for the advisory lock without a limit; a failed recompute was  
+lost. Now a packed order only triggers the cron «Planificación:  
+preasignación automática» (data/preasignacion_cron.xml, `_trigger()`);  
+the cron worker runs it on its own cursor with `lock_timeout` 5 s,  
+retries serialization failures, deadlocks and lock timeouts up to 3 times  
+on a fresh transaction, and logs anything else without raising (never  
+deactivated by failures). It also runs every 5 minutes as a safety net  
+(an order released from «retenido», a customer assigned, a location  
+confirmed, a driver change, a route that left); off or paused it does  
+nothing. «Reanudar» still recomputes at once, with the same lock timeout.  
+Práctica keeps every cron off: there it only runs on «Reanudar» unless  
+this cron is turned on.  
+(3) **Customers together and the Fiorino** (M2; owner: both rules hold).  
+When keeping a customer's orders together would take the Fiorino over 84  
+bultos, the customer's whole pending group goes to the other zone (the  
+ones with nothing fixed on the Fiorino first).  
+(4) **Third trip** (M3): a zone's or town's third trip keeps the driver;  
+TRIPS has no «3», the trip stays «2» internally (screens say «Ruta N»),  
+and a zone's own earlier trips are no «Ojo» twins.  
+(5) **Zone routes** (M5): a new zone or town route is created inside the  
+savepoint of its first order (a refused order leaves no empty route), the  
+stop's zone joins the route's `zone_ids` (the driver app's title), and an  
+order moved from another zone route passes `_planning_can_take`.  
+(6) **«Ruta N» never repeats** (M4): unique (company, date, day_number);  
+a number taken by a concurrent transaction is refused and the next one is  
+tried; a route moved to another date takes that day's next number.  
+migrations/19.0.1.129.116/pre-migrate.py renumbers repeated numbers  
+(production has no day_number yet).  
+(7) **Self-dispatch** (M1, M10): a route whose load was ticked for its  
+self-dispatch driver (`_skip_dispatch_fill`) leaves in the route's order,  
+as «Iniciar ruta» says («Sale con el orden de la ruta»); a load ticked by  
+hand still leaves in reverse of the loading. «Controlado» by somebody  
+else on such a route records that user as the checker, not the driver.  
+(8) «Ruta sugerida»: `osrm_table` also catches `http.client.HTTPException`  
+(OSRM restarting mid-answer gives the notice, not a 500).  
+Tests: test_ocr (values before labels), test_v129_115_preasignacion (the  
+cron trigger path, a failing recompute, retry, off/paused, customers vs  
+the Fiorino, third trip, zone_ids and no empty route, unique «Ruta N»),  
+test_autodespacho_salida, test_v129_114_ruta_sugerida.
