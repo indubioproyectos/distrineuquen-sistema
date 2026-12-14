@@ -43,6 +43,8 @@ controllers/reparto.py and static/src/reparto/app.js):
   packed, held, or packed on no route) is warned, never blocked
   (_planning_sibling_notes), on the board and before «Controlado».
 """
+from psycopg2 import errors as pg_errors
+
 from odoo import api, fields, models
 from odoo.exceptions import UserError, ValidationError
 
@@ -103,14 +105,54 @@ class DistriRoutePlanning(models.Model):
     # route of the date (trip apart). Set once when the route is created;
     # routes made before stay without it (their name is not rewritten).
     day_number = fields.Integer(string="Número del día", readonly=True, copy=False)
+    # 19.0.1.129.116 (review M4): two creators at once (the dispatcher's
+    # «Nueva ruta» and the pre-assignment cron) both read the same maximum.
+    # NULLs (routes made before 129.113, depot boxes) never collide.
+    _day_number_unique = models.Constraint(
+        "unique(company_id, date, day_number)", "Ese número de ruta ya existe ese día.")
 
     @api.model_create_multi
     def create(self, vals_list):
         routes = super().create(vals_list)
         for route in routes:
             if route.kind == "route" and route.date and not route.day_number:
-                route.day_number = route._planning_next_number()
+                route._planning_set_number()
         return routes
+
+    def write(self, vals):
+        # «Ruta N» belongs to its day: a numbered route moved to another date
+        # (the backend) takes the next number there
+        moved = self.browse()
+        if "date" in vals and "day_number" not in vals:
+            day = fields.Date.to_date(vals["date"])
+            moved = self.filtered(lambda r: r.kind == "route" and r.day_number and r.date != day)
+        if moved:
+            super(DistriRoutePlanning, moved).write({"day_number": False})
+        result = super().write(vals)
+        for route in moved.filtered("date"):
+            route._planning_set_number()
+        return result
+
+    def _planning_set_number(self, attempts=20):
+        """Store the next «Ruta N» of the route's date. Another transaction
+        may have just taken the same number (its route is invisible to this
+        snapshot): the unique constraint refuses it and the next number is
+        tried, in a savepoint."""
+        self.ensure_one()
+        number = self._planning_next_number()
+        for _attempt in range(attempts):
+            try:
+                with self.env.cr.savepoint():
+                    # plain SQL: an expected collision is not an ERROR in the log
+                    self.env.cr.execute("UPDATE distri_route SET day_number = %s WHERE id = %s",
+                                        (number, self.id), log_exceptions=False)
+            except pg_errors.UniqueViolation:
+                number += 1
+                continue
+            self.invalidate_recordset(["day_number"])
+            self.modified(["day_number"])  # the stored name follows
+            return number
+        raise UserError("No se pudo numerar la ruta: probá de nuevo.")
 
     @api.depends("day_number")
     def _compute_name(self):

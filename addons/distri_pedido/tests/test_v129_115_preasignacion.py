@@ -643,3 +643,24 @@ class TestPreasignacion(PlanningMixin, TransactionCase):
             self.assertFalse(self._lanes()["b"], "and no empty zone B route is left")
             self.assertEqual(self._run(), 1)
         self.assertEqual(self._lane(order), "b")
+
+    # ------------------------------------------ 19.0.1.129.116: «Ruta N» is unique
+
+    def test_day_number_never_repeats(self):
+        r1, r2 = self._new_route(), self._new_route()
+        self.assertEqual(r2.day_number, r1.day_number + 1)
+        # another transaction took that number at the same time: invisible to
+        # this one's snapshot, refused by the unique constraint, next number
+        Route = type(self.env["distri.route"])
+        with patch.object(Route, "_planning_next_number", autospec=True,
+                          return_value=r2.day_number):
+            r3 = self._new_route()
+        self.assertEqual(r3.day_number, r2.day_number + 1)
+        self.assertTrue(r3.name.startswith("Ruta %s · " % r3.day_number))
+        # a route moved to another day takes that day's next number
+        later = fields.Date.add(today_ar(), days=401)
+        taken = self.env["distri.route"].sudo().search(
+            [("kind", "=", "route"), ("date", "=", later)]).mapped("day_number")
+        r1.sudo().write({"date": later})
+        self.assertEqual(r1.day_number, max(taken + [0]) + 1)
+        self.assertTrue(r1.name.startswith("Ruta %s · " % r1.day_number))
