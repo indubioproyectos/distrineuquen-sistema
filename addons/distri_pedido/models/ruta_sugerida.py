@@ -31,6 +31,7 @@ The solver (`solve`) is the one of osrm/osrm_recorrido.py: nearest neighbour,
 then 2-opt and or-opt with the full time evaluation (arrival clock, closed
 penalty), on the asymmetric OSRM duration matrix, under a time budget.
 """
+import http.client
 import json
 import math
 import time
@@ -182,7 +183,9 @@ def osrm_table(base_url, points, timeout):
     try:
         with urllib.request.urlopen(url, timeout=timeout) as res:
             data = json.loads(res.read().decode("utf-8"))
-    except (urllib.error.URLError, OSError, ValueError) as exc:
+    # http.client.HTTPException: IncompleteRead and the like when OSRM
+    # restarts in the middle of an answer (19.0.1.129.116)
+    except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError) as exc:
         raise OsrmError(str(exc)) from exc
     if not isinstance(data, dict) or data.get("code") != "Ok":
         raise OsrmError("OSRM: %s" % (data.get("code") if isinstance(data, dict) else "?"))

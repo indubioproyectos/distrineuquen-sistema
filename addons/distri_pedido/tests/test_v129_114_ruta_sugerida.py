@@ -2,6 +2,7 @@
 what the driver app receives and the endpoint. OSRM is always mocked: the
 tests never call a real server. Synthetic data only.
 """
+import http.client
 import json
 import math
 import os
@@ -117,6 +118,10 @@ class TestV129114Solver(TransactionCase):
 
     def test_osrm_table_errors(self):
         with patch("urllib.request.urlopen", side_effect=urllib.error.URLError("refused")):
+            with self.assertRaises(rs.OsrmError):
+                rs.osrm_table("http://osrm:5000", [DEPOT, EAST[0]], 3)
+        # 19.0.1.129.116: OSRM restarting in the middle of its answer
+        with patch("urllib.request.urlopen", side_effect=http.client.IncompleteRead(b"{")):
             with self.assertRaises(rs.OsrmError):
                 rs.osrm_table("http://osrm:5000", [DEPOT, EAST[0]], 3)
 
