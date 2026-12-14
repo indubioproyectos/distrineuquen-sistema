@@ -159,9 +159,14 @@ UNION ALL
 SELECT 'cualquier cliente', count(*) FROM distri_ubicacion u
   WHERE EXISTS (SELECT 1 FROM leak_points p WHERE p.lat = u.latitude AND p.lng = u.longitude);
 SELECT que, n FROM leak_point_hits;
+-- the one cron allowed active (sanitizar.sql): the pre-assignment of 19.0.1.129.116+
+CREATE TEMP TABLE cron_allowed AS
+SELECT res_id AS id FROM ir_model_data
+WHERE module = 'distri_pedido' AND name = 'cron_preasignacion' AND model = 'ir.cron';
 \echo '== estado =='
 SELECT 'usuarios activos no de practica con clave', count(*) FROM res_users WHERE active AND login NOT LIKE 'practica.%' AND id <> 1 AND password IS NOT NULL
-UNION ALL SELECT 'crons activos', count(*) FROM ir_cron WHERE active
+UNION ALL SELECT 'crons activos (sin contar la preasignacion)', count(*) FROM ir_cron WHERE active AND id NOT IN (SELECT id FROM cron_allowed)
+UNION ALL SELECT 'cron de preasignacion activo', count(*) FROM ir_cron WHERE active AND id IN (SELECT id FROM cron_allowed)
 UNION ALL SELECT 'servidores de correo', count(*) FROM ir_mail_server
 UNION ALL SELECT 'activo=1', count(*) FROM ir_config_parameter WHERE key = 'distri_practica.activo' AND value = '1'
 UNION ALL SELECT 'base_url practica', count(*) FROM ir_config_parameter WHERE key = 'web.base.url' AND value = 'https://practica.distrineuquen.com';
@@ -169,7 +174,7 @@ SELECT CASE WHEN (SELECT count(*) FROM leak_hits) = 0
   AND NOT EXISTS (SELECT 1 FROM ir_config_parameter p JOIN leak_secrets s ON s.key = p.key AND s.h = md5(p.value) WHERE p.value <> '')
   AND NOT EXISTS (SELECT 1 FROM leak_company_hits)
   AND NOT EXISTS (SELECT 1 FROM res_users WHERE active AND login NOT LIKE 'practica.%' AND id <> 1 AND password IS NOT NULL)
-  AND NOT EXISTS (SELECT 1 FROM ir_cron WHERE active)
+  AND NOT EXISTS (SELECT 1 FROM ir_cron WHERE active AND id NOT IN (SELECT id FROM cron_allowed))
   AND (SELECT sum(n) FROM leak_point_hits) = 0
   AND NOT EXISTS (SELECT 1 FROM ir_mail_server)
   THEN 'VERIFICACION_OK' ELSE 'VERIFICACION_FALLO' END;

@@ -8,8 +8,8 @@
 -- Kept real (owner OK): balances, invoices, payments, products and prices.
 -- Replaced: every customer's name, phones, e-mails, CUIT/DNI, address, notes,
 -- images, coordinates, WhatsApp numbers; staff users archived without
--- password; every token/secret; outgoing mail; crons; chat contents.
--- Customers' location points: shuffled and moved.
+-- password; every token/secret; outgoing mail; crons (but the pre-assignment
+-- one); chat contents. Customers' location points: shuffled and moved.
 \set ON_ERROR_STOP on
 
 DO $$ BEGIN
@@ -298,7 +298,16 @@ UPDATE website SET domain = :'base_url', google_analytics_key = NULL, google_map
   plausible_shared_key = NULL, google_search_console = NULL;
 
 -- ------------------------------------------------------------- crons: none
+-- One exception (owner, 14/12/2026): «Planificación: preasignación
+-- automática» (distri_pedido 19.0.1.129.116+, data/preasignacion_cron.xml),
+-- the only way the pre-assignment runs from that version on. It only reads
+-- and writes routes of this database and does nothing while the parameter
+-- distri_pedido.preasignacion is off or paused. verificar.sh allows only it.
+-- Nothing when the version does not ship it yet.
 UPDATE ir_cron SET active = false WHERE active;
+UPDATE ir_cron SET active = true
+WHERE id IN (SELECT res_id FROM ir_model_data
+             WHERE module = 'distri_pedido' AND name = 'cron_preasignacion' AND model = 'ir.cron');
 
 -- ------------------------------------------------------------- system parameters
 -- blank every token / secret (also the ones a future version may add)
