@@ -2914,3 +2914,21 @@ Tests: test_ocr (values before labels), test_v129_115_preasignacion (the
 cron trigger path, a failing recompute, retry, off/paused, customers vs  
 the Fiorino, third trip, zone_ids and no empty route, unique «Ruta N»),  
 test_autodespacho_salida, test_v129_114_ruta_sugerida.
+
+## 19.0.1.129.117
+
+19.0.1.129.117: the order cards of «Planificación» (/rutas), redesigned  
+after the owner tried 129.116 in práctica («la letra muy apretada y mucho  
+espacio vacío»). The grip, the text, the amount and the menu sat side by  
+side in one row, so on the PC (240 px cells) the text column was ~80 px  
+and broke every two words while the rest of the card stayed white; on the  
+phone the amount and the menu also ate the text's width. Now one card  
+(`.rt-card`, static/src/rutas/rutas.css) for the depot and the routes, at  
+every width: the customer on top (16 px, bold) with a quiet «Mover a…»  
+icon at its right, the whole address, then the order, parcels and packing  
+time with the amount aligned right (tabular), the customer's notice as an  
+amber line and the chips last; the grip sits in the left gutter. 280 px  
+grid cells on the PC. The planning data adds `meta_bits` to the depot  
+and stop cards and `notice` to the stops (the stop's notice used to sit  
+inside the meta line); `meta` stays. Same information and controls; no  
+migration.
