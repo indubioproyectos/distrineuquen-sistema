@@ -358,13 +358,17 @@ class TestPreasignacion(PlanningMixin, TransactionCase):
         self._run()
         self.assertEqual(self._stop(fourth).route_id, trip2)
         self.assertEqual(route.stop_ids.order_id, first | second)
-        # trip 2 leaves too: a new route (no trip left, so no driver)
+        # trip 2 leaves too: a new route, still with the driver (19.0.1.129.116;
+        # TRIPS has no «3», the trip stays «2» internally)
         self._on_road(trip2)
         fifth = self._packed(None, city="Centenario", point=False)
         self._run()
         trip3 = self._stop(fifth).route_id
         self.assertNotIn(trip3, route | trip2)
-        self.assertEqual(trip3.distri_preassign_zone, "centenario")
+        self.assertEqual((trip3.distri_preassign_zone, trip3.trip, trip3.driver_id),
+                         ("centenario", "2", self.other_driver))
+        self.assertEqual(trip3._planning_twin_warning(), "",
+                         "the zone's own earlier trips are no «Ojo» twins")
 
     def test_town_departed_route_gets_a_new_trip(self):
         self._delivers_today("plottier")
@@ -592,3 +596,17 @@ class TestPreasignacion(PlanningMixin, TransactionCase):
         self._run()
         self.assertEqual(self._lane(small), "b")
         self.assertLessEqual(self._fiorino_load(lanes), 84)
+
+    def test_third_trip_of_a_zone_keeps_the_driver(self):
+        self._packed(-5.0)
+        self._run()
+        first = self._lanes()["b"]
+        first.driver_id = self.driver
+        for _trip in range(2):
+            self._on_road(self._lanes()["b"][-1:])
+            self._packed(-5.5)
+            self._run()
+        trips = self._lanes()["b"]
+        self.assertEqual(len(trips), 3)
+        self.assertEqual(trips.mapped("trip"), ["1", "2", "2"])
+        self.assertEqual(trips.driver_id, self.driver, "every next trip keeps the driver")

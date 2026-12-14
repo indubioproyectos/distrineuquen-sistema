@@ -312,13 +312,18 @@ class DistriRoutePreassign(models.Model):
     @api.model
     def _preassign_new_route(self, lane, day, previous):
         """The zone's next trip: a new route (each reload is a new route),
-        with the driver of the zone's previous trip of the day."""
+        with the driver of the zone's previous trip of the day.
+
+        19.0.1.129.116: TRIPS only has «1» and «2» (the board's «Nueva ruta»
+        and «Nuevo viaje» offer those). A third trip of a zone stays «2»
+        internally (since 19.0.1.129.113 the screens say «Ruta N», not the
+        trip) but keeps the driver, as every next trip does."""
         trips = [t for t, _label in TRIPS]
         trip, driver = "1", False
         if previous:
             later = [t for t in trips if t > (previous.trip or "1")]
             trip = later[0] if later else trips[-1]
-            driver = previous.driver_id.id if later else False
+            driver = previous.driver_id.id
         route = self.sudo().create({"kind": "route", "date": day, "trip": trip,
                                     "driver_id": driver, "distri_preassign_zone": lane})
         route.message_post(body="Ruta creada por la preasignación automática (%s)."
@@ -596,6 +601,14 @@ class DistriRoutePreassign(models.Model):
         return out
 
     # ------------------------------------------------------------ planning
+
+    def _planning_twins(self):
+        """The successive trips of one zone route share driver, day and (from
+        the third on) trip by design: they are not «Ojo» twins of each other."""
+        twins = super()._planning_twins()
+        if self.distri_preassign_zone:
+            twins = twins.filtered(lambda r: r.distri_preassign_zone != self.distri_preassign_zone)
+        return twins
 
     @api.model
     def _planning_move_one(self, order, target=None, before=None):
