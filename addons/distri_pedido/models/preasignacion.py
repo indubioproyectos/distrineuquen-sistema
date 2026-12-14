@@ -125,6 +125,10 @@ RETRY_ERRORS = (pg_errors.SerializationFailure, pg_errors.DeadlockDetected,
 CRON_XMLID = "distri_pedido.cron_preasignacion"
 
 
+class _Refused(Exception):
+    """The route's own rules refuse the order: its savepoint rolls back."""
+
+
 def _on(env, key):
     value = env["ir.config_parameter"].sudo().get_param(key) or "0"
     return str(value).strip().lower() in ON_VALUES
@@ -419,23 +423,13 @@ class DistriRoutePreassign(models.Model):
             order, stop = info[item["id"]]["order"], info[item["id"]]["stop"]
             if stop and stop.route_id.distri_preassign_zone == lane:
                 continue
-            target = open_routes.get(lane)
-            if not target:
-                target = open_routes[lane] = Route._preassign_new_route(lane, day, lanes[lane][-1:])
+            target = Route._preassign_place(
+                order, lane, open_routes.get(lane),
+                lambda lane=lane: Route._preassign_new_route(lane, day, lanes[lane][-1:]), stop)
+            if target:
+                open_routes[lane] = target
                 lanes[lane] |= target
-            try:
-                with env.cr.savepoint():
-                    if stop:
-                        stop.unlink()
-                    elif not target._planning_can_take(order):
-                        continue
-                    new = target._add_orders(order)
-                    new.distri_preassigned = True
-                    order.message_post(body="Preasignación automática: va en la %s (%s)." % (
-                        target._planning_title(), ZONE_LABELS[lane]))
                 changed += 1
-            except (UserError, ValidationError) as exc:
-                _logger.info("preasignación: %s stays where it is: %s", order.name, exc)
         text = "%s" % line
         stale = (lanes["a"] | lanes["b"]).filtered(lambda r: r.distri_preassign_line != text)
         if stale:
@@ -513,26 +507,50 @@ class DistriRoutePreassign(models.Model):
                 return sum(s.order_id.distri_bultos for s in route.stop_ids
                            if not (s.state == "not_delivered" and s.unloaded))
             for order in orders:
-                if not target:
-                    target = Route._preassign_new_route(group, day, routes[-1:])
-                    routes |= target
-                elif (target.driver_id and (target.driver_id.login or "").lower() in logins
-                      and target.stop_ids
-                      and open_load(target) + order.distri_bultos > cap):
+                previous = routes[-1:]
+                if (target and target.driver_id
+                        and (target.driver_id.login or "").lower() in logins
+                        and target.stop_ids
+                        and open_load(target) + order.distri_bultos > cap):
                     # the Fiorino is full: the group's next trip
-                    target = Route._preassign_new_route(group, day, target)
-                    routes |= target
-                try:
-                    with self.env.cr.savepoint():
-                        if not target._planning_can_take(order):
-                            continue
-                        target._add_orders(order).distri_preassigned = True
-                        order.message_post(body="Preasignación automática: va en la %s (%s)." % (
-                            target._planning_title(), ZONE_LABELS[group]))
+                    previous, target = target, Route.browse()
+                placed = Route._preassign_place(
+                    order, group, target or None,
+                    lambda group=group, previous=previous: Route._preassign_new_route(
+                        group, day, previous))
+                if placed:
+                    target = placed
+                    routes |= placed
                     changed += 1
-                except (UserError, ValidationError) as exc:
-                    _logger.info("preasignación: %s stays in the depot: %s", order.name, exc)
         return changed
+
+    @api.model
+    def _preassign_place(self, order, lane, route, make_route, stop=None):
+        """Put `order` on `route`, or on the route `make_route()` creates for
+        it, in one savepoint (19.0.1.129.116, review M5): a refused order
+        leaves no empty zone route behind and its old stop where it was.
+        The route's own rules (`_planning_can_take`) apply also to an order
+        moved from another zone route, and the stop's zone joins the
+        route's zones, as a move on the board does. Returns the route, or
+        None when the order stays where it is."""
+        try:
+            with self.env.cr.savepoint():
+                target = route or make_route()
+                if stop:
+                    stop.unlink()
+                if not target._planning_can_take(order):
+                    raise _Refused("the route's rules do not take it")
+                new = target._add_orders(order)
+                new.distri_preassigned = True
+                zone = new.zone_id
+                if zone and zone not in target.zone_ids:
+                    target.zone_ids = [(4, zone.id)]
+                order.message_post(body="Preasignación automática: va en la %s (%s)." % (
+                    target._planning_title(), ZONE_LABELS[lane]))
+            return target
+        except (_Refused, UserError, ValidationError) as exc:
+            _logger.info("preasignación: %s stays where it is: %s", order.name, exc)
+            return None
 
     @api.model
     def _preassign_keep_customers_together(self, items, assign, info, fiorino=None, cap=None,

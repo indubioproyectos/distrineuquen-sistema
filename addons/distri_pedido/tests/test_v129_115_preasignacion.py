@@ -610,3 +610,36 @@ class TestPreasignacion(PlanningMixin, TransactionCase):
         self.assertEqual(len(trips), 3)
         self.assertEqual(trips.mapped("trip"), ["1", "2", "2"])
         self.assertEqual(trips.driver_id, self.driver, "every next trip keeps the driver")
+
+    # ------------------------------------------- 19.0.1.129.116: route creation
+
+    def test_zone_route_gets_the_stop_zone_and_no_empty_route(self):
+        order = self._packed(4.0)
+        Route = type(self.env["distri.route"])
+        with patch.object(Route, "_planning_can_take", autospec=True, return_value=False):
+            self.assertEqual(self._run(), 0)
+        self.assertEqual(self._lane(order), "depot")
+        lanes = self._lanes()
+        self.assertFalse(lanes["a"] | lanes["b"], "a refused order leaves no empty zone route")
+        self._run()
+        route = self._stop(order).route_id
+        self.assertEqual(route.distri_preassign_zone, "a")
+        self.assertIn(order._distri_route_zone(), route.zone_ids,
+                      "the stop's zone is on the route, as a move on the board does")
+
+    def test_moving_between_zones_respects_the_route_rules(self):
+        order = self._packed(4.0)
+        self._run()
+        stop = self._stop(order)
+        self.assertEqual(stop.route_id.distri_preassign_zone, "a")
+        Route = type(self.env["distri.route"])
+
+        def to_b(params, items, line=None, fiorino=None):
+            return 0.0, {i["id"]: "b" for i in items if i["kind"] == "pending"}
+        with patch.object(pre.regla, "recompute", to_b):
+            with patch.object(Route, "_planning_can_take", autospec=True, return_value=False):
+                self.assertEqual(self._run(), 0)
+            self.assertEqual(self._stop(order), stop, "refused: it stays on its stop")
+            self.assertFalse(self._lanes()["b"], "and no empty zone B route is left")
+            self.assertEqual(self._run(), 1)
+        self.assertEqual(self._lane(order), "b")
