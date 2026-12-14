@@ -95,7 +95,8 @@ class TestCapacitacion(HttpCase):
         self.env["ir.config_parameter"].sudo().set_param("distri_practica.codigo", sentinel)
         body = self._page().text
         self.assertIn('href="https://practica.distrineuquen.com"', body)
-        self.assertIn("poné el código que te pasa administración", body)
+        self.assertIn("No hace falta código, usuario ni clave", body)
+        self.assertNotIn("el código que te pasa administración", body)
         self.assertNotIn(sentinel, body)
         self.assertNotIn("distri_practica", body)
 

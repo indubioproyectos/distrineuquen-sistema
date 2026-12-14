@@ -698,7 +698,7 @@
       <div class="tarjeta">
         <h3>Cómo se practica</h3>
         <ul>
-          <li>Entrá a <a t-att-href="practica_url" t-att-target="None if en_practica else '_blank'" t-att-rel="None if en_practica else 'noopener'"><b>practica.distrineuquen.com</b></a>, poné el código que te pasa administración y elegí tu rol. No hace falta usuario ni clave.</li>
+          <li>Con tu sesión del sistema abierta, tocá <a t-att-href="practica_url" t-att-target="None if en_practica else '_blank'" t-att-rel="None if en_practica else 'noopener'"><b>Ir a practicar</b></a> y elegí tu rol. No hace falta código, usuario ni clave.</li>
           <li>Es una copia del sistema con clientes inventados: nada llega a un cliente real ni mueve una cuenta de verdad.</li>
           <li>Hacé el circuito entero: tomá un pedido, armalo, ponelo en una ruta, entregalo, cobralo y rendilo.</li>
         </ul>
