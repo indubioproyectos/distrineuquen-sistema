@@ -464,3 +464,91 @@ class TestPreasignacion(PlanningMixin, TransactionCase):
             self.assertFalse(schedule.called, "off: nothing is scheduled")
         self.assertIsNone(self._run())
         self.assertEqual(self._lane(order), "depot")
+
+    # ------------------------------------------------- 19.0.1.129.116: the cron
+
+    def _cron(self):
+        return self.env.ref(pre.CRON_XMLID)
+
+    def _triggers(self):
+        return self.env["ir.cron.trigger"].sudo().search([("cron_id", "=", self._cron().id)])
+
+    def _finish_packing(self, order, bultos=3):
+        """«Terminar armado» by the packer, the real path."""
+        order.sudo().write({"distri_armado": "en_armado", "distri_armador_id": self.packer.id})
+        self.assertEqual(order.with_user(self.packer).distri_terminar(bultos), "")
+
+    def _run_cron(self):
+        """The cron's own code, with its own cursor (the test's, in test mode)."""
+        self.env.flush_all()
+        self.registry_enter_test_mode()
+        self.Route._cron_preassign()
+        self.env.invalidate_all()
+
+    def test_finishing_a_packing_triggers_the_cron_and_the_cron_places_it(self):
+        cron = self._cron()
+        self.assertTrue(cron.active)
+        self.assertEqual((cron.code.strip(), cron.interval_number, cron.interval_type),
+                         ("model._cron_preassign()", 5, "minutes"))
+        order = self._packed(4.0)
+        order.sudo().write({"distri_armado": "pendiente"})
+        self._triggers().unlink()
+        self.env.cr.precommit.data.pop("distri_preassign_triggered", None)
+        Route = type(self.env["distri.route"])
+        with patch.object(Route, "_preassign_run", autospec=True) as run:
+            self._finish_packing(order)
+            self.assertFalse(run.called, "the packer's request never recomputes")
+        self.assertEqual(len(self._triggers()), 1, "it only asks the cron worker")
+        self.assertEqual(self._lane(order), "depot")
+        self._run_cron()
+        self.assertEqual(self._lane(order), "a", "the cron created the zone route and placed it")
+        self.assertTrue(self._stop(order).distri_preassigned)
+
+    def test_a_failing_recompute_leaves_the_packing_saved(self):
+        order = self._packed(4.0)
+        order.sudo().write({"distri_armado": "pendiente"})
+        Route = type(self.env["distri.route"])
+        with patch.object(Route, "_preassign_run", autospec=True,
+                          side_effect=RuntimeError("boom")) as run:
+            self._finish_packing(order, bultos=4)
+            with self.assertLogs(pre._logger.name, "ERROR"):
+                self._run_cron()  # logged, never raised
+            self.assertTrue(run.called)
+        self.assertEqual((order.distri_armado, order.distri_bultos), ("armado", 4))
+        self.assertEqual(self._lane(order), "depot")
+        # the next run (safety net) places it
+        self.Route._cron_preassign()
+        self.env.invalidate_all()
+        self.assertEqual(self._lane(order), "a")
+
+    def test_cron_retries_a_concurrency_failure(self):
+        order = self._packed(-5.0)
+        Route = type(self.env["distri.route"])
+        real = Route._preassign_run
+        calls = []
+
+        def flaky(self, locked=False):
+            calls.append(locked)
+            if len(calls) == 1:
+                raise pre.pg_errors.SerializationFailure()
+            return real(self, locked=locked)
+        with patch.object(Route, "_preassign_run", flaky), patch.object(pre.time, "sleep"):
+            self._run_cron()
+        self.assertGreaterEqual(len(calls), 2, "refused once, then a fresh attempt")
+        self.assertEqual(self._lane(order), "b")
+
+    def test_cron_does_nothing_off_or_paused(self):
+        order = self._packed(4.0)
+        params = self.env["ir.config_parameter"].sudo()
+        params.set_param(pre.PARAM_PAUSE, "1")
+        self._run_cron()
+        self.assertEqual(self._lane(order), "depot")
+        params.set_param(pre.PARAM_PAUSE, "0")
+        params.set_param(pre.PARAM_ON, "0")
+        self.Route._cron_preassign()
+        self.env.invalidate_all()
+        self.assertEqual(self._lane(order), "depot")
+        params.set_param(pre.PARAM_ON, "1")
+        self.Route._cron_preassign()
+        self.env.invalidate_all()
+        self.assertEqual(self._lane(order), "a", "the safety net places what no event did")
