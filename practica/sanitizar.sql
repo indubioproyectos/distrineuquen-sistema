@@ -1,6 +1,6 @@
 -- Sanitize the practice copy distri_practica (practica.distrineuquen.com).
 -- Idempotent: running it twice gives the same result.
---   psql -v codigo=1234 -v base_url=https://practica.distrineuquen.com -d distri_practica -f sanitizar.sql
+--   psql -v base_url=https://practica.distrineuquen.com -d distri_practica -f sanitizar.sql
 -- Run by reiniciar.sh --renovar-golden inside the PRACTICE Postgres
 -- (container odoo-practica-db). It refuses any other database, and refuses
 -- to run in a cluster that also holds the production database distri_lab.
@@ -21,11 +21,6 @@ DO $$ BEGIN
   END IF;
 END $$;
 
-\if :{?codigo}
-\else
-  \echo 'missing -v codigo=NNNN'
-  SELECT 1/0;
-\endif
 \if :{?base_url}
 \else
   \set base_url https://practica.distrineuquen.com
@@ -352,10 +347,12 @@ FROM (VALUES
   ('distri_practica.activo', '1'),
   -- mirror mode (owner, 25/11/2026): no orange banner on the staff screens,
   -- they look like production; the landing keeps it (distri_practica ir_http)
-  ('distri_practica.espejo', '1'),
-  ('distri_practica.codigo', :'codigo')
+  ('distri_practica.espejo', '1')
 ) AS t(k, v)
 ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, write_date = now() AT TIME ZONE 'utc';
+-- distri_practica 19.0.1.4.0: no access code any more (only the production
+-- pass gets in); drop the parameter older goldens still carry
+DELETE FROM ir_config_parameter WHERE key = 'distri_practica.codigo';
 
 COMMIT;
 

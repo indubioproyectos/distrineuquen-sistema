@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
   <!-- «/» of the practice environment (controllers/main.py PracticaLanding).
-       One big button per role; each one POSTs /practica/entrar. -->
+       With a production pass (SESSION_OK, pase_ok): one big button per role;
+       each one POSTs /practica/entrar. Without it (19.0.1.4.0): only the way
+       back to «Capacitación» in production, no role button. -->
   <template id="landing" name="Entorno de práctica: elegir rol">&lt;!DOCTYPE html&gt;
 <html lang="es">
 <head>
@@ -24,9 +26,9 @@
     .card{background:#fff;border:1px solid #d8dee8;border-radius:14px;padding:14px 16px;margin:0 0 14px}
     .now{background:#fff4dc;border-color:#f3d08a}
     label{display:block;font-weight:700;margin-bottom:6px}
-    .code{width:100%;max-width:220px;font-size:28px;letter-spacing:.35em;text-align:center;padding:10px 12px;
-      border:2px solid #d8dee8;border-radius:12px;font-weight:800}
-    .code:focus{outline:none;border-color:#10243f}
+    .ir{display:inline-block;margin:10px 0 0;padding:12px 18px;border-radius:12px;background:#10243f;color:#fff;
+      font-weight:800;text-decoration:none}
+    .ir:hover,.ir:focus-visible{background:#1b3a63;outline:3px solid #f59e0b;outline-offset:2px}
     .err{color:#b42318;font-weight:700;margin:8px 0 0}
     .muted{color:#5b6678;font-size:14px;margin:6px 0 0}
     .roles{display:grid;grid-template-columns:1fr;gap:10px;margin:0;padding:0;list-style:none}
@@ -59,24 +61,24 @@
     <div class="in">
       <p><t t-esc="empresa"/></p>
       <h1>Entorno de práctica de Distri Neuquén</h1>
-      <p class="sub">Elegí tu rol y entrás directo, sin clave. Nada de esto es real: los clientes son
-        inventados y todo se borra a la noche.</p>
+      <p t-if="pase_ok" class="sub">Elegí tu rol y entrás directo, sin clave. Nada de esto es real: los
+        clientes son inventados y todo se borra a la noche.</p>
     </div>
   </header>
   <main>
+    <div t-if="not pase_ok" class="card">
+      <h2>Para practicar, entrá desde el sistema</h2>
+      <p style="margin:0">Abrí <b>Capacitación</b> en el sistema de Distri Neuquén y tocá
+        <b>«Ir a practicar»</b>. Te trae acá con tu rol listo.</p>
+      <a t-if="capacitacion_url" class="ir" t-att-href="capacitacion_url">Ir a Capacitación</a>
+      <p t-if="error" class="err" role="alert" t-esc="error"/>
+    </div>
+    <t t-if="pase_ok">
     <div t-if="current" class="card now">Ahora estás como <b t-esc="current"/>. Tocá otro rol para cambiar.</div>
     <form method="post" action="/practica/entrar" autocomplete="off">
       <input type="hidden" name="csrf_token" t-att-value="request.csrf_token()"/>
-      <div class="card" t-if="not code_ok">
-        <label for="codigo">Código de acceso</label>
-        <input id="codigo" class="code" name="codigo" maxlength="20" autocapitalize="none" spellcheck="false"
-               required="required" autocomplete="off" placeholder="Código"/>
-        <p class="muted">Te lo pasa el encargado.</p>
-        <p t-if="error" class="err" role="alert" t-esc="error"/>
-      </div>
-      <p t-if="code_ok and error" class="err card" role="alert" t-esc="error"/>
-      <!-- 19.0.1.3.0: arrived from production with a signed pass -->
-      <p t-if="con_pase" class="card now">Entraste desde Capacitación: elegí tu rol, no hace falta el código.</p>
+      <p t-if="error" class="err card" role="alert" t-esc="error"/>
+      <p t-if="con_pase" class="card now">Entraste desde Capacitación: elegí tu rol.</p>
       <ul class="roles">
         <li t-foreach="roles" t-as="r">
           <button t-att-class="'role role-mio' if r.get('mio') else 'role'" type="submit" name="rol" t-att-value="r['key']">
@@ -85,8 +87,7 @@
             <span t-esc="r['hint']"/>
           </button>
           <t t-if="r['key'] == 'repartidor'">
-            <button t-foreach="extra" t-as="x" class="alt" type="submit" name="rol" t-att-value="x['key']"
-                    formnovalidate="formnovalidate" t-if="code_ok">Entrar como <t t-esc="x['label']"/></button>
+            <button t-foreach="extra" t-as="x" class="alt" type="submit" name="rol" t-att-value="x['key']">Entrar como <t t-esc="x['label']"/></button>
           </t>
         </li>
       </ul>
@@ -102,6 +103,7 @@
         <button class="alt" type="submit" name="rol" t-att-value="visitante">o pedir como visitante, sin cuenta</button>
       </section>
     </form>
+    </t>
     <div t-if="datos and datos.get('codes')" class="card" style="margin-top:14px">
       <h2>Códigos de recibido para practicar</h2>
       <p class="muted" style="margin:0 0 8px">El repartidor los pide al entregar. Cada noche cambian.</p>

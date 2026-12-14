@@ -5,33 +5,43 @@ Everything here requires the system parameter distri_practica.activo = '1'
 practice database). Without it «/» is the normal public site and the role
 buttons refuse.
 
-A role button POSTs /practica/entrar with the role and the company's short
-access code (distri_practica.codigo). The server checks the code once per
-browser session, then opens a session as the FIXED practice user of that
-role (data/usuarios.xml) and redirects to the role's main screen. Nothing
-the visitor sends chooses the user: only the role key, looked up in ROLES.
+19.0.1.4.0 (owner, 14/12/2026): practice lives only inside a production
+user's session. The ONLY way in is «Capacitación» (/proyecto) → «Ir a
+practicar» in production, which carries a short-lived signed pass
+(distri_pedido controllers/practica_pase.py). GET /practica/pase checks it
+with the key of PASS_KEY_FILE (outside the database, so the nightly sanitize
+step never blanks it), takes each pass once, marks the browser session
+(SESSION_OK) and keeps the pass's roles. There is no access code any more.
+Without SESSION_OK the landing shows only a short message pointing back to
+«Capacitación» in production (production_training_url), no role button, and
+/practica/entrar refuses. The pass's 10 minutes only bound the link itself:
+once SESSION_OK is set no timer of this module ends it.
+
+With SESSION_OK a role button POSTs /practica/entrar with the role and opens
+a session as the FIXED practice user of that role (data/usuarios.xml), then
+redirects to the role's main screen. Nothing the visitor sends chooses the
+user: only the role key, looked up in ROLES. The pass's roles are shown first,
+highlighted, and so is the logged-in practice user's own role.
 
 «Hacer un pedido como cliente» (CUSTOMER_ROLES) is the customer side: the
 same guarded POST opens a session as the practice PORTAL user (a contact of
 one anonymized customer, chosen every night by sembrar.py) and lands on the
 public order page /pedido. «Como visitante sin cuenta» (VISITOR_KEY) only
-closes the current session and lands on /pedido as an anonymous visitor.
+closes the current session (SESSION_OK kept) and lands on /pedido as an
+anonymous visitor.
 
-19.0.1.3.0 (with distri_pedido 19.0.1.129.42): «Ir a practicar» from
-production can carry a short-lived signed pass (distri_pedido controllers/
-practica_pase.py). GET /practica/pase checks it with the key of PASS_KEY_FILE
-(outside the database, so the nightly sanitize step never blanks it), takes
-each pass once, marks the session like a right code and keeps the pass's
-roles: the landing then shows those roles first, highlighted, without the
-code. No key file: the pass is ignored and the code is asked, as before.
-The landing also puts the logged-in practice user's own role first.
+/web/login also shows the landing (PracticaLogin): nobody logs into practice
+with a password (sanitizar.sql and sembrar.py leave none usable), and a
+browser whose practice session ended (the nightly reset gives the practice
+users new passwords, which invalidates their sessions) lands there on its
+next visit; it then sees the way back through «Capacitación».
 """
-import hmac
 import json
 import logging
 import os
 import threading
 import time
+from urllib.parse import urlsplit
 
 from markupsafe import Markup
 
@@ -40,11 +50,11 @@ from odoo.http import request
 from odoo.tools import config
 
 from odoo.addons.distri_pedido.controllers.sitio import SitioPublico
+from odoo.addons.distri_pedido.controllers.tienda import InicioComerciante
 
 _logger = logging.getLogger(__name__)
 
 PARAM_ACTIVE = "distri_practica.activo"
-PARAM_CODE = "distri_practica.codigo"
 # '1': the staff screens look exactly like production (no orange banner,
 # models/ir_http.py); the landing keeps it
 PARAM_MIRROR = "distri_practica.espejo"
@@ -61,6 +71,12 @@ SESSION_ROLES = "distri_practica_roles"
 PASS_KEY_FILE = "/etc/odoo/distri_practica_pase.key"
 # the passes already taken (nonce -> expiry), pruned on every write
 PARAM_USED_PASSES = "distri_practica.pases_usados"
+# where «Capacitación» lives in production. Odoo option
+# distri_practica_produccion_url overrides it; otherwise it is derived from
+# this site's own web.base.url (https://practica.X -> https://X)
+PRODUCTION_URL_OPTION = "distri_practica_produccion_url"
+PRACTICE_HOST_PREFIX = "practica."
+TRAINING_PATH = "/proyecto"
 
 # key, button label, one-line hint, user xmlid, main screen
 ROLES = [
@@ -97,7 +113,7 @@ VISITOR_KEY = "visitante"
 VISITOR_URL = "/pedido"
 ROLE_BY_KEY = {r[0]: r for r in ROLES + EXTRA_ROLES + CUSTOMER_ROLES}
 
-# wrong codes: at most this many per IP in the window (per worker process)
+# invalid passes: at most this many per IP in the window (per worker process)
 MAX_FAILS = 10
 FAIL_WINDOW = 600
 _fails = {}
@@ -165,6 +181,19 @@ def take_pass_once(env, nonce, expiry, now=None):
     return True
 
 
+def production_training_url(env):
+    """Production's «Capacitación» page, or '' when it cannot be told."""
+    base = (config.get(PRODUCTION_URL_OPTION) or "").strip().rstrip("/")
+    if not base:
+        own = env["ir.config_parameter"].sudo().get_param("web.base.url") or ""
+        parts = urlsplit(own)
+        host = (parts.hostname or "").lower()
+        if parts.scheme not in ("http", "https") or not host.startswith(PRACTICE_HOST_PREFIX):
+            return ""
+        base = "%s://%s" % (parts.scheme, host[len(PRACTICE_HOST_PREFIX):])
+    return base + TRAINING_PATH
+
+
 def landing_order(keys, mine):
     """The role keys with the user's own first (their order kept)."""
     first = [k for k in mine if k in keys]
@@ -208,17 +237,19 @@ class PracticaLanding(SitioPublico):
         mine = self._own_roles(user)
         by_key = {r[0]: r for r in ROLES}
         ordered = [by_key[k] for k in landing_order([r[0] for r in ROLES], mine)]
+        # without a pass: only the way back to production, no role at all
         values = {
             "roles": [{"key": k, "label": label, "hint": hint, "mio": k in mine}
-                      for k, label, hint, _x, _u in ordered],
+                      for k, label, hint, _x, _u in ordered] if ok else [],
             "con_pase": bool(request.session.get(SESSION_ROLES) is not None and ok),
-            "extra": [{"key": k, "label": label} for k, label, _h, _x, _u in EXTRA_ROLES],
+            "extra": [{"key": k, "label": label} for k, label, _h, _x, _u in EXTRA_ROLES] if ok else [],
             "clientes": [{"key": k, "label": label, "hint": hint}
-                         for k, label, hint, _x, _u in CUSTOMER_ROLES],
+                         for k, label, hint, _x, _u in CUSTOMER_ROLES] if ok else [],
             "visitante": VISITOR_KEY,
-            "code_ok": ok,
+            "pase_ok": ok,
+            "capacitacion_url": "" if ok else production_training_url(env),
             "error": error,
-            "current": current,
+            "current": current if ok else "",
             "datos": self._practice_data() if ok else {},
             "empresa": env.company.name,
         }
@@ -244,10 +275,12 @@ class PracticaLanding(SitioPublico):
     @http.route("/practica/pase", type="http", auth="public", methods=["GET"],
                 website=True, sitemap=False)
     def pase(self, t="", **kw):
-        """19.0.1.3.0: «Ir a practicar» from production with a signed pass.
-        Valid (key file present, signature, not expired, first use): the
-        session counts as «code given» and keeps the pass's roles, then the
-        landing. Anything else: the landing as before, asking the code."""
+        """«Ir a practicar» from production with a signed pass, the only way
+        in. Valid (key file present, signature, not expired, first use): the
+        session is marked (SESSION_OK) and keeps the pass's roles, then the
+        landing with the role buttons. Anything else: the landing without
+        roles (just the way back to «Capacitación»), or with them when this
+        browser already entered with an earlier pass."""
         try:
             from odoo.addons.distri_pedido.controllers.practica_pase import verify_pass
         except ImportError:  # distri_pedido older than 19.0.1.129.42
@@ -267,7 +300,7 @@ class PracticaLanding(SitioPublico):
             _add_fail(ip)
             _logger.info("distri_practica: invalid, expired or used pass from %s", ip)
             return self._landing(error="El enlace para practicar ya se usó o venció. Volvé a "
-                                       "tocar «Ir a practicar» en Capacitación, o escribí el código.",
+                                       "tocar «Ir a practicar» en Capacitación.",
                                  status=403)
         request.session[SESSION_OK] = True
         request.session[SESSION_ROLES] = data["roles"]
@@ -303,29 +336,22 @@ class PracticaLanding(SitioPublico):
     # csrf=False: after the nightly reset (new database.secret) a browser that
     # kept its old session got «Session expired (invalid CSRF token)» on every
     # role button. A forged cross-site POST gains nothing: the session cookie is
-    # SameSite=Lax, so it arrives without SESSION_OK and still needs the code.
+    # SameSite=Lax, so it arrives without SESSION_OK and is refused.
     @http.route("/practica/entrar", type="http", auth="public", methods=["POST"],
                 website=True, sitemap=False, csrf=False)
-    def entrar(self, rol="", codigo="", **kw):
+    def entrar(self, rol="", **kw):
         env = request.env
         if not is_active(env):
             _logger.warning("distri_practica: role login refused, %s is not '1'", PARAM_ACTIVE)
             return request.make_response("No disponible.", status=403,
                                          headers=[("Content-Type", "text/plain; charset=utf-8")])
+        # 19.0.1.4.0: only a browser that came in with a production pass
+        if not request.session.get(SESSION_OK):
+            _logger.info("distri_practica: role login without a pass refused (%s)", _client_ip())
+            return self._landing(status=403)
         role = ROLE_BY_KEY.get(rol or "")
         if not role and rol != VISITOR_KEY:
             return self._landing(error="Elegí un rol.", status=400)
-        if not request.session.get(SESSION_OK):
-            ip = _client_ip()
-            if _too_many_fails(ip):
-                return self._landing(error="Demasiados intentos. Probá de nuevo en unos minutos.",
-                                     status=429)
-            expected = (env["ir.config_parameter"].sudo().get_param(PARAM_CODE) or "").strip().lower()
-            given = (codigo or "").strip().lower()
-            if not expected or not hmac.compare_digest(given.encode(), expected.encode()):
-                _add_fail(ip)
-                _logger.info("distri_practica: wrong access code from %s", ip)
-                return self._landing(error="El código no es correcto.", status=403)
         session = request.session
         if rol == VISITOR_KEY:
             roles = session.get(SESSION_ROLES)
@@ -354,6 +380,20 @@ class PracticaLanding(SitioPublico):
         request.update_env(user=user.id)
         _logger.info("distri_practica: %s entered as %s", _client_ip(), user.login)
         return request.redirect(role[4], 303)
+
+
+class PracticaLogin(InicioComerciante):
+    """19.0.1.4.0: in practice /web/login is the landing (status 200, the
+    start-up health check of comun.sh still sees it). No practice user has a
+    usable password, so the login form only stranded people whose session
+    ended (nightly reset): now they see the roles, or without a pass the way
+    back to «Capacitación»."""
+
+    @http.route()
+    def web_login(self, redirect=None, **kw):
+        if not request.db or not is_active(request.env):
+            return super().web_login(redirect=redirect, **kw)
+        return PracticaLanding()._landing()
 
 
 def banner_html():

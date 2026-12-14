@@ -132,7 +132,7 @@ renovar_golden() {
   rm -f "$PROD_DUMP"
 
   log "sanitize"
-  pg -d "$DB" -v codigo="$(tr -dc 'a-zA-Z0-9' < "$P/.codigo")" -v base_url="https://$HOST_HDR" \
+  pg -d "$DB" -v base_url="https://$HOST_HDR" \
     < "$P/sanitizar.sql"
 
   log "filestore: only the files still referenced"
@@ -156,7 +156,7 @@ renovar_golden() {
   log "install distri_practica"
   odoo_run -d "$DB" -i distri_practica --stop-after-init --no-http --log-level=warn
   # a module update may have added crons/params: sanitize again (idempotent)
-  pg -d "$DB" -v codigo="$(tr -dc 'a-zA-Z0-9' < "$P/.codigo")" -v base_url="https://$HOST_HDR" \
+  pg -d "$DB" -v base_url="https://$HOST_HDR" \
     < "$P/sanitizar.sql" >/dev/null
 
   log "verify (no real customer data, no production secret)"
@@ -194,6 +194,16 @@ reset_from_golden() {
   log "restore golden ($(rg '^fecha' "$GOLDEN/golden.txt"))"
   db_restore "$GOLDEN/distri_practica.dump"
   filestore_restore "$GOLDEN/filestore.tar"
+  # ./addons may hold a newer distri_practica than the golden (a change of the
+  # practice module between two golden renewals): upgrade it, or the golden's
+  # old views (the landing) would come back every night
+  local want have
+  want=$(rg -o '"version": "([^"]+)"' -r '$1' "$P/addons/distri_practica/__manifest__.py")
+  have=$(pg -d "$DB" -Atc "SELECT latest_version FROM ir_module_module WHERE name = 'distri_practica' AND state = 'installed'")
+  if [[ -n "$want" && "$want" != "$have" ]]; then
+    log "distri_practica ${have:-?} -> $want: upgrade"
+    odoo_run -d "$DB" -u distri_practica --stop-after-init --no-http --log-level=warn
+  fi
   log "practice data of today"
   odoo_run shell -d "$DB" --no-http --log-level=warn < "$P/sembrar.py" | rg '^(SEMBRADO|COMMITTED|WARN)' \
     || die "sembrar.py failed"

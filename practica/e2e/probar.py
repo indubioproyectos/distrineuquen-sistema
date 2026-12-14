@@ -4,7 +4,8 @@
     python3 -I probar.py [out.json]
 
 Talks to http://127.0.0.1:8070 with Host: practica.distrineuquen.com, like
-Caddy will. Checks the landing, the access code, every role button (lands on
+Caddy will. Checks the landing (closed without a production pass; passes
+minted like production does, e2e/pase.py), every role button (lands on
 its screen, banner present), one real action per role family, the banner on
 the backend, the customer side («Hacer un pedido como cliente» and the
 anonymous visitor: order on /pedido, order page, «Mi cuenta», the order
@@ -15,12 +16,16 @@ screenshots). Exit code 1 on any failure.
 import http.client
 import json
 import math
+import os
 import re
 import sys
 import urllib.parse
 
+# -I leaves this folder out of sys.path: the pass helper lives next to us
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from pase import mint, pass_path  # noqa: E402
+
 HOST = "practica.distrineuquen.com"
-CODE = open("/srv/odoo-lab/practica/.codigo").read().strip()
 BANNER = 'id="dn-practica-banner"'
 PRACTICE_WA = "5492994646085"
 EXPECTED = {
@@ -82,34 +87,43 @@ class Client:
 
 
 def enter(role):
+    """A new browser that comes in from «Ir a practicar» and taps a role."""
     c = Client()
+    c.req("GET", pass_path(mint(1)[0]))
     token = c.csrf("/")
-    status, html, path = c.post_form("/practica/entrar", {"csrf_token": token, "rol": role,
-                                                          "codigo": CODE})
+    status, html, path = c.post_form("/practica/entrar", {"csrf_token": token, "rol": role})
     return c, status, html, path
 
 
 # ---------------------------------------------------------------- landing
+# without a pass: only the way back to «Capacitación», no role button
 c = Client()
 status, html, _ = c.req("GET", "/")
 check("landing 200", status == 200, str(status))
 check("landing title", "Entorno de práctica de Distri Neuquén" in html)
 check("landing banner", BANNER in html and "Se reinicia todas las noches" in html and "Cambiar de rol" in html)
-buttons = re.findall(r'name="rol" value="([a-z0-9]+)"', html)
-check("landing 7 role buttons + client + visitor",
-      buttons == ["armador", "repartidor", "deposito", "cajero", "administracion", "gerencia",
-                  "vendedor", "cliente", "visitante"], ",".join(buttons))
+check("landing without pass: no role button", 'name="rol"' not in html and "/practica/entrar" not in html)
+check("landing without pass: points to Capacitación", "Ir a practicar" in html and "Capacitación" in html)
+status, html, _ = c.post_form("/practica/entrar", {"rol": "armador"})
+check("POST entrar without pass refused", status == 403 and 'name="rol"' not in html, str(status))
+status, html, _ = c.req("GET", "/armado")
+check("still anonymous without pass", "/web/login" in html or status in (302, 303, 403)
+      or "login" in html.lower() or "Ir a practicar" in html)
+status, html, _ = Client().req("GET", "/practica/pase?t=1.armador.9999999999.abcdefghijklmnopqrst.bad")
+check("forged pass refused", status == 403 and 'name="rol"' not in html, str(status))
+# with a fresh pass: the role buttons; the same pass a second time: refused
+token = mint(1, ["armador"])[0]
+c = Client()
+status, html, _ = c.req("GET", pass_path(token))
+buttons = re.findall(r'<button[^>]*name="rol"[^>]*value="([a-z0-9]+)"', html)
+check("fresh pass lets in", status == 200 and "Entraste desde Capacitación" in html, str(status))
+check("pass role first + 7 role buttons (+2 drivers) + client + visitor",
+      buttons == ["armador", "repartidor", "repartidor2", "repartidor3", "deposito", "cajero",
+                  "administracion", "gerencia", "vendedor", "cliente", "visitante"], ",".join(buttons))
 check("landing client button (distinct)", 'class="role role-cliente"' in html
       and "Hacer un pedido como cliente" in html)
-token = c.csrf("/")
-status, html, _ = c.post_form("/practica/entrar", {"csrf_token": token, "rol": "armador",
-                                                   "codigo": "0000" if CODE != "0000" else "1111"})
-check("wrong code refused", status == 403 and "no es correcto" in html, str(status))
-status, html, _ = c.req("GET", "/armado")
-check("still anonymous after wrong code", "/web/login" in html or status in (302, 303, 403) or "login" in html.lower())
-# without CSRF token
-status, _h, _ = Client().post_form("/practica/entrar", {"rol": "armador", "codigo": CODE}, follow=False)
-check("POST without CSRF refused", status in (400, 403), str(status))
+status, html, _ = Client().req("GET", pass_path(token))
+check("reused pass refused", status == 403 and 'name="rol"' not in html, str(status))
 
 # ---------------------------------------------------------------- every role
 sessions = {}
@@ -131,7 +145,7 @@ for role, url in EXPECTED.items():
 
 # landing after entering: code remembered, receipt codes visible
 status, html, _ = admin.req("GET", "/")
-check("landing remembers code + shows current user", "Ahora estás como" in html and 'id="codigo"' not in html)
+check("landing remembers the pass + shows current user", "Ahora estás como" in html and 'name="rol"' in html)
 check("landing shows receipt codes", "Códigos de recibido para practicar" in html)
 
 # ---------------------------------------------------------------- actions
