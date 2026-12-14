@@ -351,13 +351,25 @@ r2._add_orders(SO.browse([o.id for o in t2]))
 out['routes']['hoy_2'] = r2
 
 # ------------------------------------------------------------ packed, without a route
+# These stay at the depot for the practice dispatcher to plan by hand. With
+# the automatic pre-assignment on (19.0.1.129.115+, flags.sql), packing them
+# schedules a recompute (129.115: after the commit, inside this shell; 129.116:
+# the cron, when odoo-practica starts) that put one of them on a new route
+# (M7, 14/12/2026). Marked «Ruta elegida a mano» (distri_preassign_manual):
+# the rule never moves them, so the case stays as is. A pause would not do:
+# 129.116's cron places them the moment the pause is lifted.
+unrouted = SO.browse()
 for i in range(3):
     o = order('armado_sin_ruta_%d' % i, pool_main.pop(0), n=3)
     approve(o)
     pack(o)
+    unrouted |= o
 o = order('retira', pool_main.pop(0), n=2, distri_entrega='retira')
 approve(o)
 pack(o, bultos=1)
+unrouted |= o
+if 'distri_preassign_manual' in SO._fields:
+    unrouted.write({'distri_preassign_manual': True})
 
 # ------------------------------------------------------------ approved, waiting for the packer
 for i in range(5):
@@ -424,6 +436,8 @@ summary = {
     'codes_on_route_1': len([s for s in r1.stop_ids if s.order_id.distri_receipt_code]),
     'route_3_cases': sorted(cases.values()),
     'id_floor': out.get('id_floor'),
+    'unrouted_manual': sum(unrouted.mapped('distri_preassign_manual'))
+    if 'distri_preassign_manual' in SO._fields else None,
     'promises_pending': env['distri.promised.transfer'].sudo().search_count([('state', '=', 'pending')])
     if 'state' in env['distri.promised.transfer']._fields else None,
 }
