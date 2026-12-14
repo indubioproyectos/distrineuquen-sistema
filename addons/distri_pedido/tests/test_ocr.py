@@ -629,6 +629,51 @@ class TestParseReceiptRules(TransactionCase):
         self.assertFalse(parse_receipt(only_company, own=self.OWN)["payer_own"])
         self.assertIn("distri neuquen", self.OWN)
 
+    def test_values_before_their_labels_keep_their_side(self):
+        # Coinag receipt photo (03/12/2026, made-up payer): the OCR puts the
+        # destination holder's name BEFORE «Titular destino:», so it fell on
+        # the payer's side and the customer's payment looked like a refund
+        coinag = """0477505285
+Número de operación:
+Titular origen: Almacen Ejemplo
+CuUIT/CUIL origen: 20314159269
+000003450000000321 2091
+CVU origen: Referencia: 20006 19L3IWEOVSINTIZAR
+Nro. de
+hora: 03/1 2/2026 18:44:09
+Fecha y
+Marcos Daniel Ejemplar
+Titular destino:
+CUIT/CUIL destino: 23999999999
+destino; 00800031 0009 000000001 8
+CcBu/cvU
+Banco Coinag
+Banco destino:
+Concepto: Varios
+importe: -1 60700,00
+Comprobante: 0477505285
+Añadir Un comentario
+E)
+nosotrEs y el seBass"""
+        result = parse_receipt(coinag, own=self.OWN)
+        self.assertFalse(result["payer_own"])
+        self.assertEqual(result["payer_name"], "Almacen Ejemplo")
+        self.assertEqual(result["payer_cuit"], "20314159269")
+        self.assertEqual(result["dest_name"], "Marcos Daniel Ejemplar")
+        self.assertEqual(result["dest_cuit"], "23999999999")
+        # «-1 60700,00»: the head of the amount split off, read but not sure
+        self.assertEqual(result["amount"], 160700.0)
+        self.assertEqual(result["amount_confidence"], CONFIDENCE_LOW)
+        # the usual order (label, then its value) is not touched
+        usual = ("Importe $ 20.000,00\nTitular origen:\nJuan Pérez\nTitular destino:\n"
+                 "Marcos Daniel Ejemplar\nCUIT destino: 23-99999999-9")
+        result = parse_receipt(usual, own=self.OWN)
+        self.assertFalse(result["payer_own"])
+        self.assertEqual(result["payer_name"], "Juan Pérez")
+        # a heading alone owns no line before it: the payer stays the payer
+        heading = ("Importe $ 20.000,00\nOrigen:\nJuan Pérez\nDestino:\nCUIT: 20-11111111-2")
+        self.assertEqual(parse_receipt(heading, own=self.OWN)["payer_name"], "Juan Pérez")
+
     def test_bank_markers(self):
         for text, bank in (("Resimple\nTe informamos de transferencia", "Resimple"),
                            ("FEPN\nComprobante de transferencia", "FEPN"),
