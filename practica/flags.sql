@@ -16,12 +16,23 @@ DO $$ BEGIN
   END IF;
 END $$;
 
+-- Two kinds of keys (C4, 14/12/2026):
+--  * keys no module data file defines (checked against distri_pedido
+--    19.0.1.129.116 data/*.xml): INSERT ... ON CONFLICT, as always;
+--  * keys a data file defines with an XML id (data/parametros.xml,
+--    noupdate): UPDATE only. Inserting them on a version that does not ship
+--    them yet leaves rows without XML id, and the later `-u distri_pedido`
+--    then fails on the unique key of ir_config_parameter. With UPDATE nothing
+--    happens until the version that brings them; actualizar.sh runs this file
+--    again right after that `-u`. Today: distri_pedido.preasignacion,
+--    preasignacion_pausa, preasignacion_fiorino. Any new key here: grep the
+--    module's data/ first and pick the right kind.
 INSERT INTO ir_config_parameter (key, value, create_uid, write_uid, create_date, write_date)
 SELECT k, '1', 1, 1, now() AT TIME ZONE 'utc', now() AT TIME ZONE 'utc'
 FROM unnest(ARRAY['distri_pedido.caja_v2', 'distri_pedido.reparto_v2',
                   'distri_pedido.reparto_v2_exento_cc', 'distri_pedido.ui_v2',
                   'distri_pedido.nueva_venta', 'distri_pedido.verificacion_v2',
-                  'distri_pedido.venta_flexible', 'distri_pedido.preasignacion']) AS k
+                  'distri_pedido.venta_flexible']) AS k
 ON CONFLICT (key) DO UPDATE SET value = '1', write_date = now() AT TIME ZONE 'utc';
 
 -- the verification cut (models/verificacion.py PARAM_SINCE, a UTC datetime):
@@ -63,14 +74,15 @@ JOIN res_users u ON u.login = 'practica.gerencia'
 WHERE d.module = 'distri_pedido' AND d.model = 'res.groups'
   AND d.name IN ('grupo_listas_accesos', 'grupo_facturacion_directa')
 ON CONFLICT DO NOTHING;
--- 19.0.1.129.115: the automatic pre-assignment (above) runs unpaused, and the
+-- 19.0.1.129.115: the automatic pre-assignment ON and unpaused, and the
 -- practice driver 2 drives «the Fiorino» (production: Simón, the default).
--- Only these two values: every other preasignacion_* number keeps its default.
-INSERT INTO ir_config_parameter (key, value, create_uid, write_uid, create_date, write_date)
-VALUES ('distri_pedido.preasignacion_pausa', '0', 1, 1, now() AT TIME ZONE 'utc', now() AT TIME ZONE 'utc'),
-       ('distri_pedido.preasignacion_fiorino', 'simon,practica.repartidor2', 1, 1,
-        now() AT TIME ZONE 'utc', now() AT TIME ZONE 'utc')
-ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, write_date = EXCLUDED.write_date;
+-- Only these values: every other preasignacion_* number keeps its default.
+-- UPDATE only (see the top): data/parametros.xml creates the three rows.
+UPDATE ir_config_parameter p SET value = v.value, write_date = now() AT TIME ZONE 'utc'
+FROM (VALUES ('distri_pedido.preasignacion', '1'),
+             ('distri_pedido.preasignacion_pausa', '0'),
+             ('distri_pedido.preasignacion_fiorino', 'simon,practica.repartidor2')) AS v(key, value)
+WHERE p.key = v.key;
 COMMIT;
 
 SELECT key, value FROM ir_config_parameter
