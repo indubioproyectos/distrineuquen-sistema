@@ -103,7 +103,12 @@ renovar_golden() {
     log "WARN: production distri_pedido $version is OLDER than the golden's $gversion:" \
       "production data with the golden code $commit and -u (no downgrade)"
   else
-    commit=$(commit_for_version "$version") || die "no commit with distri_pedido $version"
+    # commit_for_version only walks main: a version deployed from a branch
+    # not merged yet is found through the golden when it is the same version
+    if ! commit=$(commit_for_version "$version"); then
+      [[ "$gversion" == "$version" && -n "$gcommit" ]] || die "no commit with distri_pedido $version"
+      commit=$gcommit
+    fi
     target=$version
     log "production distri_pedido $version -> commit $commit"
   fi
