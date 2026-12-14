@@ -151,8 +151,6 @@ class TestV129114Solver(TransactionCase):
         self.assertEqual(url, "https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=-38.400000,"
                               "-68.400000&waypoints=-38.100000,-68.100000%7C-38.200000,-68.200000%7C"
                               "-38.300000,-68.300000")
-        from odoo.addons.distri_pedido.models.ubicacion import waze_url
-        self.assertEqual(waze_url(-38.95, -68.06), "https://waze.com/ul?ll=-38.950000,-68.060000&navigate=yes")
 
 
     # ------------------------------------------------------------ app (node)
@@ -378,10 +376,11 @@ class TestV129114RutaSugerida(RutaMixin, AccountTestInvoicingCommon):
         self._suggest(route, table=fake_table(calls))
         self.assertEqual(calls[0]["url"], "http://otro:5000")
 
-    def test_closed_route_refused_and_waze_in_payload(self):
+    def test_closed_route_refused_and_no_waze_in_payload(self):
         route = self._route(self._orders(self.customers[0]))
         stop = route._app_payload()["stops"][0]
-        self.assertEqual(stop["location"]["waze"], "https://waze.com/ul?ll=%.6f,%.6f&navigate=yes" % EAST[0])
+        # 19.0.1.129.115: Google Maps is the only navigation app
+        self.assertNotIn("waze", stop["location"])
         route.sudo().state = "closed"
         from odoo.exceptions import UserError
         with self.assertRaises(UserError):
