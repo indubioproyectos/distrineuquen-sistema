@@ -1147,7 +1147,7 @@
     var l = stop && stop.location;
     if (!l || stop.parcel) return null; // an older route, or a parcel (it goes to the terminal)
     return { estado: l.nav && LOC_WORD[l.estado] ? l.estado : "sin_ubicacion", nav: l.nav || "", map: l.map || "",
-             search: l.search || "" };
+             search: l.search || "", waze: l.waze || "" };
   }
   // the 48px «Cómo llegar» button of a row of the visits list
   function navButton(stop) {
@@ -1171,9 +1171,14 @@
   function locationBand(stop) {
     var l = locOf(stop);
     if (!l) return "";
+    // 19.0.1.129.114: «Waze» next to «Cómo llegar» (Google Maps), when the
+    // route brings its link (older routes: Google Maps alone, as before)
     var navLink = function (cls) {
-      return '<a class="btn nav-btn ' + cls + '" href="' + h(l.nav) + '" target="_blank" rel="noopener">' + ICON_NAV +
+      var gmaps = '<a class="btn nav-btn ' + cls + '" href="' + h(l.nav) + '" target="_blank" rel="noopener">' + ICON_NAV +
         "Cómo llegar</a>";
+      if (!l.waze) return gmaps;
+      return '<div class="nav-pair">' + gmaps + '<a class="btn nav-btn waze" href="' + h(l.waze) +
+        '" target="_blank" rel="noopener" aria-label="Cómo llegar con Waze">Waze</a></div>';
     };
     if (l.estado === "confirmada") {
       return '<div class="locband ok"><div class="lb-row">' + ICON_PIN_OK + '<b>Ubicación confirmada</b></div>' +

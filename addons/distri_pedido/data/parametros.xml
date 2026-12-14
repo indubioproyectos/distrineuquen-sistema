@@ -124,4 +124,38 @@
     <field name="value">Gonzalo Martín Granero · DNI 35569358 · Neuquén</field>
   </record>
 
+  <!-- 19.0.1.129.114 «Ruta sugerida» (models/ruta_sugerida.py). OSRM propio
+       del servidor (/srv/osrm/LEEME.md): los contenedores de Odoo lo ven como
+       http://osrm:5000. Si no responde en osrm_timeout_s segundos, la app
+       avisa y la lista del repartidor no cambia. -->
+  <record id="param_osrm_url" model="ir.config_parameter">
+    <field name="key">distri_pedido.osrm_url</field>
+    <field name="value">http://osrm:5000</field>
+  </record>
+  <record id="param_osrm_timeout_s" model="ir.config_parameter">
+    <field name="key">distri_pedido.osrm_timeout_s</field>
+    <field name="value">3</field>
+  </record>
+  <!-- Depósito (salida y vuelta), «lat,lng». Si la empresa tiene ubicación
+       cargada en su contacto, manda esa. -->
+  <record id="param_ruta_deposito" model="ir.config_parameter">
+    <field name="key">distri_pedido.ruta_deposito</field>
+    <field name="value">-38.9527702,-68.1199905</field>
+  </record>
+  <!-- Terminal ETON: todas las encomiendas de una ruta son una sola parada ahí. -->
+  <record id="param_ruta_terminal_eton" model="ir.config_parameter">
+    <field name="key">distri_pedido.ruta_terminal_eton</field>
+    <field name="value">-38.957813059565076,-68.10556981757429</field>
+  </record>
+  <!-- Minutos por parada, y lo que «cuesta» (en minutos de manejo) llegar con
+       el local cerrado: la siesta es una preferencia, no una regla. -->
+  <record id="param_ruta_servicio_min" model="ir.config_parameter">
+    <field name="key">distri_pedido.ruta_servicio_min</field>
+    <field name="value">9</field>
+  </record>
+  <record id="param_ruta_siesta_penalidad_min" model="ir.config_parameter">
+    <field name="key">distri_pedido.ruta_siesta_penalidad_min</field>
+    <field name="value">15</field>
+  </record>
+
 </odoo>

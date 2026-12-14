@@ -56,7 +56,8 @@ WHOLESALE_ACCOUNT = ("Este cliente es mayorista: su cuenta la lleva administraci
                      "Podés entregarle y cobrarle como a cualquier cliente.")
 STATIC = "/distri_pedido/static/src/reparto/"
 _DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "static", "src", "reparto")
-ASSETS = ("claim.js", "app.js", "app2.js", "app3.js", "app4.js", "app5.js", "app.css",
+# 19.0.1.129.114: app6.js, «Ruta sugerida»
+ASSETS = ("claim.js", "app.js", "app2.js", "app3.js", "app4.js", "app5.js", "app6.js", "app.css",
           "icon-192.png", "icon-512.png")
 # 19.0.1.129.108 (H-19): the one typed-amount rule of every screen
 # (window.DNMonto), cached with the shell so it works without signal
@@ -402,6 +403,42 @@ class Reparto(http.Controller):
         except UserError as exc:
             return self._json({"ok": False, "error": exc.args[0] if exc.args else str(exc)}, 409)
         return self._json({"ok": True})
+
+    @http.route("/reparto/api/ruta_sugerida", type="http", auth="user", methods=["POST"],
+                csrf=False, sitemap=False)
+    def ruta_sugerida(self, **kw):
+        """19.0.1.129.114: «Ruta sugerida» (models/ruta_sugerida.py), online
+        only and read-only: the suggested order, km and minutes. The phone
+        sends the stops still pending on it and the last one it closed. No
+        CSRF token for the same reason as /reparto/api/order."""
+        if not self._is_driver():
+            return self._json({"ok": False, "error": "No tenés permiso de reparto."}, 403)
+        httpreq = request.httprequest
+        if httpreq.mimetype != "application/json":
+            return self._json({"ok": False, "error": "Se espera JSON."}, 415)
+        if httpreq.headers.get("Sec-Fetch-Site") == "cross-site":
+            return self._json({"ok": False, "error": "Origen no permitido."}, 403)
+        try:
+            body = json.loads(httpreq.get_data(as_text=True) or "{}")
+            if not isinstance(body, dict):
+                raise ValueError
+            wanted = int(body.get("route_id") or 0)
+            pending = body.get("pending_ids")
+            last_done = int(body.get("last_done_id") or 0) or None
+        except (TypeError, ValueError):
+            return self._json({"ok": False, "error": "JSON inválido."}, 400)
+        if pending is not None and not isinstance(pending, list):
+            return self._json({"ok": False, "error": "JSON inválido."}, 400)
+        user = request.env.user
+        route = request.env["distri.route"].sudo().browse(wanted).exists() if wanted > 0 \
+            else request.env["distri.route"]
+        if not route or route.driver_id != user or route.kind != "route":
+            return self._json({"ok": False, "error": "Esa ruta no es tuya."}, 404)
+        try:
+            data = route._distri_suggested_route(pending_ids=pending, last_done_id=last_done)
+        except UserError as exc:
+            return self._json({"ok": False, "error": exc.args[0] if exc.args else str(exc)}, 409)
+        return self._json(data)
 
     @http.route("/reparto/api/sync", type="http", auth="user", methods=["POST"],
                 csrf=False, sitemap=False)

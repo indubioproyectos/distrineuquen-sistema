@@ -85,6 +85,11 @@ def nav_url(lat, lng):
             "&travelmode=driving&dir_action=navigate" % (lat, lng))
 
 
+def waze_url(lat, lng):
+    """19.0.1.129.114: «Cómo llegar» with Waze, next to Google Maps."""
+    return "https://waze.com/ul?ll=%.6f,%.6f&navigate=yes" % (lat, lng)
+
+
 def pin_url(lat, lng):
     """«Ver en el mapa»: only the pin, no route."""
     return "https://www.google.com/maps/search/?api=1&query=%.6f,%.6f" % (lat, lng)
@@ -250,7 +255,7 @@ class ResPartnerUbicacion(models.Model):
         """THE location resolver. A dict:
         has_point, lat, lng (None without a point), confianza, estado,
         rotulo («Ubicación confirmada» …), fuente, fecha, por (who),
-        nav_url («Cómo llegar»), map_url («Ver en el mapa»), search_url (the
+        nav_url («Cómo llegar»), waze_url (the same with Waze), map_url («Ver en el mapa»), search_url (the
         address in Google Maps, for a customer without a point)."""
         self.ensure_one()
         partner = self.sudo()
@@ -281,6 +286,7 @@ class ResPartnerUbicacion(models.Model):
             "fecha": fecha,
             "por": por,
             "nav_url": nav_url(lat, lng) if point else "",
+            "waze_url": waze_url(lat, lng) if point else "",
             "map_url": pin_url(lat, lng) if point else "",
             "search_url": search_url(address),
         }

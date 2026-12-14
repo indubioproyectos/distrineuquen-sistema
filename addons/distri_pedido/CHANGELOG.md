@@ -2704,3 +2704,59 @@ clamped; stop cards are 190 px minimum. No visit number on any card (as
 Tests updated: test_despacho (the reverse order without the flag),  
 test_v110_planificacion (titles, the new route's name, the sheet, the  
 remito, the «nueva» message), test_v113_reparto (the app's route title).
+
+## 19.0.1.129.114
+
+19.0.1.129.114: «Ruta sugerida», phase 1 (owner, 13/12; design:  
+propuesta-rutas-2026-12-13, «Recorrido»). Depends on 129.113's  
+reverse-load order at departure. Never imposed: the driver's MAIN screen  
+stays his reorderable visits list (app5.js, long-press drag), unchanged.  
+(1) **«Ruta sugerida» button.** A card on the visits list (and on  
+«Control de carga» / «Iniciar ruta» before leaving), «Reparto v2» only,  
+with 2+ pending visits. It opens #sugerida (new static/src/reparto/app6.js,  
+loaded after app5.js and chained over its hooks): km and driving minutes,  
+the return time with the service time, the suggested order (customer,  
+address, approximate arrival, «Llega con el local cerrado (abre 18:00)»),  
+«Usar este orden» (only after leaving: app5.js `commitOrder`, the same  
+offline-safe path as the drag: kept on the phone, sent to  
+/reparto/api/order when there is signal) with «Deshacer» (his previous  
+order back; also on the list card), and «Volver a mi lista» (nothing  
+changes). Online only: offline the card says «Necesita conexión».  
+(2) **«Cargar en este orden».** The suggested order reversed, folded  
+(open before leaving): a help for asking the orders at the depot. If he  
+loads that way, the 129.113 rule leaves his list in the suggested order.  
+The depot has no loading list.  
+(3) **The calculation** (models/ruta_sugerida.py, POST  
+/reparto/api/ruta_sugerida, read-only). The company's own OSRM  
+(`distri_pedido.osrm_url`, default http://osrm:5000, timeout  
+`distri_pedido.osrm_timeout_s` 3 s) gives the duration/distance matrix;  
+the solver is osrm_recorrido.py's: nearest neighbour + 2-opt + or-opt with  
+the full time evaluation, under 0,6 s. Start and end at the depot: the  
+company contact's point if it has one, else `distri_pedido.ruta_deposito`  
+(-38.9527702,-68.1199905; the system had no depot setting). Customer  
+points from the one resolver (`_distri_location`, as «Cómo llegar»).  
+Parcels go to the ETON terminal (`distri_pedido.ruta_terminal_eton`), all  
+of a route's parcels one stop. Orders to the same point are one stop.  
+Stops without a usable point go last, «Sin ubicación». Only pending stops  
+(the phone sends its pending ones and the last it closed: its outbox may  
+be ahead). Mid-route the tour starts at the route's newest GPS point of  
+the last hour (one of the four moments of reparto_gps; nothing new is  
+captured), else at the last visited stop.  
+(4) **Siesta = preference.** `distri_delivery_hours`; arriving while  
+closed costs `distri_pedido.ruta_siesta_penalidad_min` (15) minutes of  
+driving; `distri_pedido.ruta_servicio_min` (9) per stop.  
+(5) **OSRM down** (or slow): «No se pudo calcular la ruta sugerida  
+ahora…»; the list never changes. OSRM networking: /srv/osrm/compose.yaml  
+joins the Odoo docker networks as external networks (/srv/osrm/LEEME.md);  
+nothing new published.  
+(6) **Waze.** The resolver adds `waze_url`  
+(https://waze.com/ul?ll=LAT,LNG&navigate=yes) and the driver app's  
+location gets `waze`: «Waze» next to «Cómo llegar» inside the stop  
+(app3.js `locationBand`). The suggested screen also offers «Ver las  
+próximas paradas en Google Maps» (the next 4 as waypoints).  
+No map in phase 1 (no map library in the app, no external tiles): a  
+follow-up. New params in data/parametros.xml (noupdate). No migration.  
+Tests: test_v129_114_ruta_sugerida (solver, siesta, ETON, missing points,  
+OSRM down, origin, endpoint; OSRM mocked; the app in node,  
+tests/data/ruta_sugerida_v129_114.js); test_v129_105_ubicaciones (the  
+location payload's new `waze` key).

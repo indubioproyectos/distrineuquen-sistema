@@ -297,7 +297,8 @@ class TestV129105Ubicaciones(RepartoMixin, AccountTestInvoicingCommon):
         route = self._route(order)
         data = self._payload_stop(route)
         self.assertEqual(data["location"], {
-            "estado": "sin_ubicacion", "lat": None, "lng": None, "nav": "", "map": "",
+            # 19.0.1.129.114: "waze" next to "nav"
+            "estado": "sin_ubicacion", "lat": None, "lng": None, "nav": "", "waze": "", "map": "",
             "search": "https://www.google.com/maps/search/?api=1&query=Calle%20Falsa%20123%2C%20Neuqu%C3%A9n"})
         self.assertIsNone(data["customer"]["lat"])
         self._set(self.partner, HOME[0], HOME[1], "media")

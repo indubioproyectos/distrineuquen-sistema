@@ -1133,6 +1133,9 @@
   window.RepartoV2 = { dueOf: dueOf, shortOf: shortOf, home: function () { return home; },
                        creditsAmount: creditsAmount, ncAdd: ncAdd,
                        blockedReason: blockedReason, droppedTransfer: droppedTransfer,
-                       fetchHome: fetchHome, postOrder: postOrder, save: save, setHome: function (x) { home = x; } };
+                       fetchHome: fetchHome, postOrder: postOrder, save: save, setHome: function (x) { home = x; },
+                       // 19.0.1.129.114: «Usar este orden» / «Deshacer» of app6.js
+                       // («Ruta sugerida») go through the same reorder and sync
+                       commitOrder: commitOrder, canDrag: canDrag };
   if (route()) { routeApplied(); APP.rerender(); }
 })();

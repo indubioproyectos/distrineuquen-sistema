@@ -1214,8 +1214,10 @@ class DistriRouteStop(models.Model):
         """The stop's location for the driver app (`loc`: the resolver's
         dict): state, point and links. estado: confirmada / a_confirmar /
         dudosa / sin_ubicacion."""
+        # 19.0.1.129.114: «waze», the same «Cómo llegar» with Waze
         return {"estado": loc["estado"], "lat": loc["lat"], "lng": loc["lng"],
-                "nav": loc["nav_url"], "map": loc["map_url"], "search": loc["search_url"]}
+                "nav": loc["nav_url"], "waze": loc.get("waze_url") or "", "map": loc["map_url"],
+                "search": loc["search_url"]}
 
     def _app_parcel(self):
         """Parcel stop: the driver takes it to the bus terminal."""
