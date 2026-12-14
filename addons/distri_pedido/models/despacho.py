@@ -372,11 +372,16 @@ class DistriRouteDispatch(models.Model):
             "dispatch_checked_by_id": driver.id,
             "dispatch_checked_at": when,
         })
-        body = SKIP_DISPATCH_NOTE % driver.name
-        if not self.env["mail.message"].sudo().search_count([
-                ("model", "=", self._name), ("res_id", "=", self.id),
-                ("body", "ilike", body)], limit=1):
-            self.sudo().message_post(body=body)
+        if not self._skip_dispatch_noted():
+            self.sudo().message_post(body=SKIP_DISPATCH_NOTE % driver.name)
+
+    def _skip_dispatch_noted(self):
+        """`_skip_dispatch_fill` filled ticks on this route (its note is
+        there): the load had no real loading order."""
+        self.ensure_one()
+        return bool(self.env["mail.message"].sudo().search_count([
+            ("model", "=", self._name), ("res_id", "=", self.id),
+            ("body", "ilike", SKIP_DISPATCH_NOTE % (self.driver_id.name or ""))], limit=1))
 
     def _skip_dispatch_before_depart(self, when):
         """«Salir a repartir» of a route that skips the control: the ticks

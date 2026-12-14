@@ -55,9 +55,10 @@ class TestSkipDispatch(RepartoMixin, HttpCase):
         self.assertEqual(route.state, "on_route")
         stops = route.stop_ids
         self.assertTrue(all(stops.mapped("loaded")))
-        # loads marked in route order; 19.0.1.129.113: the departure then
-        # always visits in reverse of the loading, so the visit order reads 3, 2, 1
-        self.assertEqual(stops.sorted(lambda s: (s.sequence, s.id)).mapped("load_sequence"), [3, 2, 1])
+        # loads marked in route order; 19.0.1.129.116: no real loading, so
+        # it leaves in the route's order («Sale con el orden de la ruta»)
+        self.assertEqual(stops.sorted(lambda s: (s.sequence, s.id)).mapped("load_sequence"), [1, 2, 3])
+        self.assertTrue(any("orden de la ruta" in (m.body or "") for m in route.message_ids))
         self.assertTrue(all(stops.mapped("dispatch_checked")))
         self.assertEqual(stops.dispatch_checked_by_id, self.boss)
         self.assertTrue(all(stops.mapped("dispatch_checked_at")))
@@ -72,6 +73,7 @@ class TestSkipDispatch(RepartoMixin, HttpCase):
     def test_his_own_ticks_keep_their_place(self):
         route = self._new_route(self.boss)
         first, second, third = route.stop_ids.sorted(lambda s: (s.sequence, s.id))
+        visits = route.stop_ids.sorted(lambda s: (s.sequence, s.id)).ids
         self._sync([self._event(route, "load", {"stop_id": third.id, "loaded": True})],
                    user=self.boss)
         self.assertEqual(third.load_sequence, 1)
@@ -79,6 +81,18 @@ class TestSkipDispatch(RepartoMixin, HttpCase):
         self.assertEqual(res[0]["status"], "ok", res)
         self.assertEqual((third.load_sequence, first.load_sequence, second.load_sequence),
                          (1, 2, 3))
+        self.assertEqual(route.stop_ids.sorted(lambda s: (s.sequence, s.id)).ids, visits,
+                         "filled for him: the visits keep the route's order")
+
+    def test_fully_ticked_self_dispatch_still_reverses_the_load(self):
+        route = self._new_route(self.boss)
+        first, second, third = route.stop_ids.sorted(lambda s: (s.sequence, s.id))
+        self._sync([self._event(route, "load", {"stop_id": s.id, "loaded": True})
+                    for s in (first, second, third)], user=self.boss)
+        route.stop_ids.with_user(self.boss).sudo(False).action_dispatch_check()
+        self._depart(route)
+        self.assertEqual(route.stop_ids.sorted(lambda s: (s.sequence, s.id)).ids,
+                         [third.id, second.id, first.id], "a real load: reverse of the loading")
 
     def test_fully_ticked_by_hand_is_not_a_departure_without_control(self):
         route = self._new_route(self.boss)
