@@ -8,3 +8,5 @@ snapshots/
 addons-prod
 e2e/out/
 config/odoo.conf
+ALERTA.txt
+aviso.env

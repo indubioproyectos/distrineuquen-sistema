@@ -7,14 +7,20 @@
 # reads the working tree of /srv/odoo-lab/addons), restore the clean golden
 # copy, `-u distri_pedido,distri_tema,distri_practica` on it, sanitize again
 # (a new version may add crons/params), verify, turn the feature flags on
-# (flags.sql), save it as the new golden, then load today's practice data. On any failure the old golden stays.
+# (flags.sql), save it as the new golden, then load today's practice data.
+# Never downgrades: a commit with an older distri_pedido than the golden's is
+# refused before anything is touched. On any failure the old golden stays, and
+# once the practice DB was dropped it is restored (reiniciar.sh) and Odoo
+# brought back up; notify() (comun.sh) leaves the notice in syslog,
+# ALERTA.txt and Healthchecks.
 set -euo pipefail
 source /srv/odoo-lab/practica/comun.sh
 umask 077
 mkdir -p "$P/logs" "$WORK"
-exec > >(tee -a "$P/logs/actualizar-$(date +%F).log") 2>&1
+LOGFILE=$P/logs/actualizar-$(date +%F).log
+exec > >(tee -a "$LOGFILE") 2>&1
 exec 9>"$WORK/reiniciar.lock"
-flock -w 1800 9 || die "another reset/update is running"
+flock -w 1800 9 || { notify "actualizar.sh: otro reinicio/actualización tiene el candado hace 30 min; no se hizo nada"; die "another reset/update is running"; }
 
 if [[ $# -ge 1 ]]; then
   COMMIT=$(git -C "$LAB" rev-parse --verify "$1^{commit}") || die "unknown commit $1"
@@ -24,12 +30,50 @@ else
 fi
 [[ -s "$GOLDEN/distri_practica.dump" ]] || die "no golden copy yet: run reiniciar.sh --renovar-golden"
 VERSION_NEW=$(git -C "$LAB" show "$COMMIT:addons/distri_pedido/__manifest__.py" | rg -o '"version": "([^"]+)"' -r '$1')
+[[ -n "$VERSION_NEW" ]] || die "no distri_pedido version in $COMMIT"
 log "== actualizar a $COMMIT (distri_pedido $VERSION_NEW) =="
+# never downgrade (C5): `-u` with older code on a newer database breaks it
+VERSION_GOLDEN=$(golden_field distri_pedido)
+if [[ -n "$VERSION_GOLDEN" ]] && version_gt "$VERSION_GOLDEN" "$VERSION_NEW"; then
+  die "refusing: the golden runs distri_pedido $VERSION_GOLDEN and $COMMIT has $VERSION_NEW (a downgrade)." \
+    "To go back to production's version on purpose: PRACTICA_PERMITIR_BAJAR=1 $P/reiniciar.sh --renovar-golden"
+fi
 PREV=$(snapshot_current)
-trap '[[ -n "${OK:-}" ]] || { log "FAILED: back to snapshot $PREV"; ln -sfn "snapshots/$PREV/addons" "$P/addons-prod"; }' EXIT
+
+# C7 (14/12/2026): RECOVER is set once the practice DB is about to be dropped;
+# a failure after that restores the previous golden with today's data
+# (reiniciar.sh, which also starts Odoo) instead of leaving Odoo stopped.
+RECOVER=""
+on_exit() {
+  local rc=$? r what
+  set +e
+  rm -f "$GOLDEN"/*.tmp
+  # OK: the new golden is written; the final reiniciar.sh notifies on its own
+  [[ $rc -eq 0 || -n "${OK:-}" ]] && return 0
+  what="actualizar.sh a ${COMMIT:0:7} (distri_pedido ${VERSION_NEW:-?}) FALLÓ (código $rc)"
+  if [[ -n "${PREV:-}" ]]; then
+    log "FAILED: back to snapshot $PREV"
+    ln -sfn "snapshots/$PREV/addons" "$P/addons-prod"
+  fi
+  if [[ -n "$RECOVER" ]]; then
+    log "FAILED with the practice DB already dropped: restoring the previous golden copy"
+    flock -u 9
+    PRACTICA_NO_LOG=1 "$P/reiniciar.sh"; r=$?
+    if [[ $r -eq 0 ]]; then
+      notify "$what; práctica volvió a la copia golden anterior (distri_pedido $(golden_field distri_pedido)); ver $LOGFILE"
+    else
+      notify "$what y la vuelta a la golden anterior también falló; ver $LOGFILE"
+    fi
+  else
+    notify "$what antes de tocar la base de práctica (sigue como estaba); ver $LOGFILE"
+  fi
+  exit "$rc"
+}
+trap on_exit EXIT
 
 snapshot_use "$COMMIT"
 db_up
+RECOVER=1
 odoo_stop
 db_recreate
 db_restore "$GOLDEN/distri_practica.dump"

@@ -14,6 +14,28 @@ HOST_HDR=practica.distrineuquen.com
 log() { printf '%s %s\n' "$(date '+%F %T')" "$*"; }
 die() { log "ERROR: $*"; exit 1; }
 
+# A notice for the administrator. The cron discards the scripts' output, so a
+# log line alone is never seen: also syslog (tag practica, `journalctl -t
+# practica`), a line in $P/ALERTA.txt (like backups-auto/ALERTA.txt of the
+# backups) and, when PRACTICA_HC_URL is set (environment or $P/aviso.env,
+# never in git), a Healthchecks.io /fail ping. Never fails the caller.
+notify() {
+  log "AVISO: $*"
+  logger -p user.err -t practica "$*" 2>/dev/null || true
+  { printf '%s %s\n' "$(date '+%F %T')" "$*" >> "$P/ALERTA.txt" && chmod 600 "$P/ALERTA.txt"; } 2>/dev/null || true
+  local hc=${PRACTICA_HC_URL:-}
+  if [[ -z "$hc" && -r "$P/aviso.env" ]]; then
+    hc=$(rg -o '^PRACTICA_HC_URL=(\S+)' -r '$1' "$P/aviso.env" 2>/dev/null || true)
+  fi
+  if [[ -n "$hc" ]]; then curl -fsS -m 10 --retry 3 "$hc/fail" >/dev/null 2>&1 || true; fi
+}
+
+# 0 when version $1 is strictly greater than $2 (19.0.1.129.115 > 19.0.1.129.109)
+version_gt() { [[ "$1" != "$2" && "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -n1)" == "$1" ]]; }
+
+# a field of golden/golden.txt (commit, distri_pedido, fecha); empty when none
+golden_field() { rg -o "^$1: (\S+)" -r '$1' "$GOLDEN/golden.txt" 2>/dev/null || true; }
+
 dc() { docker compose --project-directory "$P" -f "$P/compose.yaml" "$@"; }
 pg() { docker exec -i odoo-practica-db psql -U odoo -X -q -v ON_ERROR_STOP=1 "$@"; }
 
