@@ -349,16 +349,21 @@ class DistriRouteDispatch(models.Model):
         self.ensure_one()
         return self.kind == "route" and can_self_dispatch(self.driver_id)
 
-    def _skip_dispatch_fill(self, when):
+    def _skip_dispatch_fill(self, when, checker=None):
         """For a route that skips the control (`_skip_dispatch`), still at
         the depot: every order not ticked yet becomes loaded (after the
         driver's own ticks, which keep their place, in the route's order)
         and checked by the driver at `when`. Orders left at the depot are
         not stops any more and stay as they are. Noted once on the route,
         when something was missing (a load fully ticked by hand is not a
-        departure without control)."""
+        departure without control).
+
+        `checker`: who checks the missing ticks; the driver by default (his
+        own departure). 19.0.1.129.116 (review M10): «Controlado» by
+        somebody else records that person."""
         self.ensure_one()
         driver = self.driver_id
+        checker = checker or driver
         unloaded = self.stop_ids.filtered(lambda s: not s.loaded)
         unchecked = self.stop_ids.filtered(lambda s: not s.dispatch_checked)
         if not (unloaded or unchecked):
@@ -369,7 +374,7 @@ class DistriRouteDispatch(models.Model):
             stop.write({"loaded": True, "loaded_at": when, "load_sequence": last})
         unchecked.write({
             "dispatch_checked": True,
-            "dispatch_checked_by_id": driver.id,
+            "dispatch_checked_by_id": checker.id,
             "dispatch_checked_at": when,
         })
         if not self._skip_dispatch_noted():

@@ -132,7 +132,8 @@ class TestSkipDispatch(RepartoMixin, HttpCase):
         route.with_user(self.dispatcher).sudo(False).action_mark_controlled()
         self.assertEqual(route.departure_controlled_by_id, self.dispatcher)
         self.assertTrue(all(route.stop_ids.mapped("loaded")))
-        self.assertEqual(route.stop_ids.dispatch_checked_by_id, self.boss)
+        self.assertEqual(route.stop_ids.dispatch_checked_by_id, self.dispatcher,
+                         "19.0.1.129.116: who controlled, not the driver")
         self.assertEqual(len(self._skip_notes(route)), 1)
         res = self._depart(route)
         self.assertEqual(res[0]["status"], "ok", res)

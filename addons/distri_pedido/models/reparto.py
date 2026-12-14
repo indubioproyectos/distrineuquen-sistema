@@ -920,7 +920,7 @@ class DistriRoute(models.Model):
                 # a route whose driver may self-dispatch needs no ticks
                 # (despacho.py `_skip_dispatch_fill`)
                 if route._skip_dispatch():
-                    route._skip_dispatch_fill(fields.Datetime.now())
+                    route._skip_dispatch_fill(fields.Datetime.now(), checker=self.env.user)
                 route._check_dispatch_complete("No se puede dar por controlada")
                 if route.driver_id == self.env.user:
                     route._note_self_dispatch(self.env.user)
