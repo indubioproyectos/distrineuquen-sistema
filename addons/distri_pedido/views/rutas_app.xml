@@ -181,6 +181,8 @@
         </div>
         <!-- 19.0.1.113.0: the same driver, date and trip on another route (never blocks) -->
         <p t-if="c.get('twin')" class="rt-left rt-small rt-twin" role="status" t-esc="c['twin']"/>
+        <!-- 19.0.1.129.116: the Fiorino over its limit (a customer kept together with a fixed order) -->
+        <p t-if="c.get('fiorino_over')" class="rt-left rt-small rt-twin" role="status" t-esc="c['fiorino_over']"/>
         <!-- 19.0.1.119.0: a customer of the route with another open order off it (never blocks) -->
         <p t-foreach="c.get('siblings') or []" t-as="note" class="rt-left rt-small rt-sib" role="status" t-esc="note"/>
         <div class="rt-kpis dn-num">

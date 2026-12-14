@@ -585,17 +585,26 @@ class TestPreasignacion(PlanningMixin, TransactionCase):
                          "86 bultos do not fit: the customer's two orders go together")
         self.assertLessEqual(self._fiorino_load(lanes), 84)
 
-    def test_customer_fixed_on_the_full_fiorino_never_passes_its_limit(self):
+    def test_customer_fixed_on_the_fiorino_keeps_its_orders_together(self):
+        # owner, 14/12: together always wins; the board shows the excess
         lanes, fixed = self._fiorino_east_with(40, 40)
+        col = lambda: next(c for c in self.Route._planning_board()["columns"]
+                           if c["id"] == lanes["b"].id)
+        self.assertEqual(col()["fiorino_over"], "", "80 bultos: within the limit")
         again = self._packed(-5.0, bultos=10, partner=fixed[0].partner_id)
         self._run()
-        self.assertEqual(self._lane(again), "a", "the limit wins over keeping the customer")
-        self.assertEqual(self._fiorino_load(lanes), 80)
-        # a small one that fits still joins its customer on the Fiorino
-        small = self._packed(-5.0, bultos=2, partner=fixed[1].partner_id)
+        self.assertEqual(self._lane(again), "b", "it joins the customer's fixed order")
+        self.assertEqual(self._stop(fixed[0]).route_id, lanes["b"], "a fixed order never moves")
+        self.assertEqual(self._fiorino_load(lanes), 90)
+        self.assertEqual(col()["fiorino_over"], "Fiorino: 90 bultos, pasa el tope de 84")
+        # another customer's new order, with nothing fixed there, goes away
+        other = self._packed(-5.2, bultos=2)
         self._run()
-        self.assertEqual(self._lane(small), "b")
-        self.assertLessEqual(self._fiorino_load(lanes), 84)
+        self.assertEqual(self._lane(other), "a")
+        self.assertEqual(self._lane(again), "b")
+        # not the Fiorino: no warning whatever the load
+        lanes["b"].driver_id = self.driver
+        self.assertEqual(col()["fiorino_over"], "")
 
     def test_third_trip_of_a_zone_keeps_the_driver(self):
         self._packed(-5.0)

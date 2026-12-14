@@ -25,9 +25,13 @@ below runs and the planning board is the one of 19.0.1.129.114.
   the same driver, who can be changed). The Fiorino (drivers whose login is
   in `distri_pedido.preasignacion_fiorino`) never takes more than
   `…_fiorino_bultos` (84) on a trip: the pending orders closest to the line
-  go to the other zone. A customer's orders travel together; when that
-  would pass the Fiorino's limit the customer's whole pending group goes to
-  the other zone (19.0.1.129.116).
+  go to the other zone. A customer's orders always travel together
+  (owner, 14/12, 19.0.1.129.116): when that would pass the Fiorino's limit
+  the customer's whole pending group goes to the other zone, unless one of
+  the customer's orders is already fixed on the Fiorino (by hand, or
+  loaded): never moved, its new orders join it even over the limit, and
+  the board warns on that route («Fiorino: N bultos, pasa el tope de 84»)
+  so the dispatcher decides.
 - The delivery towns fall too, into routes of their own, with no line and
   no balance (owner, 14/12): Centenario into a «Centenario» route, Plottier
   and Senillosa together into one «Plottier – Senillosa» route. By the
@@ -559,10 +563,12 @@ class DistriRoutePreassign(models.Model):
         ones follow the customer's order already on a zone trip still at
         the depot, else the customer's oldest pending one.
 
-        19.0.1.129.116 (owner, 14/12: both rules hold): the Fiorino still
-        never takes more than `cap` bultos. When keeping a customer together
-        would pass it, the customer's WHOLE pending group goes to the other
-        zone (`_preassign_fiorino_cap`)."""
+        19.0.1.129.116 (owner, 14/12): together always wins. When keeping a
+        customer together would take the Fiorino over `cap` bultos, the
+        customer's WHOLE pending group goes to the other zone
+        (`_preassign_fiorino_cap`), unless the customer has an order fixed
+        on the Fiorino: then the group stays with it, over the cap, and the
+        board warns (`_planning_column`)."""
         anchor = {}
         for item in items:
             if item["kind"] == "fixed" and item["lane"] in regla.LANES:
@@ -588,10 +594,9 @@ class DistriRoutePreassign(models.Model):
     def _preassign_fiorino_cap(self, items, assign, info, fiorino, cap, line, anchor):
         """The Fiorino's open trip over `cap` bultos: whole customer groups
         of pending orders (a generic customer's order alone) go to the other
-        zone until it fits. First the groups with nothing fixed on the
-        Fiorino, closest to the line first; a customer with an order
-        already fixed there only when nothing else is left (then the cap
-        wins: its pending orders travel together on the other zone)."""
+        zone until it fits, closest to the line first. A customer with an
+        order fixed on the Fiorino is never split from it: its group stays,
+        even if the trip then passes the cap (the board warns)."""
         by_id = {item["id"]: item for item in items}
         load = sum(item["bultos"] for item in items
                    if item["kind"] != "gone" and assign.get(item["id"]) == fiorino)
@@ -605,10 +610,12 @@ class DistriRoutePreassign(models.Model):
                        else ("partner", partner.id))
                 units.setdefault(key, []).append(item["id"])
 
+        units = {key: ids for key, ids in units.items()
+                 if not (key[0] == "partner" and anchor.get(key[1]) == fiorino)}
+
         def rank(entry):
-            (kind, key), ids = entry
-            pinned = kind == "partner" and anchor.get(key) == fiorino
-            return (pinned, min(abs(by_id[i]["proj"] - line) for i in ids), min(ids))
+            _key, ids = entry
+            return (min(abs(by_id[i]["proj"] - line) for i in ids), min(ids))
         out = dict(assign)
         for _key, ids in sorted(units.items(), key=rank):
             if load <= cap:
@@ -692,4 +699,21 @@ class DistriRoutePreassign(models.Model):
         for stop in column["stops"]:
             stop["auto"] = stop["id"] in auto and column["editable"]
         column["auto_count"] = sum(1 for s in column["stops"] if s.get("auto"))
+        column["fiorino_over"] = self._preassign_fiorino_over()
         return column
+
+    def _preassign_fiorino_over(self):
+        """«Fiorino: N bultos, pasa el tope de 84» for a route at the depot
+        driven by the Fiorino with more than its limit (19.0.1.129.116: a
+        customer kept together with an order fixed on it), else ""."""
+        self.ensure_one()
+        logins = self._preassign_fiorino_logins()
+        if not (self.kind == "route" and self.state == "draft" and self.driver_id
+                and (self.driver_id.login or "").lower() in logins):
+            return ""
+        cap = preassign_params(self.env)["fiorino_ref"]
+        load = sum(s.order_id.distri_bultos for s in self.sudo().stop_ids
+                   if not (s.state == "not_delivered" and s.unloaded))
+        if load <= cap:
+            return ""
+        return "Fiorino: %s bultos, pasa el tope de %s" % (load, ("%g" % cap))
