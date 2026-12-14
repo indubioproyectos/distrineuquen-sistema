@@ -101,22 +101,22 @@
           <div class="rt-group" t-att-data-zona="g['id']">
             <span class="rt-lbl"><t t-esc="g['name']"/> · <t t-esc="len(g['orders'])"/></span>
             <t t-foreach="g['orders']" t-as="o">
-              <div t-if="o['held']" t-att-class="'rt-ord rt-ord--held' + (' rt-ord--sib' if o.get('siblings') else '')" t-att-data-search="o['search']" t-att-data-partner="o.get('partner_id')">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
-                <span class="rt-ord__txt"><b><t t-esc="o['client']"/> · retenido</b>
-                  <span class="rt-meta"><t t-esc="o['name']"/> · No entra a una ruta hasta liberarlo<t t-if="o['held_reason']">: <t t-esc="o['held_reason']"/></t></span>
-                  <span t-if="o.get('address')" class="rt-meta rt-addr" t-esc="o['address']" t-att-title="o['address']"/>
-                  <span t-if="o['chips']" class="rt-chips"><span t-foreach="o['chips']" t-as="c" t-att-class="'dn-chip' + (' dn-chip--%s' % c[1] if c[1] else '')" t-esc="c[0]"/></span></span>
-                <b class="dn-num rt-amt" t-esc="o['amount']"/>
+              <!-- 19.0.1.129.117: one card layout for the depot and the routes:
+                   the customer on top (the menu at its right), the address,
+                   then the order, parcels and packing time with the amount
+                   aligned right; warnings and chips last -->
+              <div t-if="o['held']" t-att-class="'rt-card rt-ord rt-ord--held' + (' rt-ord--sib' if o.get('siblings') else '')" t-att-data-search="o['search']" t-att-data-partner="o.get('partner_id')">
+                <span class="rt-grip" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span>
+                <div class="rt-card__top"><b class="rt-card__name"><t t-esc="o['client']"/> · retenido</b></div>
+                <span t-if="o.get('address')" class="rt-meta rt-addr" t-esc="o['address']" t-att-title="o['address']"/>
+                <span class="rt-card__foot">
+                  <span class="rt-meta rt-bits"><t t-esc="o['name']"/> · No entra a una ruta hasta liberarlo<t t-if="o['held_reason']">: <t t-esc="o['held_reason']"/></t></span>
+                  <b class="dn-num rt-amt" t-esc="o['amount']"/></span>
+                <span t-if="o['chips']" class="rt-chips"><span t-foreach="o['chips']" t-as="c" t-att-class="'dn-chip' + (' dn-chip--%s' % c[1] if c[1] else '')" t-esc="c[0]"/></span>
               </div>
-              <div t-else="" t-att-class="'rt-ord' + (' rt-ord--sib' if o.get('siblings') else '')" draggable="true" t-att-data-order="o['id']" data-from="0" t-att-data-search="o['search']" t-att-data-partner="o.get('partner_id')">
+              <div t-else="" t-att-class="'rt-card rt-ord' + (' rt-ord--sib' if o.get('siblings') else '')" draggable="true" t-att-data-order="o['id']" data-from="0" t-att-data-search="o['search']" t-att-data-partner="o.get('partner_id')">
                 <span class="rt-grip" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg></span>
-                <span class="rt-ord__txt"><b t-esc="o['client']"/>
-                  <span t-if="o.get('address')" class="rt-meta rt-addr" t-esc="o['address']" t-att-title="o['address']"/>
-                  <span class="rt-meta" t-esc="o['meta']"/>
-                  <span t-if="o['notice']" class="rt-notice" t-esc="o['notice']"/>
-                  <span t-if="o['chips']" class="rt-chips"><span t-foreach="o['chips']" t-as="c" t-att-class="'dn-chip' + (' dn-chip--%s' % c[1] if c[1] else '')" t-esc="c[0]"/></span></span>
-                <b class="dn-num rt-amt" t-esc="o['amount']"/>
+                <div class="rt-card__top"><b class="rt-card__name" t-esc="o['client']"/>
                 <details class="rt-menu">
                   <summary class="rt-ib rt-ib--sm" t-att-aria-label="'Mover %s a…' % o['name']" title="Mover a…">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg></summary>
@@ -127,7 +127,13 @@
                     <a role="menuitem" t-att-href="'/deposito/entrega/%s' % o['id']">Entregar en el depósito</a>
                     <a role="menuitem" t-att-href="'/report/pdf/distri_pedido.remito_pedido_documento/%s' % o['id']" target="_blank" rel="noopener">Imprimir remito</a>
                   </div>
-                </details>
+                </details></div>
+                <span t-if="o.get('address')" class="rt-meta rt-addr" t-esc="o['address']" t-att-title="o['address']"/>
+                <span class="rt-card__foot">
+                  <span class="rt-meta rt-bits"><t t-foreach="o.get('meta_bits') or [o['meta']]" t-as="bit"><t t-if="not bit_first"> · </t><span t-esc="bit"/></t></span>
+                  <b class="dn-num rt-amt" t-esc="o['amount']"/></span>
+                <span t-if="o['notice']" class="rt-notice" t-esc="o['notice']"/>
+                <span t-if="o['chips']" class="rt-chips"><span t-foreach="o['chips']" t-as="c" t-att-class="'dn-chip' + (' dn-chip--%s' % c[1] if c[1] else '')" t-esc="c[0]"/></span>
               </div>
             </t>
           </div>
@@ -200,15 +206,11 @@
           <button type="button" class="rt-btn rt-btn--ghost rt-btn--sm" data-rt-fix="" t-att-data-route="c['id']">Dejar fijos</button>
         </div>
         <ol t-att-class="'rt-stops' + (' rt-drop' if c['editable'] else '')" t-att-data-drop="c['id'] if c['editable'] else None">
-          <li t-foreach="c['stops']" t-as="s" t-att-class="'rt-stop' + ('' if s['movable'] else ' rt-stop--fixed') + (' rt-stop--auto' if s.get('auto') else '')"
+          <li t-foreach="c['stops']" t-as="s" t-att-class="'rt-card rt-stop' + ('' if s['movable'] else ' rt-stop--fixed') + (' rt-stop--auto' if s.get('auto') else '')"
               t-att-draggable="'true' if c['draft'] and s['movable'] else None"
               t-att-data-stop="s['id']" t-att-data-order="s['order_id']" t-att-data-from="c['id']">
             <span t-if="c['draft'] and s['movable']" class="rt-grip" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg></span>
-            <span class="rt-stop__txt"><b><t t-if="s.get('auto')"><span class="rt-auto" title="Preasignado automáticamente: movelo o dejalo fijo">auto</span> </t><t t-esc="s['client']"/></b>
-              <span t-if="s.get('address')" class="rt-meta rt-addr" t-esc="s['address']"/>
-              <span class="rt-meta" t-esc="s['meta']"/>
-              <span t-if="s['chip'][0]" class="rt-chips"><span t-att-class="'dn-chip' + (' dn-chip--%s' % s['chip'][1] if s['chip'][1] else '')" t-esc="s['chip'][0]"/></span></span>
-            <span class="dn-num rt-amt rt-amt--sm" t-esc="s['amount']"/>
+            <div class="rt-card__top"><b class="rt-card__name"><t t-if="s.get('auto')"><span class="rt-auto" title="Preasignado automáticamente: movelo o dejalo fijo">auto</span> </t><t t-esc="s['client']"/></b>
             <details t-if="c['draft']" class="rt-menu">
               <summary class="rt-ib rt-ib--sm" t-att-aria-label="'Opciones de %s' % s['order']" title="Mover a…">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg></summary>
@@ -222,7 +224,13 @@
                 <span t-else="" class="rt-mut">Ya está tildado en la carga: para moverlo, que lo destilden primero.</span>
                 <a role="menuitem" t-att-href="'/report/pdf/distri_pedido.remito_pedido_documento/%s' % s['order_id']" target="_blank" rel="noopener">Imprimir remito</a>
               </div>
-            </details>
+            </details></div>
+            <span t-if="s.get('address')" class="rt-meta rt-addr" t-esc="s['address']" t-att-title="s['address']"/>
+            <span class="rt-card__foot">
+              <span class="rt-meta rt-bits"><t t-foreach="s.get('meta_bits') or [s['meta']]" t-as="bit"><t t-if="not bit_first"> · </t><span t-esc="bit"/></t></span>
+              <span class="dn-num rt-amt" t-esc="s['amount']"/></span>
+            <span t-if="s.get('notice')" class="rt-notice" t-esc="s['notice']"/>
+            <span t-if="s['chip'][0]" class="rt-chips"><span t-att-class="'dn-chip' + (' dn-chip--%s' % s['chip'][1] if s['chip'][1] else '')" t-esc="s['chip'][0]"/></span>
           </li>
           <li t-if="not c['stops'] and c['editable']" class="rt-empty rt-empty--drop">
             <b>Sin pedidos todavía</b>

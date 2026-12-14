@@ -69,23 +69,55 @@
 .rt-drop{display:flex;flex-direction:column;gap:8px;min-height:56px;border-radius:10px;transition:background .15s}
 .rt-drop.rt-over{background:var(--dn-green-bg);outline:2px dashed var(--dn-primary);outline-offset:2px}
 .rt-group{display:flex;flex-direction:column;gap:8px}
-.rt-ord{display:flex;align-items:center;gap:10px;padding:10px 8px 10px 10px;border:1px solid var(--dn-line);border-radius:10px;
-  background:#fff;cursor:grab;position:relative}
-.rt-ord:hover{border-color:var(--dn-input)}
-.rt-ord--held{background:var(--dn-amber-bg);border-color:var(--dn-amber-line);color:var(--dn-amber-text);cursor:default}
-.rt-ord__txt,.rt-stop__txt{flex:1;min-width:0;display:flex;flex-direction:column;overflow-wrap:anywhere}
 .rt-meta{font-size:13px;color:var(--dn-muted)}
-.rt-ord--held .rt-meta{color:var(--dn-amber-text)}
 .rt-notice{font-size:13px;color:var(--dn-amber-text)}
 /* 19.0.1.119.0: the customer's address, one line, and its orders side by side */
 /* 19.0.1.129.113: the address is never cut, it wraps */
 .rt-addr{white-space:normal;overflow-wrap:anywhere}
-.rt-ord--sib{border-left:4px solid var(--dn-navy-2)}
 .rt-chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:2px}
 .rt-chips .dn-chip{min-height:22px;font-size:12px}
 .rt-amt{white-space:nowrap}
-.rt-amt--sm{font-size:14px}
 .rt-grip{color:var(--dn-muted);display:flex;flex:none}
+
+/* 19.0.1.129.117: the order card, one layout for the depot and the routes,
+   at every width. The owner found the old cards cramped and half empty: the
+   grip, the text, the amount and the menu sat side by side in one row, so
+   on a 240 px card the text column was ~80 px wide and broke every two
+   words while the rest stayed white. Now the text takes the whole card:
+     customer (strong) .................. [menu]
+     address
+     S00527 · 2 bultos · armado 16:23   $ 584.280
+     warning line, chips
+   The grip sits in the left gutter (top-aligned with the customer), the
+   menu is a quiet icon button that does not add height. Spacing on the
+   4/8 px grid; colour only for meaning (held, «auto», warnings). */
+.rt-card{position:relative;display:flex;flex-direction:column;gap:2px;min-width:0;padding:10px 8px 10px 28px;
+  background:#fff;border:1px solid var(--dn-line);border-radius:10px;box-shadow:0 1px 2px rgba(16,36,63,.06);
+  line-height:1.35;transition:border-color .12s,box-shadow .12s}
+.rt-card[draggable=true]{cursor:grab}
+.rt-card[draggable=true]:hover{border-color:var(--dn-input);box-shadow:var(--dn-shadow)}
+.rt-card[draggable=true]:active{cursor:grabbing}
+.rt-card>.rt-grip{position:absolute;left:7px;top:13px;color:var(--dn-input)}
+.rt-card:hover>.rt-grip{color:var(--dn-muted)}
+.rt-card__top{display:flex;align-items:flex-start;gap:8px;min-width:0}
+.rt-card__name{flex:1 1 auto;min-width:0;font-size:16px;font-weight:800;line-height:1.3;color:var(--dn-ink);
+  overflow-wrap:anywhere;padding-top:1px}
+.rt-card .rt-menu{margin:-5px -2px -5px 0}
+.rt-card .rt-ib--sm{width:32px;height:32px;border-color:transparent;background:transparent;color:var(--dn-muted)}
+.rt-card .rt-ib--sm:hover,.rt-card .rt-menu[open]>.rt-ib--sm{background:var(--dn-tint);color:var(--dn-navy)}
+.rt-card .rt-addr{font-size:14px;color:var(--dn-muted)}
+.rt-card__foot{display:flex;align-items:baseline;gap:4px 12px;min-width:0}
+.rt-bits{flex:1 1 auto;min-width:0;font-size:14px;color:var(--dn-muted)}
+.rt-bits>span{white-space:nowrap}
+.rt-bits>span:first-child{color:var(--dn-ink);font-weight:600}
+.rt-card .rt-amt{flex:none;margin-left:auto;font-size:16px;font-weight:800;color:var(--dn-ink)}
+.rt-card>.rt-notice{align-self:flex-start;margin-top:4px;padding:2px 8px;border-radius:6px;background:var(--dn-amber-bg);
+  font-weight:600}
+.rt-card>.rt-chips{margin-top:4px}
+.rt-ord--held{background:var(--dn-amber-bg);border-color:var(--dn-amber-line);box-shadow:none;cursor:default}
+.rt-ord--held>.rt-grip,.rt-ord--held .rt-card__name,.rt-ord--held .rt-meta,.rt-ord--held .rt-amt{color:var(--dn-amber-text)}
+.rt-ord--sib{border-left:4px solid var(--dn-navy-2);padding-left:25px}
+.rt-ord--sib>.rt-grip{left:4px}
 .rt-dragging{opacity:.45}
 .rt-ph{height:4px;border-radius:2px;background:var(--dn-primary);margin:-2px 0}
 
@@ -106,12 +138,7 @@
 .rt-driver{display:flex;flex-direction:column;gap:4px}
 .rt-kpis{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:14px}
 .rt-prints{display:flex;flex-wrap:wrap;gap:8px}
-.rt-stops{list-style:none;margin:0;padding:0;gap:0}
-.rt-stop{display:flex;align-items:center;gap:8px;padding:8px 4px;border-bottom:1px solid var(--dn-tint);background:#fff}
-.rt-stop[draggable=true]{cursor:grab}
-.rt-stop--fixed .rt-stop__txt b{color:var(--dn-ink)}
-.rt-stop .dn-chip{min-height:22px;font-size:12px}
-.rt-stop__txt b{font-size:14px}
+.rt-stops{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
 .rt-n{width:28px;height:28px;border-radius:14px;background:var(--dn-navy);color:#fff;font-size:13px;font-weight:800;display:flex;
   align-items:center;justify-content:center;flex:none}
 .rt-stop.rt-new-stop{background:var(--dn-green-bg)}
@@ -157,7 +184,8 @@
 .rt-pre__txt .rt-mut{font-size:13px}
 .rt-auto{display:inline-block;padding:0 6px;border-radius:6px;border:1px dashed var(--dn-navy-2);color:var(--dn-navy-2);
   font-size:11px;font-weight:700;line-height:18px;vertical-align:1px;text-transform:uppercase;letter-spacing:.6px}
-.rt-stop--auto{border-left:3px dashed var(--dn-navy-2)}
+.rt-stop--auto{border-left:3px dashed var(--dn-navy-2);padding-left:26px}
+.rt-stop--auto>.rt-grip{left:5px}
 .rt-auto-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;color:var(--dn-muted)}
 .rt-zone-lbl{font-size:13px;font-weight:800;color:var(--dn-green-text)}
 
@@ -173,14 +201,11 @@
   .rt-depot>.rt-inp{flex:0 1 280px}
   .rt-depot>.rt-zf{flex:1 1 auto}
   .rt-depot>.rt-drop,.rt-depot>.rt-small{flex:1 0 100%}
-  .rt-group{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px}
+  .rt-group{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:8px}
   .rt-group>.rt-lbl{grid-column:1/-1}
   .rt-depot>.rt-pre{flex:1 0 100%}
   .rt-group[hidden]{display:none}
-  .rt-ord{align-items:flex-start;flex-wrap:wrap;padding:8px}
   .rt-ord[hidden]{display:none}
-  .rt-ord .rt-ord__txt{flex:1 1 0}
-  .rt-ord .rt-amt{font-size:14px}
 
   /* route bands: one header line, then the cards */
   .rt-routes{display:flex;flex-direction:column;gap:12px}
@@ -195,20 +220,9 @@
   .rt-col>.rt-stops{order:7}
   .rt-col>.rt-left,.rt-col>.rt-note,.rt-col>.rt-small,.rt-col>.rt-zones{order:8}
   .rt-col>.rt-twin,.rt-col>.rt-sib,.rt-col>.rt-auto-row{order:6}
-  .rt-stops>.rt-stop--auto{border-left:3px dashed var(--dn-navy-2)}
 
-  /* compact stop cards: the customer, the whole address and the order line
-     (nothing cut), the menu at its right, the amount and state below */
-  .rt-col>.rt-stops{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px}
-  .rt-stops>.rt-stop{flex-wrap:wrap;align-items:flex-start;gap:2px 6px;padding:8px 6px 8px 10px;
-    border:1px solid var(--dn-line);border-radius:10px;min-width:0}
-  .rt-stops>.rt-stop[draggable=true]:hover{border-color:var(--dn-input)}
-  .rt-stops>.rt-stop>.rt-grip{display:none}
-  .rt-stops>.rt-stop>.rt-stop__txt{order:1;flex:1 1 0;line-height:1.3}
-  .rt-stops>.rt-stop>.rt-menu{order:2}
-  .rt-stops>.rt-stop>.rt-menu .rt-ib--sm{width:32px;height:32px}
-  .rt-stops>.rt-stop>.rt-amt{order:3;flex:1 0 100%;text-align:right;font-size:13px}
-  .rt-stop__txt>.rt-meta{font-size:12.5px}
+  /* 19.0.1.129.117: the stops are the same cards as the depot, same grid */
+  .rt-col>.rt-stops{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:8px}
   .rt-stops>.rt-empty--drop{grid-column:1/-1}
 }
 
@@ -221,6 +235,8 @@
 }
 @media (max-width:640px){
   .rt-nav{display:none}
+  .rt-card .rt-ib--sm{width:36px;height:36px}
+  .rt-card .rt-menu{margin:-7px -4px -7px 0}
   .rt-routes{grid-template-columns:1fr}
   .rt-pop{position:fixed;left:16px;right:16px;top:auto;bottom:16px;width:auto}
 }

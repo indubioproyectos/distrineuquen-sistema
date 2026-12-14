@@ -739,6 +739,9 @@ class DistriRoutePlanning(models.Model):
             "address": self._planning_address(o.partner_shipping_id or o.partner_id),
             "siblings": 0,
             "meta": " · ".join(b for b in bits if b),
+            # 19.0.1.129.117: the same pieces apart, so the card lays them
+            # out in its meta row and wraps only between them
+            "meta_bits": [b for b in bits if b],
             "amount": _money(o._distri_amount_to_collect()),
             "parcels": o.distri_bultos,
             "notice": notice,
@@ -776,6 +779,10 @@ class DistriRoutePlanning(models.Model):
                 "meta": " · ".join(b for b in (
                     stop.order_id.name, parcels_text(stop.parcels),
                     stop.customer_notice or "") if b),
+                # 19.0.1.129.117: the card shows the order and its parcels in
+                # the meta row and the customer's notice as a warning line
+                "meta_bits": [b for b in (stop.order_id.name, parcels_text(stop.parcels)) if b],
+                "notice": stop.customer_notice or "",
                 "amount": _money(stop.order_amount),
                 "chip": (text, kind),
                 "movable": editable and not (stop.loaded or stop.dispatch_checked),
