@@ -149,8 +149,7 @@
    the band on top, its orders in the same wrapping grid, dragged down into
    the routes. Below 1024 px nothing changes. */
 /* 19.0.1.129.115: the automatic pre-assignment: «Pausa» / «Reanudar», the
-   «auto» mark of a pre-assigned order, the zone of a zone route and the
-   «Plottier – Senillosa» block */
+   «auto» mark of a pre-assigned order and the zone (or town) of its routes */
 .rt-pre{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px 12px;border-radius:10px;
   background:var(--dn-green-bg);border:1px solid var(--dn-line)}
 .rt-pre--paused{background:var(--dn-amber-bg);border-color:var(--dn-amber-line)}
@@ -161,10 +160,6 @@
 .rt-stop--auto{border-left:3px dashed var(--dn-navy-2)}
 .rt-auto-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;color:var(--dn-muted)}
 .rt-zone-lbl{font-size:13px;font-weight:800;color:var(--dn-green-text)}
-.rt-block{display:flex;align-items:center;gap:8px;padding:8px 8px 8px 12px;border:1px dashed var(--dn-navy-2);
-  border-radius:10px;background:var(--dn-info-bg)}
-.rt-block[draggable=true]{cursor:grab}
-.rt-block__txt{flex:1;display:flex;flex-direction:column;min-width:0}
 
 @media (min-width:1024px){
   .rt-wrap{max-width:none}
@@ -179,7 +174,7 @@
   .rt-depot>.rt-zf{flex:1 1 auto}
   .rt-depot>.rt-drop,.rt-depot>.rt-small{flex:1 0 100%}
   .rt-group{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px}
-  .rt-group>.rt-lbl,.rt-group>.rt-block{grid-column:1/-1}
+  .rt-group>.rt-lbl{grid-column:1/-1}
   .rt-depot>.rt-pre{flex:1 0 100%}
   .rt-group[hidden]{display:none}
   .rt-ord{align-items:flex-start;flex-wrap:wrap;padding:8px}

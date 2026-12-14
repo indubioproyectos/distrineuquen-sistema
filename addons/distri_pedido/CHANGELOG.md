@@ -2797,13 +2797,30 @@ trip, the previous trip's driver, changeable). The Fiorino
 «simon») never takes more than 84 bultos on a trip: the pending orders  
 closest to the line go to the other zone. No driver preferences: zones are  
 routes; the dispatcher assigns the drivers as before.  
-(4) **What waits in «Sin ruta · depósito»:** other towns, orders without a  
-usable point (confirmed or to confirm), orders packed on another day.  
-Parcels go to the ETON terminal (`distri_pedido.ruta_terminal_eton`): that  
-is their point and all of a route's parcels are one stop. **Plottier –  
-Senillosa**: one block in the depot column, with its orders and bultos,  
-dragged whole to a route («Mover todo a…» too, POST /rutas/accion/bloque)  
-or card by card; the rule never places it.  
+(4) **Town routes** (owner, 14/12): Centenario falls into a «Centenario»  
+route, Plottier and Senillosa together into one «Plottier – Senillosa»  
+route (distri_preassign_zone `centenario` / `plottier_senillosa`). No line  
+and no balance; by the order's zone (`_distri_route_zone`), no point  
+needed. Only on the town's delivery day (distri.zona days, `reparte_el` with  
+Argentina's weekday; Plottier – Senillosa when either delivers): on other  
+days they wait in the depot. Not only orders packed today: one packed  
+earlier in the week falls on the delivery day. Same mechanics as the zone  
+routes (one route per group and trip, a new route for the next trip with  
+the previous trip's driver, «auto», «Dejar fijo», «Pausa», never manual or  
+returned orders); on the Fiorino an order over 84 starts the group's next  
+trip, never a Neuquén zone. Neuquén orders are never added to a town route  
+(the dispatcher drags the ones on the way, which pins them) and town  
+routes never count for the zones' balance. On a delivery day the board  
+also schedules a recompute when it sees town orders still in the depot  
+(page load or its 15 s refresh), so earlier-packed ones fall without a new  
+packed order; no cron (práctica keeps every cron off). This replaces the  
+«Plottier – Senillosa» depot block of the first draft.  
+**What waits in «Sin ruta · depósito»:** the parcel towns (Zapala, Cutral  
+Có, Catriel…), Neuquén orders without a usable point (confirmed or to  
+confirm) or packed on another day, town orders on a day their town does  
+not deliver. Parcels go to the ETON terminal  
+(`distri_pedido.ruta_terminal_eton`): that is their point, they ride a  
+Neuquén zone route and all of a route's parcels are one stop.  
 (5) **«Pausa» / «Reanudar»**, one global button at the top of the depot  
 column (`distri_pedido.preasignacion_pausa`): paused, nothing is recomputed  
 or moved and newly packed orders wait in the depot as before; «Reanudar»  
@@ -2815,6 +2832,8 @@ app. The «Waze» button of 129.114 next to «Cómo llegar», its URL builder
 and «Ver las próximas paradas en Google Maps» are unchanged.  
 No migration (new columns only). Tests: test_v129_115_preasignacion (the  
 rule against regla.js, the zone routes, band, Fiorino limit and next trip,  
-hysteresis, manual and departed orders, pause/resume, Plottier – Senillosa,  
-parcels, the trigger and the flag); test_v129_114_ruta_sugerida and  
+hysteresis, manual and departed orders, pause/resume, parcels, the trigger  
+and the flag; the town routes: Centenario, Plottier – Senillosa together,  
+next trip and Fiorino limit, a departed route, pause and manual pin,  
+weekday gating and the board trigger, orders packed earlier in the week); test_v129_114_ruta_sugerida and  
 test_v129_105_ubicaciones (no `waze` any more).

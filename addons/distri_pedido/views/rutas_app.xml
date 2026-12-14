@@ -98,22 +98,8 @@
       </div>
       <div class="rt-drop rt-drop--depot" data-drop="0" aria-label="Sin ruta · depósito">
         <t t-foreach="b['groups']" t-as="g">
-          <div t-att-class="'rt-group' + (' rt-group--block' if g.get('block') else '')" t-att-data-zona="g['id']">
-            <span t-if="not g.get('block')" class="rt-lbl"><t t-esc="g['name']"/> · <t t-esc="len(g['orders'])"/></span>
-            <!-- 19.0.1.129.115: «Plottier – Senillosa» travel together: drag the block whole (or card by card) -->
-            <div t-else="" class="rt-block" t-att-draggable="'true' if g.get('order_ids') else None" t-att-data-block="g.get('order_ids') or None" data-from="0">
-              <span class="rt-block__txt"><b t-esc="g['name']"/>
-                <span class="rt-meta dn-num"><t t-esc="len(g['orders'])"/> <t t-esc="'pedido' if len(g['orders']) == 1 else 'pedidos'"/> · <t t-esc="g['parcels_text']"/></span></span>
-              <details t-if="g.get('order_ids')" class="rt-menu">
-                <summary class="rt-ib rt-ib--sm" t-att-aria-label="'Mover %s a…' % g['name']" title="Mover todo a…">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg></summary>
-                <div class="rt-menu__list" role="menu">
-                  <span class="rt-lbl">Mover todo a…</span>
-                  <button t-foreach="b['targets']" t-as="t" type="button" role="menuitem" t-att-data-rt-block-move="t['id']" t-att-data-orders="g['order_ids']" t-esc="t['label']"/>
-                  <span t-if="not b['targets']" class="rt-mut">No hay rutas abiertas: creá una con «Nueva ruta».</span>
-                </div>
-              </details>
-            </div>
+          <div class="rt-group" t-att-data-zona="g['id']">
+            <span class="rt-lbl"><t t-esc="g['name']"/> · <t t-esc="len(g['orders'])"/></span>
             <t t-foreach="g['orders']" t-as="o">
               <div t-if="o['held']" t-att-class="'rt-ord rt-ord--held' + (' rt-ord--sib' if o.get('siblings') else '')" t-att-data-search="o['search']" t-att-data-partner="o.get('partner_id')">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>

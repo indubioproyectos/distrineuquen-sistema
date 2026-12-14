@@ -26,13 +26,27 @@ below runs and the planning board is the one of 19.0.1.129.114.
   in `distri_pedido.preasignacion_fiorino`) never takes more than
   `…_fiorino_bultos` (84) on a trip: the pending orders closest to the line
   go to the other zone.
-- Other towns, orders without a usable point (confirmed or to confirm) and
-  orders whose customer is not assigned yet wait in «Sin ruta · depósito» as
-  before. Parcels (encomiendas) go to the ETON terminal: their point is the
-  terminal and all the parcels of a route are one stop.
-- Plottier and Senillosa go together: one «Plottier – Senillosa» block in
-  the depot column, that the dispatcher drags whole to a route (or card by
-  card). The rule never places it.
+- The delivery towns fall too, into routes of their own, with no line and
+  no balance (owner, 14/12): Centenario into a «Centenario» route, Plottier
+  and Senillosa together into one «Plottier – Senillosa» route. By the
+  order's zone (`_distri_route_zone`), no point needed. Only on the town's
+  delivery day (distri.zona `reparte_el`, Argentina's weekday; Plottier –
+  Senillosa when either delivers: Thursdays, Centenario Fridays); on other
+  days they wait in the depot. Not only orders packed today: one packed
+  earlier in the week falls on the delivery day. Same mechanics as the zone
+  routes: one route per group and trip, a new route (next trip, the
+  previous trip's driver) once it left or its load was checked, the «auto»
+  mark, «Dejar fijo», «Pausa», never a manual or returned order. On the
+  Fiorino an order over its limit starts the group's next trip, never a
+  Neuquén zone. Neuquén orders are never added to a town route (the
+  dispatcher drags the ones on the way, which pins them) and town routes
+  never count for the Neuquén zones' balance.
+- Other towns (the parcel ones: Zapala, Cutral Có, Catriel…), Neuquén
+  orders without a usable point (confirmed or to confirm) and orders whose
+  customer is not assigned yet wait in «Sin ruta · depósito» as before.
+  Parcels (encomiendas) go to the ETON terminal: their point is the
+  terminal, they ride a Neuquén zone route and all the parcels of a route
+  are one stop.
 - «Pausa» / «Reanudar» (`distri_pedido.preasignacion_pausa`), one global
   button on the board: paused, nothing is recomputed or moved and newly
   packed orders wait in the depot, as before the feature; «Reanudar»
@@ -40,7 +54,11 @@ below runs and the planning board is the one of 19.0.1.129.114.
 
 The recompute runs after the packer's transaction commits (postcommit, its
 own cursor, one at a time per database), so finishing a package never waits
-for it nor fails because of it.
+for it nor fails because of it. On a town's delivery day the board also
+schedules one when it sees town orders still in the depot (page load or its
+15 s refresh), so the ones packed earlier in the week fall without a new
+packed order. No cron: práctica keeps every cron off, and the board is
+where the dispatcher looks anyway.
 """
 import logging
 import unicodedata
@@ -50,7 +68,7 @@ from odoo.exceptions import UserError, ValidationError
 from odoo.modules.registry import Registry
 
 from . import preasignacion_regla as regla
-from .planificacion import check_planner, parcels_text
+from .planificacion import check_planner
 from .reparto import TRIPS
 from .reparto_cliente import today_ar
 from .ruta_sugerida import DEFAULT_DEPOT, DEFAULT_ETON, PARAM_DEPOT, PARAM_ETON, _point_param
@@ -77,11 +95,12 @@ NUMBER_PARAMS = {
     "deadband": ("distri_pedido.preasignacion_banda_pedido_km", 0, 10),
 }
 USABLE = ("confirmada", "a_confirmar")
-ZONES = [("a", "Zona A"), ("b", "Zona B")]
-ZONE_LABELS = {"a": "Zona A · oeste y norte", "b": "Zona B · centro y este"}
-TOGETHER = ("plottier", "senillosa")
-BLOCK_ID = "plottier-senillosa"
-BLOCK_NAME = "Plottier – Senillosa"
+ZONES = [("a", "Zona A"), ("b", "Zona B"), ("centenario", "Centenario"),
+         ("plottier_senillosa", "Plottier – Senillosa")]
+ZONE_LABELS = {"a": "Zona A · oeste y norte", "b": "Zona B · centro y este",
+               "centenario": "Centenario", "plottier_senillosa": "Plottier – Senillosa"}
+# the towns with a route of their own (no line, no balance): group -> zone names
+TOWNS = {"centenario": ("centenario",), "plottier_senillosa": ("plottier", "senillosa")}
 LOCK_KEY = "distri_pedido.preasignacion"
 
 
@@ -277,6 +296,9 @@ class DistriRoutePreassign(models.Model):
         day = today_ar()
         params = preassign_params(env)
         depot, eton = Route._preassign_depot_eton()
+        free = Route._preassign_free(company)
+        changed = Route._preassign_towns(day, company, free)
+        free = free.filtered(lambda o: Route._preassign_packed_today(o, day))
 
         lanes = Route._preassign_lane_routes(day, company)
         open_routes = {}
@@ -309,13 +331,8 @@ class DistriRoutePreassign(models.Model):
                             item.update(kind="pending", proj=proj)
                             info[order.id] = {"order": order, "stop": stop}
                     items.append(item)
-        free, _held = Route._planning_depot_orders()
-        left = env["distri.route.left.order"].sudo().search([("order_id", "in", free.ids)]).order_id
         for order in free:
-            if (order.distri_preassign_manual or order.distri_stop_ids or order in left
-                    or order.company_id != company
-                    or not Route._preassign_packed_today(order, day)
-                    or not Route._preassign_city(order)):
+            if order.distri_stop_ids or not Route._preassign_city(order):
                 continue
             proj = proj_of(order)
             if proj is None:
@@ -325,7 +342,7 @@ class DistriRoutePreassign(models.Model):
                           "kind": "pending", "proj": proj})
             info[order.id] = {"order": order, "stop": None}
         if not info:
-            return 0
+            return changed
         # oldest packed first: ties of the Fiorino's overflow follow it
         fixed = [i for i in items if i["kind"] != "pending"]
         pending = sorted((i for i in items if i["kind"] == "pending"),
@@ -345,7 +362,6 @@ class DistriRoutePreassign(models.Model):
         line, assign = regla.recompute(params, items, line, fiorino)
         assign = self._preassign_keep_customers_together(items, assign, info)
 
-        changed = 0
         for item in pending:
             lane = assign[item["id"]]
             order, stop = info[item["id"]]["order"], info[item["id"]]["stop"]
@@ -372,6 +388,98 @@ class DistriRoutePreassign(models.Model):
         stale = (lanes["a"] | lanes["b"]).filtered(lambda r: r.distri_preassign_line != text)
         if stale:
             stale.write({"distri_preassign_line": text})
+        return changed
+
+    @api.model
+    def _preassign_free(self, company):
+        """The depot orders the rule may place: free, not held, never
+        moved by the dispatcher, never on a route before (an order that came
+        back stays with him), not left at the depot from a route."""
+        free, _held = self.sudo()._planning_depot_orders()
+        left = self.env["distri.route.left.order"].sudo().search(
+            [("order_id", "in", free.ids)]).order_id
+        return free.filtered(lambda o: not (
+            o.distri_preassign_manual or o.distri_stop_ids or o in left
+            or o.company_id != company))
+
+    @api.model
+    def _preassign_town_delivers(self, group, day):
+        """The group's towns deliver that weekday (distri.zona days; for
+        Plottier – Senillosa, either of them)."""
+        names = TOWNS[group]
+        zones = self.env["distri.zona"].sudo().search([]).filtered(
+            lambda z: plain(z.name) in names)
+        return any(z.reparte_el(day.weekday()) for z in zones)
+
+    @api.model
+    def _preassign_town_orders(self, free, day):
+        """{group: orders} of the free town orders whose town delivers
+        today, oldest packed first. Not only the ones packed today: an order
+        packed earlier in the week waits for its delivery day."""
+        groups, delivers = {}, {}
+        for order in free.sorted(lambda o: (o.distri_armado_fin or fields.Datetime.now(), o.id)):
+            group = self._preassign_town_group(order)
+            if not group:
+                continue
+            if group not in delivers:
+                delivers[group] = self._preassign_town_delivers(group, day)
+            if delivers[group]:
+                groups.setdefault(group, []).append(order)
+        return groups
+
+    @api.model
+    def _preassign_town_group(self, order):
+        """«centenario» / «plottier_senillosa» for an order of those towns
+        (by its zone, no point needed), else None. Parcels go to the ETON
+        terminal: never a town route."""
+        if order.distri_encomienda:
+            return None
+        name = plain(order._distri_route_zone().name)
+        return next((g for g, names in TOWNS.items() if name and name in names), None)
+
+    @api.model
+    def _preassign_towns(self, day, company, free):
+        """The towns' own routes: on the town's delivery day each packed
+        order of Centenario, or of Plottier and Senillosa, goes to its
+        group's open route (no line, no balance; Neuquén orders are never
+        added: the dispatcher drags the ones on the way). A route that left (or was controlled) is closed for the
+        rule: the next orders go to a new route (the next trip). On the
+        Fiorino an order that would pass its limit starts a new trip of the
+        same group, never a Neuquén zone. Returns the orders placed."""
+        Route = self.sudo()
+        logins = Route._preassign_fiorino_logins()
+        cap = preassign_params(self.env)["fiorino_ref"]
+        groups = Route._preassign_town_orders(free, day)
+        changed = 0
+        for group, orders in groups.items():
+            routes = Route.search([("kind", "=", "route"), ("date", "=", day),
+                                   ("company_id", "=", company.id),
+                                   ("distri_preassign_zone", "=", group)], order="id")
+            target = routes.filtered(lambda r: r._planning_editable())[-1:]
+
+            def open_load(route):
+                return sum(s.order_id.distri_bultos for s in route.stop_ids
+                           if not (s.state == "not_delivered" and s.unloaded))
+            for order in orders:
+                if not target:
+                    target = Route._preassign_new_route(group, day, routes[-1:])
+                    routes |= target
+                elif (target.driver_id and (target.driver_id.login or "").lower() in logins
+                      and target.stop_ids
+                      and open_load(target) + order.distri_bultos > cap):
+                    # the Fiorino is full: the group's next trip
+                    target = Route._preassign_new_route(group, day, target)
+                    routes |= target
+                try:
+                    with self.env.cr.savepoint():
+                        if not target._planning_can_take(order):
+                            continue
+                        target._add_orders(order).distri_preassigned = True
+                        order.message_post(body="Preasignación automática: va en la %s (%s)." % (
+                            target._planning_title(), ZONE_LABELS[group]))
+                    changed += 1
+                except (UserError, ValidationError) as exc:
+                    _logger.info("preasignación: %s stays in the depot: %s", order.name, exc)
         return changed
 
     @api.model
@@ -438,57 +546,18 @@ class DistriRoutePreassign(models.Model):
         return len(stops)
 
     @api.model
-    def planning_move_block(self, orders, target):
-        """The «Plottier – Senillosa» block (or any set of depot cards) to a
-        route, each order through the planning move. Returns (moved,
-        refused names)."""
-        check_planner(self.env)
-        moved, refused = self.env["sale.order"], []
-        for order in orders:
-            if order in moved:
-                continue
-            try:
-                with self.env.cr.savepoint():
-                    _new, others = self._planning_move_group(order, target)
-                moved |= order | others
-            except (UserError, ValidationError):
-                refused.append(order.name)
-        return moved, refused
-
-    @api.model
     def _planning_board(self, day=None):
         board = super()._planning_board(day)
         on = preassign_on(self.env)
-        board["preassign"] = {"on": on, "paused": on and preassign_paused(self.env),
-                              "today": board["day"] == today_ar()}
-        if on:
-            board["groups"] = self._preassign_merge_block(board["groups"])
+        paused = on and preassign_paused(self.env)
+        board["preassign"] = {"on": on, "paused": paused, "today": board["day"] == today_ar()}
+        if on and not paused and board["day"] == today_ar() and self._preassign_town_orders(
+                self._preassign_free(self.env.company), board["day"]):
+            # a town's delivery day: its orders packed earlier in the week
+            # fall without waiting for a new packed order (the board
+            # refreshes every 15 s, so they show at the next refresh)
+            self._preassign_schedule(self.env.company.ids)
         return board
-
-    @api.model
-    def _preassign_merge_block(self, groups):
-        """Plottier and Senillosa: one block of the depot column."""
-        together = [g for g in groups if plain(g["name"]) in TOGETHER]
-        if not together:
-            return groups
-        block = {"id": BLOCK_ID, "name": BLOCK_NAME, "orders": [], "parcels": 0,
-                 "sort": together[0]["sort"], "block": True}
-        for g in together:
-            block["orders"] += g["orders"]
-            block["parcels"] += g["parcels"]
-        from .despacho import alpha_key
-        block["orders"].sort(key=lambda c: (alpha_key(c["client"]), c["partner_id"], c["id"]))
-        block["order_ids"] = ",".join(str(c["id"]) for c in block["orders"] if not c["held"])
-        block["parcels_text"] = parcels_text(block["parcels"])
-        out, placed = [], False
-        for g in groups:
-            if g in together:
-                if not placed:
-                    out.append(block)
-                    placed = True
-                continue
-            out.append(g)
-        return out
 
     def _planning_column(self, zones_all):
         column = super()._planning_column(zones_all)

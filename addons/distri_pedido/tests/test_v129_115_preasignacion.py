@@ -22,6 +22,7 @@ from odoo.addons.distri_pedido.models.reparto_cliente import today_ar
 from odoo.addons.distri_pedido.tests.test_v110_planificacion import PlanningMixin
 
 P = dict(regla.DEFAULT_PARAMS)
+DAYS = ("dia_lunes", "dia_martes", "dia_miercoles", "dia_jueves", "dia_viernes", "dia_sabado")
 
 
 def item(i, proj=0.0, bultos=2, lane=None, kind="pending", parcel=False):
@@ -135,6 +136,10 @@ class TestPreasignacion(PlanningMixin, TransactionCase):
         cls.city = cls.env.ref("distri_pedido.zona_neuquen")
         if not Zone.zona_de_ciudad("Senillosa"):
             Zone.create({"name": "Senillosa"})
+        cls.towns = Zone.search([]).filtered(
+            lambda z: pre.plain(z.name) in ("centenario", "plottier", "senillosa"))
+        # no town delivers unless a test says so (whatever weekday it runs)
+        cls.towns.write({campo: False for campo in DAYS})
         cls.Route = cls.env["distri.route"]
         cls.depot, cls.eton = cls.Route._preassign_depot_eton()
         cls.n = 0
@@ -164,6 +169,12 @@ class TestPreasignacion(PlanningMixin, TransactionCase):
 
     def _run(self):
         return self.Route._preassign_run()
+
+    def _delivers_today(self, *names):
+        """Today is a delivery day of these towns (all six weekdays on)."""
+        zones = self.towns.filtered(lambda z: pre.plain(z.name) in names)
+        self.assertEqual(len(zones), len(names))
+        zones.write({campo: True for campo in DAYS})
 
     def _stop(self, order):
         return self.Route._planning_active_stops(order)
@@ -295,29 +306,138 @@ class TestPreasignacion(PlanningMixin, TransactionCase):
         self.assertEqual(Planner.planning_preassign_pause(False), 2, "«Reanudar» recomputes")
         self.assertEqual([self._lane(o) for o in waiting], ["b", "b"])
 
-    def test_plottier_senillosa_block(self):
+    def test_centenario_falls_into_its_route(self):
+        self._delivers_today("centenario")
+        order = self._packed(None, city="Centenario", point=False)  # no point needed
+        west = self._packed(4.0)
+        self._run()
+        route = self._stop(order).route_id
+        self.assertEqual((route.distri_preassign_zone, self._stop(order).distri_preassigned),
+                         ("centenario", True))
+        self.assertEqual(self._lane(west), "a")
+        self.assertNotIn(route, self._lanes()["a"] | self._lanes()["b"],
+                         "a town route never counts for the Neuquén zones")
+        col = next(c for c in self.Route._planning_board()["columns"] if c["id"] == route.id)
+        self.assertEqual((col["zone_label"], col["auto_count"]), ("Centenario", 1))
+        # a second order goes to the same route
+        other = self._packed(None, city="Centenario", point=False)
+        self._run()
+        self.assertEqual(self._stop(other).route_id, route)
+
+    def test_plottier_and_senillosa_share_a_route(self):
+        self._delivers_today("senillosa")  # either town delivering is enough
         plottier = self._packed(5.0, city="Plottier", bultos=3)
         senillosa = self._packed(5.5, city="Senillosa", bultos=4)
         self._run()
-        self.assertEqual((self._lane(plottier), self._lane(senillosa)), ("depot", "depot"),
-                         "the rule never places the block")
+        route = self._stop(plottier).route_id
+        self.assertEqual(route.distri_preassign_zone, "plottier_senillosa")
+        self.assertEqual(self._stop(senillosa).route_id, route)
         groups = self.Route._planning_board()["groups"]
-        block = next(g for g in groups if g["id"] == pre.BLOCK_ID)
-        self.assertEqual(block["name"], "Plottier – Senillosa")
-        # (the copy of production may hold other packed orders of those towns)
-        self.assertLessEqual({plottier.id, senillosa.id}, {c["id"] for c in block["orders"]})
-        self.assertEqual(block["parcels"], sum(c["parcels"] for c in block["orders"]))
-        ids = {int(x) for x in block["order_ids"].split(",")}
-        self.assertLessEqual({plottier.id, senillosa.id}, ids)
-        self.assertFalse([g for g in groups if pre.plain(g["name"]) in pre.TOGETHER])
-        route = self._new_route()
-        moved, refused = self._planner().planning_move_block(plottier | senillosa, route)
-        self.assertEqual((moved, refused), (plottier | senillosa, []))
-        self.assertEqual(route.stop_ids.order_id, plottier | senillosa)
+        self.assertFalse([g for g in groups if g["id"] == "plottier-senillosa"],
+                         "the depot block of the first 129.115 draft is gone")
+
+    def test_town_route_next_trip_and_fiorino(self):
+        self._delivers_today("centenario")
+        first = self._packed(None, city="Centenario", point=False, bultos=30)
+        self._run()
+        route = self._stop(first).route_id
+        route.driver_id = self.other_driver  # in the Fiorino list
+        second = self._packed(None, city="Centenario", point=False, bultos=40)
+        self._run()
+        self.assertEqual(self._stop(second).route_id, route, "70 bultos: it fits")
+        third = self._packed(None, city="Centenario", point=False, bultos=20)
+        self._run()
+        trip2 = self._stop(third).route_id
+        self.assertNotEqual(trip2, route, "over 84: the town's next trip")
+        self.assertEqual((trip2.distri_preassign_zone, trip2.trip, trip2.driver_id),
+                         ("centenario", "2", self.other_driver))
+        self.assertFalse(self._lanes()["a"] | self._lanes()["b"], "never a Neuquén zone")
+        # the first trip leaves: never touched again; trip 2 keeps filling
+        self._on_road(route)
+        fourth = self._packed(None, city="Centenario", point=False, bultos=2)
+        self._run()
+        self.assertEqual(self._stop(fourth).route_id, trip2)
+        self.assertEqual(route.stop_ids.order_id, first | second)
+        # trip 2 leaves too: a new route (no trip left, so no driver)
+        self._on_road(trip2)
+        fifth = self._packed(None, city="Centenario", point=False)
+        self._run()
+        trip3 = self._stop(fifth).route_id
+        self.assertNotIn(trip3, route | trip2)
+        self.assertEqual(trip3.distri_preassign_zone, "centenario")
+
+    def test_town_departed_route_gets_a_new_trip(self):
+        self._delivers_today("plottier")
+        first = self._packed(None, city="Plottier", point=False)
+        self._run()
+        route = self._stop(first).route_id
+        route.driver_id = self.driver
+        self._on_road(route)
+        later = self._packed(None, city="Senillosa", point=False)
+        self._run()
+        new = self._stop(later).route_id
+        self.assertNotEqual(new, route)
+        self.assertEqual((new.distri_preassign_zone, new.trip, new.driver_id),
+                         ("plottier_senillosa", "2", self.driver))
+
+    def test_town_pause_and_manual_pin(self):
+        self._delivers_today("centenario")
+        Planner = self._planner()
+        Planner.planning_preassign_pause(True)
+        waiting = self._packed(None, city="Centenario", point=False)
+        self.assertIsNone(self._run())
+        self.assertEqual(self._lane(waiting), "depot")
+        Planner.planning_preassign_pause(False)
+        route = self._stop(waiting).route_id
+        self.assertEqual(route.distri_preassign_zone, "centenario")
+        # the dispatcher takes it back to the depot, and drags a Neuquén order
+        # «on the way» into the town route: both stay
+        self._move(waiting)
+        on_the_way = self._packed(4.0)
+        self._move(on_the_way, route)
+        for _i in range(2):
+            self._packed(-5.0)
+        self._run()
+        self.assertEqual(self._lane(waiting), "depot")
+        self.assertEqual(self._stop(on_the_way).route_id, route)
+        self.assertFalse(self._stop(on_the_way).distri_preassigned)
+        self.assertEqual(sum(len(r.stop_ids) for r in self._lanes()["b"]), 2)
+
+    def test_town_weekday_gating_and_board_trigger(self):
+        Route = type(self.env["distri.route"])
+        order = self._packed(None, city="Centenario", point=False)
+        self._run()
+        self.assertEqual(self._lane(order), "depot", "Centenario does not deliver today")
+        with patch.object(Route, "_preassign_schedule", autospec=True) as schedule:
+            self.Route._planning_board()
+            self.assertFalse(schedule.called)
+            self._delivers_today("centenario")
+            self.Route._planning_board()
+            self.assertTrue(schedule.called, "a delivery day: the board recomputes")
+            schedule.reset_mock()
+            self.Route._planning_board(fields.Date.add(today_ar(), days=1))
+            self.assertFalse(schedule.called, "only the board of today")
+        self._run()
+        self.assertEqual(self._lane(order), "centenario")
+
+    def test_town_orders_packed_earlier_in_the_week(self):
+        self._delivers_today("plottier", "senillosa")
+        earlier = self._packed(None, city="Plottier", point=False)
+        old_city = self._packed(4.0)
+        back = self._packed(None, city="Senillosa", point=False)
+        three_days = fields.Datetime.subtract(fields.Datetime.now(), days=3)
+        (earlier | old_city | back).sudo().write({"distri_armado_fin": three_days})
+        # «back» came back from a route: it stays with the dispatcher
+        trip = self._route(back, on_road=True)
+        trip.stop_ids.sudo().write({"state": "not_delivered", "unloaded": True})
+        self._run()
+        self.assertEqual(self._lane(earlier), "plottier_senillosa",
+                         "a town order packed earlier falls on the delivery day")
+        self.assertEqual(self._lane(old_city), "depot", "Neuquén: only orders packed today")
+        self.assertFalse(self._stop(back), "a returned order is never auto-assigned")
         # without the feature the board is the one of 129.114
         self.env["ir.config_parameter"].sudo().set_param(pre.PARAM_ON, "0")
-        board = self.Route._planning_board()
-        self.assertFalse(board["preassign"]["on"])
+        self.assertFalse(self.Route._planning_board()["preassign"]["on"])
 
     def test_parcels_go_to_the_terminal(self):
         far = self._packed(None, city="Zapala", point=False)
