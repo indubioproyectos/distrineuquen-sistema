@@ -25,7 +25,9 @@ below runs and the planning board is the one of 19.0.1.129.114.
   the same driver, who can be changed). The Fiorino (drivers whose login is
   in `distri_pedido.preasignacion_fiorino`) never takes more than
   `…_fiorino_bultos` (84) on a trip: the pending orders closest to the line
-  go to the other zone.
+  go to the other zone. A customer's orders travel together; when that
+  would pass the Fiorino's limit the customer's whole pending group goes to
+  the other zone (19.0.1.129.116).
 - The delivery towns fall too, into routes of their own, with no line and
   no balance (owner, 14/12): Centenario into a «Centenario» route, Plottier
   and Senillosa together into one «Plottier – Senillosa» route. By the
@@ -404,7 +406,8 @@ class DistriRoutePreassign(models.Model):
                 break
         fiorino = Route._preassign_fiorino_lane(lanes, open_routes)
         line, assign = regla.recompute(params, items, line, fiorino)
-        assign = self._preassign_keep_customers_together(items, assign, info)
+        assign = self._preassign_keep_customers_together(
+            items, assign, info, fiorino=fiorino, cap=params["fiorino_ref"], line=line)
 
         for item in pending:
             lane = assign[item["id"]]
@@ -527,10 +530,16 @@ class DistriRoutePreassign(models.Model):
         return changed
 
     @api.model
-    def _preassign_keep_customers_together(self, items, assign, info):
+    def _preassign_keep_customers_together(self, items, assign, info, fiorino=None, cap=None,
+                                           line=0.0):
         """A customer's orders travel together (19.0.1.119.0): the pending
         ones follow the customer's order already on a zone trip still at
-        the depot, else the customer's oldest pending one."""
+        the depot, else the customer's oldest pending one.
+
+        19.0.1.129.116 (owner, 14/12: both rules hold): the Fiorino still
+        never takes more than `cap` bultos. When keeping a customer together
+        would pass it, the customer's WHOLE pending group goes to the other
+        zone (`_preassign_fiorino_cap`)."""
         anchor = {}
         for item in items:
             if item["kind"] == "fixed" and item["lane"] in regla.LANES:
@@ -548,6 +557,42 @@ class DistriRoutePreassign(models.Model):
             lane = anchor.get(partner_id) or out[ids[0]]
             for order_id in ids:
                 out[order_id] = lane
+        if fiorino in regla.LANES and cap:
+            out = self._preassign_fiorino_cap(items, out, info, fiorino, cap, line, anchor)
+        return out
+
+    @api.model
+    def _preassign_fiorino_cap(self, items, assign, info, fiorino, cap, line, anchor):
+        """The Fiorino's open trip over `cap` bultos: whole customer groups
+        of pending orders (a generic customer's order alone) go to the other
+        zone until it fits. First the groups with nothing fixed on the
+        Fiorino, closest to the line first; a customer with an order
+        already fixed there only when nothing else is left (then the cap
+        wins: its pending orders travel together on the other zone)."""
+        by_id = {item["id"]: item for item in items}
+        load = sum(item["bultos"] for item in items
+                   if item["kind"] != "gone" and assign.get(item["id"]) == fiorino)
+        if load <= cap:
+            return assign
+        units = {}
+        for item in items:
+            if item["kind"] == "pending" and assign[item["id"]] == fiorino:
+                partner = info[item["id"]]["order"].partner_id
+                key = (("order", item["id"]) if partner.distri_generic_partner
+                       else ("partner", partner.id))
+                units.setdefault(key, []).append(item["id"])
+
+        def rank(entry):
+            (kind, key), ids = entry
+            pinned = kind == "partner" and anchor.get(key) == fiorino
+            return (pinned, min(abs(by_id[i]["proj"] - line) for i in ids), min(ids))
+        out = dict(assign)
+        for _key, ids in sorted(units.items(), key=rank):
+            if load <= cap:
+                break
+            for order_id in ids:
+                out[order_id] = regla.other(fiorino)
+            load -= sum(by_id[i]["bultos"] for i in ids)
         return out
 
     # ------------------------------------------------------------ planning

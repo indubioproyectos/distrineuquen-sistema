@@ -552,3 +552,43 @@ class TestPreasignacion(PlanningMixin, TransactionCase):
         self.Route._cron_preassign()
         self.env.invalidate_all()
         self.assertEqual(self._lane(order), "a", "the safety net places what no event did")
+
+    # ------------------------------------- 19.0.1.129.116: customers vs the Fiorino
+
+    def _fiorino_east_with(self, *bultos):
+        """Zone B driven by the Fiorino, holding fixed orders of `bultos`."""
+        self._packed(4.0)
+        fixed = [self._packed(-5.0 - i * 0.2, bultos=b) for i, b in enumerate(bultos)]
+        self._run()
+        lanes = self._lanes()
+        lanes["a"].driver_id = self.driver
+        lanes["b"].driver_id = self.other_driver  # in the Fiorino list
+        self.assertEqual([self._lane(o) for o in fixed], ["b"] * len(fixed))
+        lanes["b"].with_user(self.admin).planning_preassign_fix()
+        return lanes, fixed
+
+    def _fiorino_load(self, lanes):
+        return sum(lanes["b"].stop_ids.order_id.mapped("distri_bultos"))
+
+    def test_customer_group_over_the_fiorino_goes_whole_to_the_other_zone(self):
+        lanes, _fixed = self._fiorino_east_with(40, 40)
+        # the rule alone sends the one closest to the line (second) away and
+        # keeps the oldest (first): keeping them together must not pass 84
+        first = self._packed(-5.4, bultos=3)
+        second = self._packed(-5.1, bultos=3, partner=first.partner_id)
+        self._run()
+        self.assertEqual((self._lane(first), self._lane(second)), ("a", "a"),
+                         "86 bultos do not fit: the customer's two orders go together")
+        self.assertLessEqual(self._fiorino_load(lanes), 84)
+
+    def test_customer_fixed_on_the_full_fiorino_never_passes_its_limit(self):
+        lanes, fixed = self._fiorino_east_with(40, 40)
+        again = self._packed(-5.0, bultos=10, partner=fixed[0].partner_id)
+        self._run()
+        self.assertEqual(self._lane(again), "a", "the limit wins over keeping the customer")
+        self.assertEqual(self._fiorino_load(lanes), 80)
+        # a small one that fits still joins its customer on the Fiorino
+        small = self._packed(-5.0, bultos=2, partner=fixed[1].partner_id)
+        self._run()
+        self.assertEqual(self._lane(small), "b")
+        self.assertLessEqual(self._fiorino_load(lanes), 84)
