@@ -2883,10 +2883,14 @@ confirmed, a driver change, a route that left); off or paused it does
 nothing. «Reanudar» still recomputes at once, with the same lock timeout.  
 Práctica keeps every cron off: there it only runs on «Reanudar» unless  
 this cron is turned on.  
-(3) **Customers together and the Fiorino** (M2; owner: both rules hold).  
-When keeping a customer's orders together would take the Fiorino over 84  
-bultos, the customer's whole pending group goes to the other zone (the  
-ones with nothing fixed on the Fiorino first).  
+(3) **Customers together and the Fiorino** (M2; owner, 14/12: a  
+customer's orders always travel together). When keeping them together  
+would take the Fiorino over 84 bultos, the customer's whole pending group  
+goes to the other zone. When one of the customer's orders is already  
+fixed on the Fiorino (by hand, or loaded), it is never moved and the new  
+orders join it even over 84; the planning board then shows «Fiorino: N  
+bultos, pasa el tope de 84» on that route (views/rutas_app.xml, the amber  
+note of the band) so the dispatcher decides.  
 (4) **Third trip** (M3): a zone's or town's third trip keeps the driver;  
 TRIPS has no «3», the trip stays «2» internally (screens say «Ruta N»),  
 and a zone's own earlier trips are no «Ojo» twins.  
