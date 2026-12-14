@@ -4,6 +4,8 @@
  * on the server (models/planificacion.py). Drag and drop on the PC; every
  * drag also has a button in the «Mover a…» menu of the card (touch and
  * keyboard). The board refreshes itself every 15 s while nobody is using it.
+ * 19.0.1.129.115: «Pausa» / «Reanudar» of the automatic pre-assignment,
+ * «Dejar fijo(s)» and the «Plottier – Senillosa» block (dragged whole).
  */
 (function () {
   'use strict';
@@ -135,13 +137,13 @@
   }
 
   board.addEventListener('dragstart', function (ev) {
-    var el = ev.target.closest && ev.target.closest('[draggable="true"][data-order]');
+    var el = ev.target.closest && ev.target.closest('[draggable="true"][data-order], [draggable="true"][data-block]');
     if (!el) { return; }
-    drag = { el: el, order: el.getAttribute('data-order'), stop: el.getAttribute('data-stop') || '',
-             from: el.getAttribute('data-from') || '0' };
+    drag = { el: el, order: el.getAttribute('data-order') || '', stop: el.getAttribute('data-stop') || '',
+             block: el.getAttribute('data-block') || '', from: el.getAttribute('data-from') || '0' };
     el.classList.add('rt-dragging');
     ev.dataTransfer.effectAllowed = 'move';
-    try { ev.dataTransfer.setData('text/plain', drag.order); } catch (e) { /* old browsers */ }
+    try { ev.dataTransfer.setData('text/plain', drag.order || drag.block); } catch (e) { /* old browsers */ }
   });
   board.addEventListener('dragend', function () {
     if (drag && drag.el) { drag.el.classList.remove('rt-dragging'); }
@@ -171,6 +173,11 @@
     var d = drag;
     clearOver();
     if (target === d.from) { return; }
+    if (d.block) {
+      // 19.0.1.129.115: the «Plottier – Senillosa» block goes whole to a route
+      if (target !== '0') { send('bloque', { order_ids: d.block, route_id: target }); }
+      return;
+    }
     send('mover', { order_id: d.order, route_id: target });
   });
 
@@ -187,6 +194,21 @@
     if ((el = t.closest('[data-rt-move]'))) {
       el.closest('details').removeAttribute('open');
       send('mover', { order_id: el.getAttribute('data-order'), route_id: el.getAttribute('data-rt-move') });
+    } else if ((el = t.closest('[data-rt-block-move]'))) {
+      el.closest('details').removeAttribute('open');
+      send('bloque', { order_ids: el.getAttribute('data-orders'), route_id: el.getAttribute('data-rt-block-move') });
+    } else if ((el = t.closest('[data-rt-fix]'))) {
+      var menu = el.closest('details');
+      if (menu) { menu.removeAttribute('open'); }
+      send('fijar', { route_id: el.getAttribute('data-route'), order_id: el.getAttribute('data-order') || '' });
+    } else if ((el = t.closest('[data-rt-pause]'))) {
+      var pause = el.getAttribute('data-rt-pause');
+      if (pause === '1') {
+        DN.confirm('En pausa no se mueve nada y los pedidos que terminen el armado esperan en el depósito. ¿Pausar?',
+                   'Sí, pausar').then(function (yes) { if (yes) { send('pausa', { paused: '1' }); } });
+      } else {
+        send('pausa', { paused: '0' });
+      }
     } else if ((el = t.closest('[data-rt-zona]'))) {
       pickZone(el);
       filter();

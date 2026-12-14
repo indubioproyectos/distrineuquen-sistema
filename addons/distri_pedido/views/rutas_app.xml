@@ -79,6 +79,16 @@
         <h2 class="rt-h2" id="rt-depot-t">Sin ruta · depósito</h2>
         <span class="rt-count dn-num"><b t-esc="b['free_count']"/> pedidos · <b t-esc="b['free_parcels']"/> bultos</span>
       </div>
+      <!-- 19.0.1.129.115: the automatic pre-assignment, one global «Pausa» / «Reanudar» -->
+      <t t-set="pre" t-value="b.get('preassign') or {}"/>
+      <div t-if="pre.get('on')" t-att-class="'rt-pre' + (' rt-pre--paused' if pre.get('paused') else '')" role="status">
+        <span class="rt-pre__txt" t-if="not pre.get('paused')"><b>Preasignación automática</b>
+          <span class="rt-mut">Los pedidos de Neuquén que terminan el armado caen solos en la Zona A o la Zona B. Los marcados «auto» se pueden mover o dejar fijos.</span></span>
+        <span class="rt-pre__txt" t-else=""><b>Preasignación en pausa</b>
+          <span class="rt-mut">No se mueve nada: los pedidos que terminan el armado esperan acá.</span></span>
+        <button t-if="not pre.get('paused')" type="button" class="rt-btn rt-btn--ghost rt-btn--sm" data-rt-pause="1">Pausa</button>
+        <button t-else="" type="button" class="rt-btn rt-btn--sm" data-rt-pause="0">Reanudar</button>
+      </div>
       <label for="rt-buscar" class="dn-sr">Buscar cliente o pedido</label>
       <input id="rt-buscar" class="rt-inp" type="search" placeholder="Buscar cliente o pedido" autocomplete="off" data-rt-buscar=""/>
       <div t-if="len(b['groups']) &gt; 1" class="rt-zf" role="group" aria-label="Zonas">
@@ -88,8 +98,22 @@
       </div>
       <div class="rt-drop rt-drop--depot" data-drop="0" aria-label="Sin ruta · depósito">
         <t t-foreach="b['groups']" t-as="g">
-          <div class="rt-group" t-att-data-zona="g['id']">
-            <span class="rt-lbl"><t t-esc="g['name']"/> · <t t-esc="len(g['orders'])"/></span>
+          <div t-att-class="'rt-group' + (' rt-group--block' if g.get('block') else '')" t-att-data-zona="g['id']">
+            <span t-if="not g.get('block')" class="rt-lbl"><t t-esc="g['name']"/> · <t t-esc="len(g['orders'])"/></span>
+            <!-- 19.0.1.129.115: «Plottier – Senillosa» travel together: drag the block whole (or card by card) -->
+            <div t-else="" class="rt-block" t-att-draggable="'true' if g.get('order_ids') else None" t-att-data-block="g.get('order_ids') or None" data-from="0">
+              <span class="rt-block__txt"><b t-esc="g['name']"/>
+                <span class="rt-meta dn-num"><t t-esc="len(g['orders'])"/> <t t-esc="'pedido' if len(g['orders']) == 1 else 'pedidos'"/> · <t t-esc="g['parcels_text']"/></span></span>
+              <details t-if="g.get('order_ids')" class="rt-menu">
+                <summary class="rt-ib rt-ib--sm" t-att-aria-label="'Mover %s a…' % g['name']" title="Mover todo a…">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg></summary>
+                <div class="rt-menu__list" role="menu">
+                  <span class="rt-lbl">Mover todo a…</span>
+                  <button t-foreach="b['targets']" t-as="t" type="button" role="menuitem" t-att-data-rt-block-move="t['id']" t-att-data-orders="g['order_ids']" t-esc="t['label']"/>
+                  <span t-if="not b['targets']" class="rt-mut">No hay rutas abiertas: creá una con «Nueva ruta».</span>
+                </div>
+              </details>
+            </div>
             <t t-foreach="g['orders']" t-as="o">
               <div t-if="o['held']" t-att-class="'rt-ord rt-ord--held' + (' rt-ord--sib' if o.get('siblings') else '')" t-att-data-search="o['search']" t-att-data-partner="o.get('partner_id')">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
@@ -156,6 +180,7 @@
         <div class="rt-row rt-row--between rt-row--top">
           <div class="rt-col__head">
             <h2 class="rt-h2"><t t-esc="c['title']"/></h2>
+            <span t-if="c.get('zone_label')" class="rt-zone-lbl" t-esc="c['zone_label']"/>
             <span class="rt-mut rt-small">Reparto<t t-if="c['zones']"> · <t t-esc="c['zones']"/></t><t t-if="c['old']"> · del <t t-esc="c['day_short']"/>, sin salir</t></span>
           </div>
           <span t-att-class="'dn-chip' + (' dn-chip--%s' % c['state_chip'] if c['state_chip'] else '')" t-esc="c['state_label']"/>
@@ -181,12 +206,17 @@
           <a class="rt-btn rt-btn--ghost rt-btn--sm" t-att-href="c['sheet_url']" target="_blank" rel="noopener">Imprimir hoja de ruta</a>
           <a class="rt-btn rt-btn--ghost rt-btn--sm" t-att-href="c['remitos_url']" target="_blank" rel="noopener">Imprimir remitos</a>
         </div>
+        <!-- 19.0.1.129.115: pre-assigned orders, until the dispatcher fixes or moves them -->
+        <div t-if="c.get('auto_count')" class="rt-auto-row rt-small">
+          <span><span class="rt-auto">auto</span> <t t-esc="c['auto_count']"/> <t t-esc="'pedido preasignado' if c['auto_count'] == 1 else 'pedidos preasignados'"/>: se pueden mover solos hasta que los dejes fijos.</span>
+          <button type="button" class="rt-btn rt-btn--ghost rt-btn--sm" data-rt-fix="" t-att-data-route="c['id']">Dejar fijos</button>
+        </div>
         <ol t-att-class="'rt-stops' + (' rt-drop' if c['editable'] else '')" t-att-data-drop="c['id'] if c['editable'] else None">
-          <li t-foreach="c['stops']" t-as="s" t-att-class="'rt-stop' + ('' if s['movable'] else ' rt-stop--fixed')"
+          <li t-foreach="c['stops']" t-as="s" t-att-class="'rt-stop' + ('' if s['movable'] else ' rt-stop--fixed') + (' rt-stop--auto' if s.get('auto') else '')"
               t-att-draggable="'true' if c['draft'] and s['movable'] else None"
               t-att-data-stop="s['id']" t-att-data-order="s['order_id']" t-att-data-from="c['id']">
             <span t-if="c['draft'] and s['movable']" class="rt-grip" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg></span>
-            <span class="rt-stop__txt"><b t-esc="s['client']"/>
+            <span class="rt-stop__txt"><b><t t-if="s.get('auto')"><span class="rt-auto" title="Preasignado automáticamente: movelo o dejalo fijo">auto</span> </t><t t-esc="s['client']"/></b>
               <span t-if="s.get('address')" class="rt-meta rt-addr" t-esc="s['address']"/>
               <span class="rt-meta" t-esc="s['meta']"/>
               <span t-if="s['chip'][0]" class="rt-chips"><span t-att-class="'dn-chip' + (' dn-chip--%s' % s['chip'][1] if s['chip'][1] else '')" t-esc="s['chip'][0]"/></span></span>
@@ -199,6 +229,7 @@
                   <span class="rt-lbl">Mover a…</span>
                   <t t-foreach="b['targets']" t-as="t"><button t-if="t['id'] != c['id']" type="button" role="menuitem" t-att-data-rt-move="t['id']" t-att-data-order="s['order_id']" t-esc="t['label']"/></t>
                   <button type="button" role="menuitem" data-rt-move="0" t-att-data-order="s['order_id']">Sin ruta · depósito</button>
+                  <button t-if="s.get('auto')" type="button" role="menuitem" data-rt-fix="" t-att-data-route="c['id']" t-att-data-order="s['order_id']">Dejar fijo en esta ruta</button>
                 </t>
                 <span t-else="" class="rt-mut">Ya está tildado en la carga: para moverlo, que lo destilden primero.</span>
                 <a role="menuitem" t-att-href="'/report/pdf/distri_pedido.remito_pedido_documento/%s' % s['order_id']" target="_blank" rel="noopener">Imprimir remito</a>

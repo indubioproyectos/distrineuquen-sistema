@@ -141,3 +141,4 @@ from . import documentos
 from . import caja_gerencia
 from . import caja_reposicion
 from . import ruta_sugerida
+from . import preasignacion

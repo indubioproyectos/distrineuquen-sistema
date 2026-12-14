@@ -2760,3 +2760,61 @@ Tests: test_v129_114_ruta_sugerida (solver, siesta, ETON, missing points,
 OSRM down, origin, endpoint; OSRM mocked; the app in node,  
 tests/data/ruta_sugerida_v129_114.js); test_v129_105_ubicaciones (the  
 location payload's new `waze` key).
+
+## 19.0.1.129.115
+
+19.0.1.129.115: automatic pre-assignment of the Neuquén city routes  
+(owner, 13–14/12; design: propuesta-rutas-2026-12-13/LEEME.md, replayed on  
+16 days: 77 % agreement with the dispatcher, 5.2 route changes a day, no  
+Fiorino trip over 84 bultos). Behind `distri_pedido.preasignacion` (OFF  
+unless "1"; data/parametros.xml creates it at "0", so production does not  
+change until it is turned on; práctica turns it on in flags.sql).  
+(1) **The fall.** Every order of Neuquén city that finishes packing  
+(`distri_armado` → «armado», any path) falls into one of two ZONE ROUTES of  
+the day, created by the rule when needed (distri.route.distri_preassign_zone):  
+«Zona A · oeste y norte» or «Zona B · centro y este», split by a line at  
+155°, 1 km ESE of the depot, that moves inside ±3 km (every 250 m) to even  
+the load = 0,7 × stops ÷ 25 + 0,3 × bultos ÷ ref (Fiorino 84, Jumper 120,  
+soft). Hysteresis: the line moves only when the gap drops ≥ 0,08, and an  
+order within 1 km of the line keeps its route. Each finished order  
+recomputes with every pending order of the day (packed today, not fixed).  
+The rule (models/preasignacion_regla.py) is the proposal's regla.js /  
+05_recalculo.py, ported and checked event by event (0 differences on the  
+03/12 day and on the synthetic day of the tests). It runs after the  
+packer's transaction commits (postcommit, own cursor, one at a time), so  
+packing never waits for it nor fails because of it. Every number is an  
+ir.config_parameter `distri_pedido.preasignacion_*` (noupdate).  
+(2) **Never moved:** what the dispatcher moved by hand on the board (also  
+back to the depot: sale.order.distri_preassign_manual), what he fixed  
+(«Dejar fijo en esta ruta» on the card, «Dejar fijos» on the route), an  
+order ticked on the truck, a route that left or whose load was  
+«Controlado», an order left at the depot from a route, an order that came  
+back from a route.  
+(3) **Trips.** Each zone route is one trip: when it left (or was  
+controlled), the zone's next orders go to a NEW route of the zone (next  
+trip, the previous trip's driver, changeable). The Fiorino  
+(`distri_pedido.preasignacion_fiorino`: the logins that drive it, default  
+«simon») never takes more than 84 bultos on a trip: the pending orders  
+closest to the line go to the other zone. No driver preferences: zones are  
+routes; the dispatcher assigns the drivers as before.  
+(4) **What waits in «Sin ruta · depósito»:** other towns, orders without a  
+usable point (confirmed or to confirm), orders packed on another day.  
+Parcels go to the ETON terminal (`distri_pedido.ruta_terminal_eton`): that  
+is their point and all of a route's parcels are one stop. **Plottier –  
+Senillosa**: one block in the depot column, with its orders and bultos,  
+dragged whole to a route («Mover todo a…» too, POST /rutas/accion/bloque)  
+or card by card; the rule never places it.  
+(5) **«Pausa» / «Reanudar»**, one global button at the top of the depot  
+column (`distri_pedido.preasignacion_pausa`): paused, nothing is recomputed  
+or moved and newly packed orders wait in the depot as before; «Reanudar»  
+recomputes. Pre-assigned cards carry a dashed «auto» mark until fixed or  
+moved; zone routes show their zone under the title.  
+(6) **Waze removed** (owner, 14/12): Google Maps stays the only navigation  
+app. The «Waze» button of 129.114 next to «Cómo llegar», its URL builder  
+(`waze_url`), the payload key `waze` and its CSS are gone; «Cómo llegar»  
+and «Ver las próximas paradas en Google Maps» are unchanged.  
+No migration (new columns only). Tests: test_v129_115_preasignacion (the  
+rule against regla.js, the zone routes, band, Fiorino limit and next trip,  
+hysteresis, manual and departed orders, pause/resume, Plottier – Senillosa,  
+parcels, the trigger and the flag); test_v129_114_ruta_sugerida and  
+test_v129_105_ubicaciones (no `waze` any more).
