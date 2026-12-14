@@ -9,6 +9,7 @@
 -- Replaced: every customer's name, phones, e-mails, CUIT/DNI, address, notes,
 -- images, coordinates, WhatsApp numbers; staff users archived without
 -- password; every token/secret; outgoing mail; crons; chat contents.
+-- Customers' location points: shuffled and moved.
 \set ON_ERROR_STOP on
 
 DO $$ BEGIN
@@ -153,6 +154,41 @@ DELETE FROM distri_whatsapp_message;
 DELETE FROM distri_whatsapp_chat_import;
 DELETE FROM distri_arca_name;
 DELETE FROM distri_route_gps;
+-- customers' locations (distri_ubicacion, 19.0.1.129.105): kept, because
+-- practice plans routes with them («Ruta sugerida», pre-assignment), but never
+-- a real place (C6, 14/12/2026). The points are shuffled among the customers
+-- and each one moved 300-700 m in a random direction: still inside the same
+-- towns, never a customer's real door, never another customer's either.
+-- Who/when set it is cleared. Rows done are marked in `fuente` («practica:»)
+-- and skipped on a later run: the script stays idempotent and the points do
+-- not drift a little more on every run. verificar.sh checks it.
+DROP TABLE IF EXISTS pg_temp.ubic_src;
+DROP TABLE IF EXISTS pg_temp.ubic_dst;
+CREATE TEMP TABLE ubic_src AS
+SELECT row_number() OVER (ORDER BY random()) AS n, latitude AS lat, longitude AS lng
+FROM distri_ubicacion
+WHERE coalesce(fuente, '') NOT LIKE 'practica:%'
+  AND latitude IS NOT NULL AND longitude IS NOT NULL AND NOT (latitude = 0 AND longitude = 0);
+CREATE TEMP TABLE ubic_dst AS
+SELECT row_number() OVER (ORDER BY random()) AS n, id,
+       300 + random() * 400 AS dist_m, random() * 2 * pi() AS bearing
+FROM distri_ubicacion
+WHERE coalesce(fuente, '') NOT LIKE 'practica:%'
+  AND latitude IS NOT NULL AND longitude IS NOT NULL AND NOT (latitude = 0 AND longitude = 0);
+UPDATE distri_ubicacion u SET
+  latitude = round((s.lat + d.dist_m * cos(d.bearing) / 111320.0)::numeric, 7),
+  longitude = round((s.lng + d.dist_m * sin(d.bearing)
+                     / (111320.0 * cos(radians(s.lat::float8))))::numeric, 7)
+FROM ubic_dst d JOIN ubic_src s ON s.n = d.n
+WHERE u.id = d.id;
+UPDATE distri_ubicacion SET user_id = NULL, fecha = NULL,
+  fuente = 'practica:' || coalesce(fuente, '')
+WHERE coalesce(fuente, '') NOT LIKE 'practica:%';
+-- the chatter history of those points (tracked fields keep the old numbers)
+UPDATE mail_tracking_value v SET old_value_float = NULL, new_value_float = NULL
+FROM ir_model_fields f
+WHERE f.id = v.field_id AND f.model = 'distri.ubicacion'
+  AND (v.old_value_float IS NOT NULL OR v.new_value_float IS NOT NULL);
 DELETE FROM distri_sync_event;
 DELETE FROM distri_sync_rejection;
 DELETE FROM distri_asignar_cliente;
@@ -318,5 +354,7 @@ COMMIT;
 SELECT 'clientes anonimizados' AS que, count(*)::text AS valor FROM anon
 UNION ALL SELECT 'usuarios activos', string_agg(login, ', ' ORDER BY login) FROM res_users WHERE active
 UNION ALL SELECT 'crons activos', count(*)::text FROM ir_cron WHERE active
+UNION ALL SELECT 'ubicaciones (puntos movidos)', count(*)::text FROM distri_ubicacion
+  WHERE fuente LIKE 'practica:%' AND latitude IS NOT NULL AND NOT (latitude = 0 AND longitude = 0)
 UNION ALL SELECT 'servidores de correo', count(*)::text FROM ir_mail_server
 UNION ALL SELECT 'adjuntos', count(*)::text FROM ir_attachment;

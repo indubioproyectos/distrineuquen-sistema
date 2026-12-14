@@ -4,7 +4,8 @@
 # Takes from production (READ ONLY, distri_lab) every customer's name, phone,
 # WhatsApp, e-mail, CUIT/DNI and street, and the hash of every secret system
 # parameter, and the company's own phone/WhatsApp lines (except the practice
-# line 2994646085); then searches ALL text columns of distri_practica for them.
+# line 2994646085); then searches ALL text columns of distri_practica for them,
+# and compares the customers' location points (numbers) one by one.
 # Prints only table.column and counts, never a value. The samples live in a
 # temp table of one psql session and in a 600 file deleted on exit.
 set -euo pipefail
@@ -60,7 +61,14 @@ COPY (SELECT DISTINCT right(regexp_replace(value, '\D', '', 'g'), 8) FROM ir_con
         AND length(regexp_replace(value, '\D', '', 'g')) >= 8
         AND right(regexp_replace(value, '\D', '', 'g'), 8) <> '$PRACTICA_LINEA') TO STDOUT;
 SQL
-echo "muestras de produccion: $(wc -l < "$TMP/muestras.tsv") valores, $(wc -l < "$TMP/secretos.tsv") secretos, $(wc -l < "$TMP/empresa.tsv") lineas de la empresa"
+# customers' location points (C6, 14/12/2026): numbers, so the text search
+# below never saw them. sanitizar.sql moves every point; here no practice
+# point may equal a production one, for the same customer or any other.
+"${PROD_PSQL[@]}" > "$TMP/puntos.tsv" <<'SQL'
+COPY (SELECT partner_id, latitude, longitude FROM distri_ubicacion
+      WHERE latitude IS NOT NULL AND longitude IS NOT NULL AND NOT (latitude = 0 AND longitude = 0)) TO STDOUT;
+SQL
+echo "muestras de produccion: $(wc -l < "$TMP/muestras.tsv") valores, $(wc -l < "$TMP/secretos.tsv") secretos, $(wc -l < "$TMP/empresa.tsv") lineas de la empresa, $(wc -l < "$TMP/puntos.tsv") ubicaciones"
 
 # ---- search in the practice DB
 {
@@ -75,6 +83,9 @@ SQL
   cat "$TMP/secretos.tsv"; echo '\.'
   echo 'COPY leak_company FROM STDIN;'
   cat "$TMP/empresa.tsv"; echo '\.'
+  echo 'CREATE TEMP TABLE leak_points (partner_id int, lat numeric, lng numeric);'
+  echo 'COPY leak_points FROM STDIN;'
+  cat "$TMP/puntos.tsv"; echo '\.'
   # the company lines: in every column the customers are searched in, and below also in the parameters and views
   echo "INSERT INTO leak_samples SELECT 'digits', val FROM leak_company;"
   echo "SELECT set_config('leak.diag', '${VERIFICAR_DIAG:-0}', false) \\g /dev/null"
@@ -140,6 +151,14 @@ UNION ALL
 SELECT 'ir_ui_view.' || v.id FROM ir_ui_view v JOIN leak_company c
   ON position(c.val IN regexp_replace(v.arch_db::text, '\D', '', 'g')) > 0;
 SELECT donde FROM leak_company_hits ORDER BY 1;
+\echo '== ubicaciones de clientes iguales a produccion (debe ser 0 y 0) =='
+CREATE TEMP TABLE leak_point_hits AS
+SELECT 'mismo cliente' AS que, count(*) AS n FROM distri_ubicacion u
+  JOIN leak_points p ON p.partner_id = u.partner_id AND p.lat = u.latitude AND p.lng = u.longitude
+UNION ALL
+SELECT 'cualquier cliente', count(*) FROM distri_ubicacion u
+  WHERE EXISTS (SELECT 1 FROM leak_points p WHERE p.lat = u.latitude AND p.lng = u.longitude);
+SELECT que, n FROM leak_point_hits;
 \echo '== estado =='
 SELECT 'usuarios activos no de practica con clave', count(*) FROM res_users WHERE active AND login NOT LIKE 'practica.%' AND id <> 1 AND password IS NOT NULL
 UNION ALL SELECT 'crons activos', count(*) FROM ir_cron WHERE active
@@ -151,6 +170,7 @@ SELECT CASE WHEN (SELECT count(*) FROM leak_hits) = 0
   AND NOT EXISTS (SELECT 1 FROM leak_company_hits)
   AND NOT EXISTS (SELECT 1 FROM res_users WHERE active AND login NOT LIKE 'practica.%' AND id <> 1 AND password IS NOT NULL)
   AND NOT EXISTS (SELECT 1 FROM ir_cron WHERE active)
+  AND (SELECT sum(n) FROM leak_point_hits) = 0
   AND NOT EXISTS (SELECT 1 FROM ir_mail_server)
   THEN 'VERIFICACION_OK' ELSE 'VERIFICACION_FALLO' END;
 SQL
