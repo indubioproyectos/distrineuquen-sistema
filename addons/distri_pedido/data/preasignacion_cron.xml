@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+  <!-- 19.0.1.129.116 (models/preasignacion.py): the automatic pre-assignment
+       runs here, never in the packer's request. Every packed order triggers
+       it (_trigger); every 5 minutes it runs as a safety net for what no
+       event triggered or a recompute that failed. With
+       distri_pedido.preasignacion off or paused it does nothing. -->
+  <record id="cron_preasignacion" model="ir.cron">
+    <field name="name">Planificación: preasignación automática</field>
+    <field name="model_id" ref="model_distri_route"/>
+    <field name="state">code</field>
+    <field name="code">model._cron_preassign()</field>
+    <field name="user_id" ref="base.user_root"/>
+    <field name="interval_number">5</field>
+    <field name="interval_type">minutes</field>
+    <field name="active">True</field>
+  </record>
+</odoo>

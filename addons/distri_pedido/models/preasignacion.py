@@ -52,20 +52,32 @@ below runs and the planning board is the one of 19.0.1.129.114.
   packed orders wait in the depot, as before the feature; «Reanudar»
   recomputes (they enter then).
 
-The recompute runs after the packer's transaction commits (postcommit, its
-own cursor, one at a time per database), so finishing a package never waits
-for it nor fails because of it. On a town's delivery day the board also
-schedules one when it sees town orders still in the depot (page load or its
-15 s refresh), so the ones packed earlier in the week fall without a new
-packed order. No cron: práctica keeps every cron off, and the board is
-where the dispatcher looks anyway.
+19.0.1.129.116: the recompute runs in the cron worker, never in the
+packer's HTTP request (review 14/12, C1/C2/M6). Finishing a package only
+triggers the cron «Planificación: preasignación automática»
+(`ir.cron._trigger()`, a row written with the packer's transaction); the
+cron worker runs it right after, one at a time, on its own cursor. The
+advisory lock that serializes it with «Reanudar» waits at most
+LOCK_TIMEOUT, and a concurrency failure (serialization, deadlock, lock
+timeout) is retried RETRIES times on a fresh transaction. The same cron
+also runs every few minutes as a safety net: what an event did not trigger
+(an order released from «retenido», a customer assigned to a web order, a
+confirmed location, a driver change, a route that left) or a recompute that
+failed is placed at the next run. With the feature off or paused it does
+nothing. On a town's delivery day the board also triggers it when it sees
+town orders still in the depot (page load or its 15 s refresh). Práctica
+keeps every cron off: there it only runs on «Reanudar» unless this cron is
+turned on.
 """
 import logging
+import random
+import time
 import unicodedata
+
+from psycopg2 import errors as pg_errors
 
 from odoo import SUPERUSER_ID, api, fields, models
 from odoo.exceptions import UserError, ValidationError
-from odoo.modules.registry import Registry
 
 from . import preasignacion_regla as regla
 from .planificacion import check_planner
@@ -102,6 +114,13 @@ ZONE_LABELS = {"a": "Zona A · oeste y norte", "b": "Zona B · centro y este",
 # the towns with a route of their own (no line, no balance): group -> zone names
 TOWNS = {"centenario": ("centenario",), "plottier_senillosa": ("plottier", "senillosa")}
 LOCK_KEY = "distri_pedido.preasignacion"
+# the advisory lock and any row lock of a recompute wait at most this long
+LOCK_TIMEOUT = "5s"
+# attempts of one cron run when PostgreSQL refuses it for concurrency
+RETRIES = 3
+RETRY_ERRORS = (pg_errors.SerializationFailure, pg_errors.DeadlockDetected,
+                pg_errors.LockNotAvailable)
+CRON_XMLID = "distri_pedido.cron_preasignacion"
 
 
 def _on(env, key):
@@ -134,22 +153,6 @@ def preassign_params(env):
         except ValueError:
             _logger.warning("preasignación: %s=%r is not a number, using %s", key, raw, params[name])
     return params
-
-
-def _run_after_commit(dbname, company_ids):
-    """The postcommit job: one recompute at a time per database. The lock
-    is taken on one cursor and the work done on another opened after it, so
-    the work sees what the previous recompute committed."""
-    try:
-        registry = Registry(dbname)
-        with registry.cursor() as lock_cr:
-            lock_cr.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (LOCK_KEY,))
-            with registry.cursor() as cr:
-                env = api.Environment(cr, SUPERUSER_ID, {})
-                for company_id in sorted(company_ids):
-                    env["distri.route"].with_company(company_id)._preassign_run(locked=True)
-    except Exception:  # never breaks anything: the next order recomputes again
-        _logger.exception("preasignación: the recompute failed")
 
 
 class SaleOrderPreassign(models.Model):
@@ -191,14 +194,55 @@ class DistriRoutePreassign(models.Model):
     # ------------------------------------------------------------ trigger
 
     @api.model
-    def _preassign_schedule(self, company_ids):
-        """Recompute after this transaction commits (once per transaction)."""
-        cr = self.env.cr
-        pending = cr.postcommit.data.setdefault("distri_preassign_companies", set())
-        if not pending:
-            dbname = cr.dbname
-            cr.postcommit.add(lambda: _run_after_commit(dbname, set(pending)))
-        pending.update(company_ids or self.env.company.ids)
+    def _preassign_schedule(self, company_ids=None):
+        """Ask the cron worker for a recompute (once per transaction): a
+        trigger row written with this transaction, so the caller (the
+        packer's request) never waits for the recompute nor fails because
+        of it. The cron recomputes every company; `company_ids` is kept for
+        the callers."""
+        data = self.env.cr.precommit.data
+        if data.get("distri_preassign_triggered"):
+            return
+        cron = self.env.ref(CRON_XMLID, raise_if_not_found=False)
+        if cron:
+            cron.sudo()._trigger()
+            data["distri_preassign_triggered"] = True
+
+    @api.model
+    def _preassign_lock(self):
+        """One recompute at a time per database; waits at most LOCK_TIMEOUT
+        (also for the rows it then writes: the transaction keeps it)."""
+        self.env.cr.execute("SET LOCAL lock_timeout = %s", (LOCK_TIMEOUT,))
+        self.env.cr.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (LOCK_KEY,))
+
+    @api.model
+    def _cron_preassign(self):
+        """The cron «Planificación: preasignación automática»: triggered by
+        every packed order and run every few minutes as a safety net. Each
+        attempt works on its own cursor (a fresh snapshot, committed at the
+        end); a concurrency failure is retried, anything else is logged and
+        left to the next run, so the cron is never deactivated by failures."""
+        if not preassign_on(self.env) or preassign_paused(self.env):
+            return
+        company_ids = self.env["res.company"].sudo().search([]).ids
+        for attempt in range(1, RETRIES + 1):
+            try:
+                with self.env.registry.cursor() as cr:
+                    Route = api.Environment(cr, SUPERUSER_ID, {})["distri.route"]
+                    Route._preassign_lock()
+                    for company_id in company_ids:
+                        Route.with_company(company_id)._preassign_run(locked=True)
+                return
+            except RETRY_ERRORS as exc:
+                if attempt == RETRIES:
+                    _logger.warning("preasignación: gave up after %s attempts (%s); the next "
+                                    "run places the orders", attempt, exc)
+                    return
+                _logger.info("preasignación: attempt %s refused (%s), retrying", attempt, exc)
+                time.sleep(random.uniform(0.5, 1.5) * attempt)
+            except Exception:  # noqa: BLE001 - the next run recomputes again
+                _logger.exception("preasignación: the recompute failed; the next run retries")
+                return
 
     # ------------------------------------------------------------ helpers
 
@@ -290,7 +334,7 @@ class DistriRoutePreassign(models.Model):
         if not preassign_on(env) or preassign_paused(env):
             return None
         if not locked:
-            env.cr.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (LOCK_KEY,))
+            self._preassign_lock()
         Route = self.sudo()
         company = env.company
         day = today_ar()

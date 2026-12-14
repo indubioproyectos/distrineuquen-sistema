@@ -27,7 +27,8 @@
              "views/nueva_venta_planilla.xml", "views/novedades.xml",
              "views/entradas_viejas.xml", "views/venta_flexible.xml",
              "views/deuda_alerta.xml", "views/ubicacion.xml",
-             "data/caja_gerencia.xml", "views/caja_gerencia.xml"],
+             "data/caja_gerencia.xml", "views/caja_gerencia.xml",
+             "data/preasignacion_cron.xml"],
     "assets": {
         "web.assets_frontend_lazy": [
             "distri_pedido/static/src/js/cache_buster.js",
