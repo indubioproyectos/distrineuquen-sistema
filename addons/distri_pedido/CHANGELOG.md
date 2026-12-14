@@ -2599,6 +2599,20 @@ Cta particular socio down and Caja gerencia up by exactly the reclassified
 total, idempotent.  
 Tests: tests/test_v129_111_caja_gerencia.py (tag distri_v129_111).
 
+## 19.0.1.129.112
+
+Built on 13/12 (branch fix/v129-112-cuenta-propia-cvu, manifest left at  
+129.111) and never released alone; released inside 19.0.1.129.116.  
+A CVU/CBU read on a receipt decides alone whether it is the company's own  
+account. The owner's CUIT and name also hold his personal bank accounts, so  
+a $609.000 transfer to his BPN CBU passed as paid to the company on  
+03/12/2026. `WhatsappMessageComprobante._distri_other_account`: when the  
+receipt shows a destination account (CVU/CBU or alias) only that account  
+counts (`_own_destination` in models/cobros.py: the same alias, or a  
+22-digit number whose last 16 digits are an own one's or one digit away,  
+an OCR slip); the CUIT and the holder's name count only when no account  
+was read. Tests: tests/test_cobros.py (tag distri_cobros).
+
 ## Unreleased
 
 **«Reposición de empleado» in the Caja del día** (owner-approved).  
