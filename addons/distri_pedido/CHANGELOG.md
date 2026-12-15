@@ -2932,3 +2932,23 @@ grid cells on the PC. The planning data adds `meta_bits` to the depot
 and stop cards and `notice` to the stops (the stop's notice used to sit  
 inside the meta line); `meta` stays. Same information and controls; no  
 migration.
+
+## 19.0.1.129.118
+
+19.0.1.129.118 (owner, 15/12/2026): a second «Novedades» entry,  
+«Asignación automática de rutas» (/novedades/rutas, template  
+`novedades_rutas` in views/novedades.xml, one line in  
+controllers/novedades.py ENTRIES; newest first, so it heads the index and  
+brings back the Inicio tile's «Nuevo»). The project status of 15/12 told  
+to the whole staff (dispatcher, depot, drivers): Neuquén orders fall into  
+Zona A or Zona B, the Fiorino's 84 bultos, a customer's orders together,  
+Centenario on Fridays and Plottier – Senillosa on Thursdays, what the  
+dispatcher keeps deciding, «Reanudar» / «Pausa» (paused until the  
+dispatcher starts it), «Ruta sugerida» for the drivers and what comes  
+next. The map is static/src/img/novedades/rutas-mapa.jpg (1400 px JPEG,  
+from the 2400 px PNG of the status report); tapping it opens  
+rutas-mapa-grande.jpg (2400 px). Its legend and the zone cards use the  
+map's colours (static/src/kit/novedades.css, nv-zone, nv-legend, nv-sw).  
+The wording says «ciudad», never «pueblo». Read only; no migration.  
+Tests: test_v129_54_novedades (the entry renders for staff, is listed  
+first, 404 for a portal account, the map is under 350 KB).
