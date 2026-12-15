@@ -112,7 +112,7 @@
         <a t-if="'vendedores' in roles_visibles" class="rolbtn" href="#vendedores" data-rol="vendedores"><svg class="dn-i"><use href="#order"/></svg><span>Vendedores<small>Cada uno con su usuario</small></span></a>
       </div>
     </nav>
-    <div class="atajos"><a href="#circuito">El circuito del pedido</a><a href="#practica">Practicá sin miedo</a></div>
+    <div class="atajos"><a href="#circuito">El circuito del pedido</a><a href="#practica">Práctica</a></div>
     <!-- 19.0.1.119.0: straight to the practice environment (inside it, its landing) -->
     <a class="practicar" t-att-href="practica_url" t-att-target="None if en_practica else '_blank'" t-att-rel="None if en_practica else 'noopener'">Ir a practicar</a>
   </div>
@@ -692,7 +692,7 @@
 <!-- ============ PRÁCTICA ============ -->
 <section class="sec" id="practica">
   <div class="wrap">
-    <p class="eyebrow">Practicá sin miedo</p>
+    <p class="eyebrow">Práctica</p>
     <h2>Probá todo en el entorno de práctica</h2>
     <div class="grid2">
       <div class="tarjeta">

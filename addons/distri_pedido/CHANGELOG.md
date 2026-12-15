@@ -2952,3 +2952,7 @@ map's colours (static/src/kit/novedades.css, nv-zone, nv-legend, nv-sw).
 The wording says «ciudad», never «pueblo». Read only; no migration.  
 Tests: test_v129_54_novedades (the entry renders for staff, is listed  
 first, 404 for a portal account, the map is under 350 KB).
+
+Capacitación (views/proyecto_paginas.xml): the practice shortcut and the
+section eyebrow say «Práctica» instead of «Practicá sin miedo» (owner,
+15/12/2026).
