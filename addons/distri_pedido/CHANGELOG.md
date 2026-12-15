@@ -2945,9 +2945,9 @@ Zona A or Zona B, the Fiorino's 84 bultos, a customer's orders together,
 Centenario on Fridays and Plottier – Senillosa on Thursdays, what the  
 dispatcher keeps deciding, «Reanudar» / «Pausa» (paused until the  
 dispatcher starts it), «Ruta sugerida» for the drivers and what comes  
-next. The map is static/src/img/novedades/rutas-mapa.jpg (1400 px JPEG,  
+next. The map is static/src/img/novedades/rutas-mapa-neuquen.jpg (1400 px JPEG,  
 from the 2400 px PNG of the status report); tapping it opens  
-rutas-mapa-grande.jpg (2400 px). Its legend and the zone cards use the  
+rutas-mapa-neuquen-grande.jpg (2400 px). Its legend and the zone cards use the  
 map's colours (static/src/kit/novedades.css, nv-zone, nv-legend, nv-sw).  
 The wording says «ciudad», never «pueblo». Read only; no migration.  
 Tests: test_v129_54_novedades (the entry renders for staff, is listed  
@@ -2969,6 +2969,6 @@ reference and what leaves the assignment; .nv-formula in novedades.css),
 drops the «Hoy: en pausa» note (running since 15/12) and has no index
 (owner, 15/12/2026).
 The map shows only Neuquén capital, where the assignment works (owner,
-15/12/2026): rutas-mapa.jpg 1400 px (244 KB), rutas-mapa-grande.jpg
+15/12/2026): rutas-mapa-neuquen.jpg 1400 px (244 KB), rutas-mapa-neuquen-grande.jpg
 2000 px (544 KB), bigger labels for the phone; the legend drops the other
 cities, which keep their own Thursday / Friday routes.

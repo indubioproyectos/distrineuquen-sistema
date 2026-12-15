@@ -85,9 +85,9 @@ class TestV12954Novedades(HttpCase):
             self.assertNotIn("Ale", re.sub(r"<[^>]+>", " ", res.text).split())
             self.assertIn('data-parent="/novedades"', res.text)
             self.assertIn(quote(novedades.absolute_url(self.env, RUTAS), safe=""), res.text)
-            for img in ("rutas-mapa.jpg", "rutas-mapa-grande.jpg"):
+            for img in ("rutas-mapa-neuquen.jpg", "rutas-mapa-neuquen-grande.jpg"):
                 self.assertIn("/distri_pedido/static/src/img/novedades/%s" % img, res.text)
-        img = self.url_open("/distri_pedido/static/src/img/novedades/rutas-mapa.jpg")
+        img = self.url_open("/distri_pedido/static/src/img/novedades/rutas-mapa-neuquen.jpg")
         self.assertEqual(img.status_code, 200)
         self.assertLess(len(img.content), 350 * 1024)
         self.authenticate(self.portal.login, self.portal.login)

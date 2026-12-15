@@ -331,8 +331,8 @@
   <!-- ===================================== «Asignación automática de rutas» -->
   <!-- 19.0.1.129.118: the project status of 15/12/2026 (propuesta-rutas-
        2026-12-13/estado-2026-12-15) told to the whole staff: dispatcher,
-       depot and drivers. The map is static/src/img/novedades/rutas-mapa.jpg
-       (1400 px), tapping it opens rutas-mapa-grande.jpg (2400 px). -->
+       depot and drivers. The map is static/src/img/novedades/rutas-mapa-neuquen.jpg
+       (1400 px), tapping it opens rutas-mapa-neuquen-grande.jpg (2400 px). -->
   <template id="novedades_rutas" name="Novedades: Asignación automática de rutas">&lt;!DOCTYPE html&gt;
 <html lang="es">
 <head>
@@ -385,8 +385,8 @@
       <h2 class="dn-label">1 · El mapa</h2>
       <p class="nv-h2">Las dos zonas de Neuquén capital</p>
       <figure class="nv-map">
-        <a href="/distri_pedido/static/src/img/novedades/rutas-mapa-grande.jpg" target="_blank" rel="noopener">
-          <img src="/distri_pedido/static/src/img/novedades/rutas-mapa.jpg" width="1400" height="1114" loading="lazy"
+        <a href="/distri_pedido/static/src/img/novedades/rutas-mapa-neuquen-grande.jpg" target="_blank" rel="noopener">
+          <img src="/distri_pedido/static/src/img/novedades/rutas-mapa-neuquen.jpg" width="1400" height="1114" loading="lazy"
                alt="Mapa de Neuquén capital dividida por una línea punteada en Zona A, oeste y norte con el depósito, en azul, y Zona B, centro y este con la terminal ETON, en naranja."/>
         </a>
         <figcaption class="nv-muted">Tocá el mapa para verlo grande. Mapa: © colaboradores de OpenStreetMap.</figcaption>
