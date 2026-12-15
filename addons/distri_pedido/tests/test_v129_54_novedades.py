@@ -1,4 +1,5 @@
 """19.0.1.129.54 (owner, 26/11/2026): «Novedades» (controllers/novedades.py).
+19.0.1.129.118 (owner, 15/12/2026): the «rutas» entry, newest first.
 
 - Staff (any internal user) opens /novedades and its first entry, the
   «Nueva venta» selling guide; both carry «Compartir por WhatsApp» with the
@@ -23,6 +24,7 @@ from odoo.addons.distri_pedido.controllers.tablero import (
 
 CSRF = re.compile(r'name="csrf_token" value="([^"]+)"')
 GUIDE = "/novedades/venta"
+RUTAS = "/novedades/rutas"
 
 
 @tagged("post_install", "-at_install", "distri_v129_54")
@@ -59,6 +61,35 @@ class TestV12954Novedades(HttpCase):
             self.assertIn(quote(novedades.absolute_url(self.env, GUIDE), safe=""), res.text)
             self.assertIn('data-parent="/novedades"', res.text)
         self.assertEqual(self.url_open("/novedades/no-existe").status_code, 404)
+
+    def test_staff_sees_rutas_entry(self):
+        """19.0.1.129.118: «Asignación automática de rutas», newest first on
+        the index, with the map (tap for the big one), its legend and the
+        share block; for the whole staff."""
+        for user in (self.vendedor, self.interno):
+            self.authenticate(user.login, user.login)
+            index = self.url_open("/novedades").text
+            self.assertIn('href="%s"' % RUTAS, index)
+            self.assertLess(index.index('href="%s"' % RUTAS), index.index('href="%s"' % GUIDE))
+            res = self.url_open(RUTAS)
+            self.assertEqual(res.status_code, 200, user.login)
+            for text in ("Los pedidos de Neuquén caen solos en su zona", "Zona A", "Zona B",
+                         "84 bultos", "El despachante sigue mandando", "«Reanudar»",
+                         "«Pausa»", "«Ruta sugerida»", "© colaboradores de OpenStreetMap",
+                         "Plottier – Senillosa"):
+                self.assertIn(text, res.text, text)
+            # owner, 15/12: «ciudad», never «pueblo»; no owner decisions
+            self.assertNotIn("pueblo", res.text.lower())
+            self.assertNotIn("Ale", re.sub(r"<[^>]+>", " ", res.text).split())
+            self.assertIn('data-parent="/novedades"', res.text)
+            self.assertIn(quote(novedades.absolute_url(self.env, RUTAS), safe=""), res.text)
+            for img in ("rutas-mapa.jpg", "rutas-mapa-grande.jpg"):
+                self.assertIn("/distri_pedido/static/src/img/novedades/%s" % img, res.text)
+        img = self.url_open("/distri_pedido/static/src/img/novedades/rutas-mapa.jpg")
+        self.assertEqual(img.status_code, 200)
+        self.assertLess(len(img.content), 350 * 1024)
+        self.authenticate(self.portal.login, self.portal.login)
+        self.assertEqual(self.url_open(RUTAS, allow_redirects=False).status_code, 404)
 
     def test_portal_and_visitor_do_not_see_it(self):
         self.authenticate(self.portal.login, self.portal.login)
@@ -103,7 +134,8 @@ class TestV12954Novedades(HttpCase):
 
     def test_registry_and_badge(self):
         rows = novedades.entries()
-        self.assertEqual(rows[0]["slug"], "venta")
+        # 19.0.1.129.118: «rutas» (15/12) is the newest, «venta» (26/11) next
+        self.assertEqual([r["slug"] for r in rows[:2]], ["rutas", "venta"])
         self.assertEqual([r["date"] for r in rows], sorted((r["date"] for r in rows),
                                                            reverse=True))
         self.assertEqual(screen_parents("/novedades"), ("inicio",))

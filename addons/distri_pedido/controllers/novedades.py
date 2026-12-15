@@ -33,6 +33,10 @@ INDEX_TEMPLATE = "distri_pedido.novedades_index"
 
 # (slug, date, title, summary, template), newest first.
 ENTRIES = (
+    ("rutas", date(2026, 12, 15), "Asignación automática de rutas",
+     "Los pedidos de Neuquén caen solos en Zona A o Zona B. Cómo funciona, el mapa y qué "
+     "hace cada uno.",
+     "distri_pedido.novedades_rutas"),
     ("venta", date(2026, 11, 26), "Cómo vender con «Nueva venta»",
      "Toda venta empieza en «Nueva venta»: los cuatro caminos, qué mueve cada documento "
      "y el botón para cada caso.",

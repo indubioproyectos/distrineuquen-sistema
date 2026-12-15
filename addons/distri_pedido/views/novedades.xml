@@ -327,4 +327,150 @@
 </body>
 </html>
   </template>
+
+  <!-- ===================================== «Asignación automática de rutas» -->
+  <!-- 19.0.1.129.118: the project status of 15/12/2026 (propuesta-rutas-
+       2026-12-13/estado-2026-12-15) told to the whole staff: dispatcher,
+       depot and drivers. The map is static/src/img/novedades/rutas-mapa.jpg
+       (1400 px), tapping it opens rutas-mapa-grande.jpg (2400 px). -->
+  <template id="novedades_rutas" name="Novedades: Asignación automática de rutas">&lt;!DOCTYPE html&gt;
+<html lang="es">
+<head>
+  <title>Asignación automática de rutas · Distri Neuquén</title>
+  <meta name="robots" content="noindex, nofollow"/>
+  <t t-set="manifest" t-value="'/tablero/manifest.webmanifest'"/>
+  <t t-call="distri_pedido.dn_head"/>
+</head>
+<body class="dp nv" data-parent="/novedades" data-page="novedades-rutas">
+  <t t-call="distri_pedido.deposito_top">
+    <t t-set="volver" t-value="'/novedades'"/>
+    <t t-set="kicker" t-value="'Rutas · %s' % entry['date_text']"/>
+    <t t-set="titulo" t-value="'Los pedidos de Neuquén caen solos en su zona'"/>
+    <t t-set="sub" t-value="'Cómo funciona la asignación automática de rutas, el mapa y qué hace cada uno.'"/>
+  </t>
+  <main class="dn-main" id="arriba">
+    <nav aria-label="En esta guía">
+      <h2 class="dn-label">En esta guía</h2>
+      <ul class="nv-toc">
+        <li><a href="#que-es">Qué es</a></li>
+        <li><a href="#mapa">1 · El mapa</a></li>
+        <li><a href="#despachante">2 · El despachante sigue mandando</a></li>
+        <li><a href="#botones">3 · «Reanudar» y «Pausa»</a></li>
+        <li><a href="#repartidores">4 · Para los repartidores</a></li>
+        <li><a href="#que-viene">5 · Qué viene</a></li>
+      </ul>
+    </nav>
+
+    <!-- Qué es -->
+    <section class="nv-sec" id="que-es">
+      <h2 class="dn-label">Qué es</h2>
+      <p class="nv-h2">Cada pedido que termina el armado cae solo en su ruta</p>
+      <p class="nv-p">Los pedidos de <b>Neuquén capital</b> que terminan el armado caen solos en una de dos rutas del día:</p>
+      <div class="nv-grid nv-grid--2">
+        <div class="nv-card nv-zone nv-zone--a">
+          <span class="nv-card__t">Zona A</span>
+          <p class="nv-p">Oeste y norte, del lado del depósito.</p>
+        </div>
+        <div class="nv-card nv-zone nv-zone--b">
+          <span class="nv-card__t">Zona B</span>
+          <p class="nv-p">Centro y este.</p>
+        </div>
+      </div>
+      <ul class="nv-rows">
+        <li><span class="nv-when">Rutas parejas</span><span>El sistema reparte para que las dos rutas queden parecidas.</span></li>
+        <li><span class="nv-when">La Fiorino</span><span>La Fiorino (Simón) nunca lleva más de <b>84 bultos</b> por viaje.</span></li>
+        <li><span class="nv-when">Cliente junto</span><span>Los pedidos de un mismo cliente viajan siempre juntos.</span></li>
+        <li><span class="nv-when">Las ciudades</span><span><b>Centenario</b> tiene su propia ruta los <b>viernes</b>, y <b>Plottier – Senillosa</b> una sola ruta los <b>jueves</b>.</span></li>
+      </ul>
+      <div class="nv-grid nv-grid--2">
+        <div class="nv-kpi"><b class="nv-num">77 %</b><span>de los pedidos cayó en la misma ruta que eligió el despachante, en una simulación sobre 16 días reales.</span></div>
+        <div class="nv-kpi"><b class="nv-num">0</b><span>viajes de la Fiorino arriba de 84 bultos en esa simulación.</span></div>
+      </div>
+      <a class="nv-up" href="#arriba">↑ Volver al índice</a>
+    </section>
+
+    <!-- 1 · El mapa -->
+    <section class="nv-sec" id="mapa">
+      <h2 class="dn-label">1 · El mapa</h2>
+      <p class="nv-h2">Dos zonas en la ciudad y una ruta propia para cada ciudad</p>
+      <figure class="nv-map">
+        <a href="/distri_pedido/static/src/img/novedades/rutas-mapa-grande.jpg" target="_blank" rel="noopener">
+          <img src="/distri_pedido/static/src/img/novedades/rutas-mapa.jpg" width="1400" height="902" loading="lazy"
+               alt="Mapa de las rutas: Neuquén capital dividida por una línea punteada en Zona A, oeste y norte con el depósito, en azul, y Zona B, centro y este con la terminal ETON, en naranja. Centenario al norte, ruta de los viernes; Plottier y Senillosa al oeste, ruta de los jueves."/>
+        </a>
+        <figcaption class="nv-muted">Tocá el mapa para verlo grande. Mapa: © colaboradores de OpenStreetMap.</figcaption>
+      </figure>
+      <ul class="nv-legend">
+        <li><i class="nv-sw nv-sw--a"></i><span><b>Zona A</b> · oeste y norte</span></li>
+        <li><i class="nv-sw nv-sw--b"></i><span><b>Zona B</b> · centro y este</span></li>
+        <li><i class="nv-sw nv-sw--line"></i><span>Línea entre zonas</span></li>
+        <li><i class="nv-sw nv-sw--dot nv-sw--cen"></i><span><b>Centenario</b> · viernes</span></li>
+        <li><i class="nv-sw nv-sw--dot nv-sw--pls"></i><span><b>Plottier – Senillosa</b> · jueves, una sola ruta</span></li>
+        <li><i class="nv-sw nv-sw--sq"></i><span><b>Depósito</b></span></li>
+        <li><i class="nv-sw nv-sw--dia"></i><span><b>ETON</b>: las encomiendas cuentan como una sola parada</span></li>
+      </ul>
+      <p class="nv-muted">La línea punteada no es fija: cada vez que entra un pedido, el sistema prueba correrla un poco para que las dos rutas salgan más parejas.</p>
+      <a class="nv-up" href="#arriba">↑ Volver al índice</a>
+    </section>
+
+    <!-- 2 · El despachante sigue mandando -->
+    <section class="nv-sec" id="despachante">
+      <h2 class="dn-label">2 · El despachante sigue mandando</h2>
+      <div class="nv-navy">
+        <div class="nv-case"><b class="nv-mint">Lo que movés a mano</b><span>No se toca más. Tampoco lo que dejaste con «Dejar fijo».</span></div>
+        <hr/>
+        <div class="nv-case"><b class="nv-mint">Rutas que ya salieron</b><span>No se tocan. Los pedidos nuevos de esa zona van al viaje siguiente.</span></div>
+        <hr/>
+        <div class="nv-case"><b class="nv-mint">Los choferes</b><span>Los sigue eligiendo el despachante, como siempre.</span></div>
+        <hr/>
+        <div class="nv-case"><b class="nv-mint">La marca «auto»</b><span>En «Planificación», la tarjeta dice <span class="nv-auto">auto</span> cuando la ubicó el sistema. Movela o dejala fija, y deja de ser automática.</span></div>
+      </div>
+      <a class="nv-up" href="#arriba">↑ Volver al índice</a>
+    </section>
+
+    <!-- 3 · «Reanudar» y «Pausa» -->
+    <section class="nv-sec" id="botones">
+      <h2 class="dn-label">3 · «Reanudar» y «Pausa»</h2>
+      <ul class="nv-rows">
+        <li><span class="nv-when">«Reanudar»</span><span class="nv-do">La pone en marcha: los pedidos armados empiezan a caer solos en su ruta.</span></li>
+        <li><span class="nv-when">«Pausa»</span><span class="nv-do">La frena al instante: los pedidos nuevos esperan en el depósito, como antes.</span></li>
+      </ul>
+      <div class="nv-warn">
+        <b>Hoy: en pausa</b>
+        <p class="nv-p">Está en el sistema desde el 15/12, pero en pausa. Arranca cuando el despachante toque «Reanudar» en «Planificación». Hasta entonces todo sigue como siempre.</p>
+      </div>
+      <a class="nv-up" href="#arriba">↑ Volver al índice</a>
+    </section>
+
+    <!-- 4 · Para los repartidores -->
+    <section class="nv-sec" id="repartidores">
+      <h2 class="dn-label">4 · Para los repartidores</h2>
+      <div class="nv-card">
+        <span class="nv-card__t">«Ruta sugerida»</span>
+        <p class="nv-p">Un botón opcional en la app de reparto: te propone un orden de visita por calle que respeta la siesta de cada cliente, y lo abre en Google Maps.</p>
+        <div class="nv-chips"><span class="dn-chip nv-chip-info">Opcional</span><span class="dn-chip nv-chip-info">Nunca se impone</span></div>
+      </div>
+      <a class="nv-up" href="#arriba">↑ Volver al índice</a>
+    </section>
+
+    <!-- 5 · Qué viene -->
+    <section class="nv-sec" id="que-viene">
+      <h2 class="dn-label">5 · Qué viene</h2>
+      <ul class="nv-rows">
+        <li><span class="nv-when">Primera semana</span><span>Uso controlado: miramos qué pedidos se mueven a mano y por qué, y ajustamos.</span></li>
+        <li><span class="nv-when">Ubicaciones y horarios</span><span>Seguimos completando dónde está y a qué hora recibe cada cliente: con «Llegué» y con los pines que mandan por WhatsApp.</span></li>
+      </ul>
+    </section>
+
+    <section class="nv-sec" id="por-que-final">
+      <div class="nv-navy"><p><b class="nv-mint">¿Por qué?</b> Cuanto mejor ubicados estén los clientes, mejor reparte el sistema y menos vueltas da cada ruta.</p></div>
+    </section>
+
+    <t t-call="distri_pedido.novedades_compartir"/>
+    <a class="dn-btn dn-btn--ghost" href="/novedades" data-dn="up">Ver todas las novedades</a>
+  </main>
+  <t t-call="distri_pedido.dn_page_nav"/>
+</body>
+</html>
+  </template>
 </odoo>

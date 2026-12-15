@@ -113,6 +113,32 @@
 .nv-path b{font-size:17px;color:var(--dn-navy)}
 .nv-path span{font-size:15px;line-height:1.45;color:var(--dn-muted)}
 
+/* 19.0.1.129.118 «Asignación automática de rutas»: zone cards, KPI tiles,
+   the map (tap for the 2400 px one) and its legend, with the map's colours */
+.nv-zone{border-left-width:6px}
+.nv-zone--a{border-left-color:#257de0}
+.nv-zone--b{border-left-color:#f47230}
+.nv-kpi{display:flex;flex-direction:column;gap:4px;padding:14px 16px;background:var(--dn-card);
+  border:1px solid var(--dn-line);border-radius:var(--dn-r)}
+.nv-kpi span{font-size:15px;line-height:1.45;color:var(--dn-muted)}
+.nv-map{display:flex;flex-direction:column;gap:6px;margin:0}
+.nv-map a{display:block;border:1px solid var(--dn-line);border-radius:var(--dn-r);overflow:hidden;background:var(--dn-card)}
+.nv-map img{display:block;width:100%;height:auto}
+.nv-map figcaption{font-size:14px}
+.nv-legend{display:flex;flex-direction:column;gap:10px;margin:0;padding:14px 16px;list-style:none;background:var(--dn-card);
+  border:1px solid var(--dn-line);border-radius:var(--dn-r);font-size:16px;line-height:1.4}
+.nv-legend li{display:flex;align-items:center;gap:10px}
+.nv-sw{flex:none;width:22px;height:16px;border-radius:4px;box-sizing:border-box}
+.nv-sw--a{background:rgba(37,125,224,.35);border:2px solid #257de0}
+.nv-sw--b{background:rgba(244,114,48,.35);border:2px solid #f47230}
+.nv-sw--line{height:0;border-radius:0;border-top:3px dashed var(--dn-ink)}
+.nv-sw--dot{width:14px;height:14px;margin:0 4px;border-radius:999px}
+.nv-sw--cen{background:#00a383}
+.nv-sw--pls{background:#c98a00}
+.nv-sw--sq{width:14px;height:14px;margin:0 4px;border-radius:0;background:var(--dn-ink)}
+.nv-sw--dia{width:12px;height:12px;margin:0 5px;border-radius:0;background:var(--dn-ink);transform:rotate(45deg)}
+.nv-auto{display:inline-block;padding:0 6px;border-radius:6px;border:1px dashed var(--dn-on-navy);font-size:14px;font-weight:700}
+
 @media (min-width:640px){
   .nv-grid--2{grid-template-columns:repeat(2,minmax(0,1fr))}
   .nv-grid--3{grid-template-columns:repeat(3,minmax(0,1fr))}
