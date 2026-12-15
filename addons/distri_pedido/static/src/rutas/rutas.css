@@ -86,8 +86,8 @@
    words while the rest stayed white. Now the text takes the whole card:
      customer (strong) .................. [menu]
      address
-     S00527 · 2 bultos · armado 16:23   $ 584.280
-     warning line, chips
+     S00527 · 2 bultos                  $ 584.280
+     armado 16:23 (depot), warning line, chips
    The grip sits in the left gutter (top-aligned with the customer), the
    menu is a quiet icon button that does not add height. Spacing on the
    4/8 px grid; colour only for meaning (held, «auto», warnings). */
@@ -110,6 +110,7 @@
 .rt-bits{flex:1 1 auto;min-width:0;font-size:14px;color:var(--dn-muted)}
 .rt-bits>span{white-space:nowrap}
 .rt-bits>span:first-child{color:var(--dn-ink);font-weight:600}
+.rt-card>.rt-when{font-size:13px}
 .rt-card .rt-amt{flex:none;margin-left:auto;font-size:16px;font-weight:800;color:var(--dn-ink)}
 .rt-card>.rt-notice{align-self:flex-start;margin-top:4px;padding:2px 8px;border-radius:6px;background:var(--dn-amber-bg);
   font-weight:600}

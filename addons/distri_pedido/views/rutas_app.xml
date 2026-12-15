@@ -129,9 +129,11 @@
                   </div>
                 </details></div>
                 <span t-if="o.get('address')" class="rt-meta rt-addr" t-esc="o['address']" t-att-title="o['address']"/>
+                <t t-set="bits" t-value="o.get('meta_bits') or [o['meta']]"/>
                 <span class="rt-card__foot">
-                  <span class="rt-meta rt-bits"><t t-foreach="o.get('meta_bits') or [o['meta']]" t-as="bit"><t t-if="not bit_first"> · </t><span t-esc="bit"/></t></span>
+                  <span class="rt-meta rt-bits"><t t-foreach="bits[:2]" t-as="bit"><t t-if="not bit_first"> · </t><span t-esc="bit"/></t></span>
                   <b class="dn-num rt-amt" t-esc="o['amount']"/></span>
+                <span t-if="bits[2:]" class="rt-meta rt-when" t-esc="' · '.join(bits[2:])"/>
                 <span t-if="o['notice']" class="rt-notice" t-esc="o['notice']"/>
                 <span t-if="o['chips']" class="rt-chips"><span t-foreach="o['chips']" t-as="c" t-att-class="'dn-chip' + (' dn-chip--%s' % c[1] if c[1] else '')" t-esc="c[0]"/></span>
               </div>
