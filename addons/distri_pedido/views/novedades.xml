@@ -349,17 +349,6 @@
     <t t-set="sub" t-value="'Una ayuda para armar las rutas del día: el despachante decide la planificación final.'"/>
   </t>
   <main class="dn-main" id="arriba">
-    <nav aria-label="En esta guía">
-      <h2 class="dn-label">En esta guía</h2>
-      <ul class="nv-toc">
-        <li><a href="#que-es">Qué es</a></li>
-        <li><a href="#mapa">1 · El mapa</a></li>
-        <li><a href="#despachante">2 · El despachante tiene el control total</a></li>
-        <li><a href="#botones">3 · «Reanudar» y «Pausa»</a></li>
-        <li><a href="#repartidores">4 · Para los repartidores</a></li>
-        <li><a href="#que-viene">5 · Qué viene</a></li>
-      </ul>
-    </nav>
 
     <!-- Qué es -->
     <section class="nv-sec" id="que-es">
@@ -389,7 +378,6 @@
         <div class="nv-kpi"><b class="nv-num">77 %</b><span>de los pedidos cayó en la misma ruta que eligió el despachante, en una simulación sobre 16 días reales.</span></div>
         <div class="nv-kpi"><b class="nv-num">0</b><span>viajes de la Fiorino arriba de 84 bultos en la precarga de esa simulación.</span></div>
       </div>
-      <a class="nv-up" href="#arriba">↑ Volver al índice</a>
     </section>
 
     <!-- 1 · El mapa -->
@@ -413,12 +401,28 @@
         <li><i class="nv-sw nv-sw--dia"></i><span><b>ETON</b>: las encomiendas cuentan como una sola parada</span></li>
       </ul>
       <p class="nv-muted">La línea punteada no es fija: cada vez que entra un pedido, el sistema prueba correrla un poco para que la precarga de las dos rutas salga más pareja.</p>
-      <a class="nv-up" href="#arriba">↑ Volver al índice</a>
     </section>
 
-    <!-- 2 · El despachante tiene el control total -->
+    <!-- 2 · Cómo se calcula la línea -->
+    <section class="nv-sec" id="linea">
+      <h2 class="dn-label">2 · Cómo se calcula la línea</h2>
+      <p class="nv-h2">La línea se corre para que la precarga salga pareja</p>
+      <p class="nv-p">La línea punteada es la división base: una recta con rumbo de 155°, a 1 km al este-sudeste del depósito. Cada pedido que termina el armado dispara un recálculo con todos los pendientes del día. El cálculo corre aparte, sin demorar el armado.</p>
+      <ul class="nv-rows">
+        <li><span class="nv-when">1 · Búsqueda</span><span>Se prueba la línea cada 250 m dentro de una franja de ±3 km alrededor de la base: 25 posiciones.</span></li>
+        <li><span class="nv-when">2 · Carga</span><span>En cada posición se calcula la carga de cada ruta. Las encomiendas de una ruta cuentan como una sola parada (la terminal ETON).</span></li>
+      </ul>
+      <div class="nv-formula">carga = 0,7 × paradas ÷ 25<br/>&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;+ 0,3 × bultos ÷ referencia<br/><span class="nv-muted">referencia: Fiorino 84 · Jumper 120</span></div>
+      <ul class="nv-rows">
+        <li><span class="nv-when">3 · Elección</span><span>Gana la posición con menor diferencia de carga entre Zona A y Zona B. Si empatan, la más cercana a la base.</span></li>
+        <li><span class="nv-when">4 · Freno</span><span>La línea solo se mueve si la diferencia baja al menos 0,08 (unas 3 paradas), y un pedido a menos de 1 km de la línea conserva su ruta. Así no hay idas y vueltas.</span></li>
+        <li><span class="nv-when">5 · Fiorino</span><span>En la precarga, si su viaje pasa los 84 bultos, sus pendientes más cercanos a la línea pasan a la otra zona. A mano, el despachante puede cargarle más: el tablero solo avisa.</span></li>
+        <li><span class="nv-when">6 · Fuera de la asignación</span><span>Los pedidos movidos o fijados a mano, los ya cargados y los de rutas que salieron dejan de estar bajo el control de la asignación automática.</span></li>
+      </ul>
+    </section>
+    <!-- 3 · El despachante tiene el control total -->
     <section class="nv-sec" id="despachante">
-      <h2 class="dn-label">2 · El despachante tiene el control total</h2>
+      <h2 class="dn-label">3 · El despachante tiene el control total</h2>
       <p class="nv-p">La precarga es un punto de partida. La planificación final de cada ruta la decide el despachante.</p>
       <div class="nv-navy">
         <div class="nv-case"><b class="nv-mint">Mover cualquier pedido</b><span>Podés pasar cualquier pedido de una ruta a otra o devolverlo al depósito, haya sido precargado o no.</span></div>
@@ -433,33 +437,30 @@
         <hr/>
         <div class="nv-case"><b class="nv-mint">La marca «auto»</b><span>En «Planificación», la tarjeta dice <span class="nv-auto">auto</span> cuando la ubicó el sistema. Movela o dejala fija, y deja de ser automática.</span></div>
       </div>
-      <a class="nv-up" href="#arriba">↑ Volver al índice</a>
     </section>
 
-    <!-- 3 · «Reanudar» y «Pausa» -->
+    <!-- 4 · «Reanudar» y «Pausa» -->
     <section class="nv-sec" id="botones">
-      <h2 class="dn-label">3 · «Reanudar» y «Pausa»</h2>
+      <h2 class="dn-label">4 · «Reanudar» y «Pausa»</h2>
       <ul class="nv-rows">
         <li><span class="nv-when">«Reanudar»</span><span class="nv-do">La pone en marcha: los pedidos armados empiezan a precargarse en su ruta.</span></li>
         <li><span class="nv-when">«Pausa»</span><span class="nv-do">La frena al instante: los pedidos nuevos esperan en el depósito, como antes.</span></li>
       </ul>
-      <a class="nv-up" href="#arriba">↑ Volver al índice</a>
     </section>
 
-    <!-- 4 · Para los repartidores -->
+    <!-- 5 · Para los repartidores -->
     <section class="nv-sec" id="repartidores">
-      <h2 class="dn-label">4 · Para los repartidores</h2>
+      <h2 class="dn-label">5 · Para los repartidores</h2>
       <div class="nv-card">
         <span class="nv-card__t">«Ruta sugerida»</span>
         <p class="nv-p">Un botón opcional en la app de reparto: te propone un orden de visita por calle que respeta la siesta de cada cliente, y lo abre en Google Maps.</p>
         <div class="nv-chips"><span class="dn-chip nv-chip-info">Opcional</span><span class="dn-chip nv-chip-info">Nunca se impone</span></div>
       </div>
-      <a class="nv-up" href="#arriba">↑ Volver al índice</a>
     </section>
 
-    <!-- 5 · Qué viene -->
+    <!-- 6 · Qué viene -->
     <section class="nv-sec" id="que-viene">
-      <h2 class="dn-label">5 · Qué viene</h2>
+      <h2 class="dn-label">6 · Qué viene</h2>
       <ul class="nv-rows">
         <li><span class="nv-when">Primera semana</span><span>Uso controlado: miramos qué pedidos se mueven a mano y por qué, y ajustamos.</span></li>
         <li><span class="nv-when">Ubicaciones y horarios</span><span>Seguimos completando dónde está y a qué hora recibe cada cliente: con «Llegué» y con los pines que mandan por WhatsApp.</span></li>

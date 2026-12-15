@@ -2962,3 +2962,9 @@ The «rutas» entry says the pre-assignment orders, it does not restrict
 dispatcher keeps full control of each route's final plan. The Fiorino's 84
 bultos bind only the pre-load; loading more by hand is allowed and the
 board only warns.
+
+The «rutas» entry adds «2 · Cómo se calcula la línea» (the 155° base line,
+the 250 m search within ±3 km, the load formula, the brake, the Fiorino's
+reference and what leaves the assignment; .nv-formula in novedades.css),
+drops the «Hoy: en pausa» note (running since 15/12) and has no index
+(owner, 15/12/2026).

@@ -75,7 +75,8 @@ class TestV12954Novedades(HttpCase):
             self.assertEqual(res.status_code, 200, user.login)
             for text in ("Los pedidos de Neuquén se precargan en dos rutas", "Zona A", "Zona B",
                          "84 bultos", "Ordena, no restringe.", "control total",
-                         "El despachante tiene el control total", "«Reanudar»",
+                         "El despachante tiene el control total", "Cómo se calcula la línea",
+                         "carga = 0,7 × paradas ÷ 25", "«Reanudar»",
                          "«Pausa»", "«Ruta sugerida»", "© colaboradores de OpenStreetMap",
                          "Plottier – Senillosa"):
                 self.assertIn(text, res.text, text)
