@@ -332,7 +332,7 @@
   <!-- 19.0.1.129.118: the project status of 15/12/2026 (propuesta-rutas-
        2026-12-13/estado-2026-12-15) told to the whole staff: dispatcher,
        depot and drivers. The map is static/src/img/novedades/rutas-mapa-neuquen.jpg
-       (1400 px), tapping it opens rutas-mapa-neuquen-grande.jpg (2400 px). -->
+       (1400 px), tapping it opens rutas-mapa-neuquen-grande.jpg (2000 px). -->
   <template id="novedades_rutas" name="Novedades: Asignación automática de rutas">&lt;!DOCTYPE html&gt;
 <html lang="es">
 <head>
