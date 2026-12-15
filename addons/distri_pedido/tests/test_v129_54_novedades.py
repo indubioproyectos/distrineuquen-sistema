@@ -73,8 +73,9 @@ class TestV12954Novedades(HttpCase):
             self.assertLess(index.index('href="%s"' % RUTAS), index.index('href="%s"' % GUIDE))
             res = self.url_open(RUTAS)
             self.assertEqual(res.status_code, 200, user.login)
-            for text in ("Los pedidos de Neuquén caen solos en su zona", "Zona A", "Zona B",
-                         "84 bultos", "El despachante sigue mandando", "«Reanudar»",
+            for text in ("Los pedidos de Neuquén se precargan en dos rutas", "Zona A", "Zona B",
+                         "84 bultos", "Ordena, no restringe.", "control total",
+                         "El despachante tiene el control total", "«Reanudar»",
                          "«Pausa»", "«Ruta sugerida»", "© colaboradores de OpenStreetMap",
                          "Plottier – Senillosa"):
                 self.assertIn(text, res.text, text)

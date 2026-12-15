@@ -345,8 +345,8 @@
   <t t-call="distri_pedido.deposito_top">
     <t t-set="volver" t-value="'/novedades'"/>
     <t t-set="kicker" t-value="'Rutas · %s' % entry['date_text']"/>
-    <t t-set="titulo" t-value="'Los pedidos de Neuquén caen solos en su zona'"/>
-    <t t-set="sub" t-value="'Cómo funciona la asignación automática de rutas, el mapa y qué hace cada uno.'"/>
+    <t t-set="titulo" t-value="'Los pedidos de Neuquén se precargan en dos rutas'"/>
+    <t t-set="sub" t-value="'Una ayuda para armar las rutas del día: el despachante decide la planificación final.'"/>
   </t>
   <main class="dn-main" id="arriba">
     <nav aria-label="En esta guía">
@@ -354,7 +354,7 @@
       <ul class="nv-toc">
         <li><a href="#que-es">Qué es</a></li>
         <li><a href="#mapa">1 · El mapa</a></li>
-        <li><a href="#despachante">2 · El despachante sigue mandando</a></li>
+        <li><a href="#despachante">2 · El despachante tiene el control total</a></li>
         <li><a href="#botones">3 · «Reanudar» y «Pausa»</a></li>
         <li><a href="#repartidores">4 · Para los repartidores</a></li>
         <li><a href="#que-viene">5 · Qué viene</a></li>
@@ -364,8 +364,11 @@
     <!-- Qué es -->
     <section class="nv-sec" id="que-es">
       <h2 class="dn-label">Qué es</h2>
-      <p class="nv-h2">Cada pedido que termina el armado cae solo en su ruta</p>
-      <p class="nv-p">Los pedidos de <b>Neuquén capital</b> que terminan el armado caen solos en una de dos rutas del día:</p>
+      <div class="nv-navy">
+        <p><b class="nv-mint">Ordena, no restringe.</b> La asignación automática precarga los pedidos armados y listos para despachar en dos rutas de Neuquén, para que armar las rutas del día sea más fácil. El despachante tiene el <b>control total</b> de la planificación final de cada ruta: puede mover cualquier pedido, cambiar choferes y cargar más de lo que sugiere el sistema.</p>
+      </div>
+      <p class="nv-h2">Cada pedido armado se precarga en una de dos rutas</p>
+      <p class="nv-p">Los pedidos de <b>Neuquén capital</b> que terminan el armado se precargan en una de dos rutas del día:</p>
       <div class="nv-grid nv-grid--2">
         <div class="nv-card nv-zone nv-zone--a">
           <span class="nv-card__t">Zona A</span>
@@ -377,14 +380,14 @@
         </div>
       </div>
       <ul class="nv-rows">
-        <li><span class="nv-when">Rutas parejas</span><span>El sistema reparte para que las dos rutas queden parecidas.</span></li>
-        <li><span class="nv-when">La Fiorino</span><span>La Fiorino (Simón) nunca lleva más de <b>84 bultos</b> por viaje.</span></li>
-        <li><span class="nv-when">Cliente junto</span><span>Los pedidos de un mismo cliente viajan siempre juntos.</span></li>
+        <li><span class="nv-when">Rutas parejas</span><span>Al precargar, el sistema reparte para que las dos rutas queden parecidas.</span></li>
+        <li><span class="nv-when">La Fiorino</span><span>Al precargar, el sistema no le pone a la Fiorino (Simón) más de <b>84 bultos</b> por viaje. Es una referencia para ordenar: si el despachante le carga más a mano, se puede, y el tablero solo muestra un aviso.</span></li>
+        <li><span class="nv-when">Cliente junto</span><span>Al precargar, los pedidos de un mismo cliente van juntos.</span></li>
         <li><span class="nv-when">Las ciudades</span><span><b>Centenario</b> tiene su propia ruta los <b>viernes</b>, y <b>Plottier – Senillosa</b> una sola ruta los <b>jueves</b>.</span></li>
       </ul>
       <div class="nv-grid nv-grid--2">
         <div class="nv-kpi"><b class="nv-num">77 %</b><span>de los pedidos cayó en la misma ruta que eligió el despachante, en una simulación sobre 16 días reales.</span></div>
-        <div class="nv-kpi"><b class="nv-num">0</b><span>viajes de la Fiorino arriba de 84 bultos en esa simulación.</span></div>
+        <div class="nv-kpi"><b class="nv-num">0</b><span>viajes de la Fiorino arriba de 84 bultos en la precarga de esa simulación.</span></div>
       </div>
       <a class="nv-up" href="#arriba">↑ Volver al índice</a>
     </section>
@@ -409,14 +412,19 @@
         <li><i class="nv-sw nv-sw--sq"></i><span><b>Depósito</b></span></li>
         <li><i class="nv-sw nv-sw--dia"></i><span><b>ETON</b>: las encomiendas cuentan como una sola parada</span></li>
       </ul>
-      <p class="nv-muted">La línea punteada no es fija: cada vez que entra un pedido, el sistema prueba correrla un poco para que las dos rutas salgan más parejas.</p>
+      <p class="nv-muted">La línea punteada no es fija: cada vez que entra un pedido, el sistema prueba correrla un poco para que la precarga de las dos rutas salga más pareja.</p>
       <a class="nv-up" href="#arriba">↑ Volver al índice</a>
     </section>
 
-    <!-- 2 · El despachante sigue mandando -->
+    <!-- 2 · El despachante tiene el control total -->
     <section class="nv-sec" id="despachante">
-      <h2 class="dn-label">2 · El despachante sigue mandando</h2>
+      <h2 class="dn-label">2 · El despachante tiene el control total</h2>
+      <p class="nv-p">La precarga es un punto de partida. La planificación final de cada ruta la decide el despachante.</p>
       <div class="nv-navy">
+        <div class="nv-case"><b class="nv-mint">Mover cualquier pedido</b><span>Podés pasar cualquier pedido de una ruta a otra o devolverlo al depósito, haya sido precargado o no.</span></div>
+        <hr/>
+        <div class="nv-case"><b class="nv-mint">Más bultos en la Fiorino</b><span>Si le cargás a mano más de 84 bultos, se puede: el tablero muestra un aviso, pero no lo impide.</span></div>
+        <hr/>
         <div class="nv-case"><b class="nv-mint">Lo que movés a mano</b><span>No se toca más. Tampoco lo que dejaste con «Dejar fijo».</span></div>
         <hr/>
         <div class="nv-case"><b class="nv-mint">Rutas que ya salieron</b><span>No se tocan. Los pedidos nuevos de esa zona van al viaje siguiente.</span></div>
@@ -432,7 +440,7 @@
     <section class="nv-sec" id="botones">
       <h2 class="dn-label">3 · «Reanudar» y «Pausa»</h2>
       <ul class="nv-rows">
-        <li><span class="nv-when">«Reanudar»</span><span class="nv-do">La pone en marcha: los pedidos armados empiezan a caer solos en su ruta.</span></li>
+        <li><span class="nv-when">«Reanudar»</span><span class="nv-do">La pone en marcha: los pedidos armados empiezan a precargarse en su ruta.</span></li>
         <li><span class="nv-when">«Pausa»</span><span class="nv-do">La frena al instante: los pedidos nuevos esperan en el depósito, como antes.</span></li>
       </ul>
       <div class="nv-warn">

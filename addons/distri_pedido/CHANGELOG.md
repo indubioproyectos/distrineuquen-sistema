@@ -2956,3 +2956,9 @@ first, 404 for a portal account, the map is under 350 KB).
 Capacitación (views/proyecto_paginas.xml): the practice shortcut and the
 section eyebrow say «Práctica» instead of «Practicá sin miedo» (owner,
 15/12/2026).
+
+The «rutas» entry says the pre-assignment orders, it does not restrict
+(owner, 15/12/2026): it pre-loads the packed orders into two routes and the
+dispatcher keeps full control of each route's final plan. The Fiorino's 84
+bultos bind only the pre-load; loading more by hand is allowed and the
+board only warns.
