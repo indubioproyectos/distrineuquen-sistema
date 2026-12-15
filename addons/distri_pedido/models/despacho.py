@@ -18,6 +18,7 @@ claim that an order was missing.
   order double-checked. Routes that left before this check existed (not in
   «Asignada») are not blocked.
 """
+import unicodedata
 from zoneinfo import ZoneInfo
 
 from odoo import api, fields, models
@@ -31,6 +32,9 @@ GROUP_DISPATCH = "distri_pedido.grupo_administracion"
 # driver without those groups keeps the double control by someone else.
 SELF_DISPATCH_GROUPS = ("distri_pedido.grupo_administracion", "distri_pedido.grupo_gerencia")
 SELF_DISPATCH_NOTE = "Autodespacho: %s controló su propia carga"
+# a route whose driver may self-dispatch leaves without the load control:
+# the departure ticks every order for him (`_skip_dispatch_fill`)
+SKIP_DISPATCH_NOTE = "Salida sin control de despacho (autodespacho de %s)"
 AR_TZ = ZoneInfo("America/Argentina/Buenos_Aires")
 
 LOAD_STATES = [
@@ -51,6 +55,14 @@ LEAVE_DEFAULT_REASON = "Bajado en el despacho"
 
 def first_name(user):
     return (user.name or "").split(" ")[0] if user else ""
+
+
+def alpha_key(text):
+    """Sort key for customer names before the departure (19.0.1.129.113):
+    case- and accent-insensitive, «ñ» after every «n…» (Spanish order)."""
+    text = (text or "").strip().casefold().replace("ñ", "n~")
+    text = unicodedata.normalize("NFKD", text)
+    return "".join(c for c in text if not unicodedata.combining(c))
 
 
 def can_self_dispatch(user):
@@ -321,13 +333,72 @@ class DistriRouteDispatch(models.Model):
 
     def _sequence_by_reverse_load(self):
         """Visit order = loading order reversed: what went up first is at the
-        back of the truck and is delivered last. Only when the driver asks."""
+        back of the truck and is delivered last. Applied at every departure
+        (19.0.1.129.113; before, only when the driver accepted it)."""
         self.ensure_one()
         stops = self.stop_ids.sorted(lambda s: (s.load_sequence, s.sequence, s.id), reverse=True)
         for index, stop in enumerate(stops, start=1):
             stop.sequence = index * 10
-        self.message_post(body="%s ordenó las visitas al revés de la carga: %s." % (
-            self.driver_id.name, ", ".join(stops.order_id.mapped("name"))))
+        self.message_post(body="Al salir %s, las visitas quedaron al revés de la carga: %s." % (
+            self.driver_id.name or "el repartidor", ", ".join(stops.order_id.mapped("name"))))
+
+    def _skip_dispatch(self):
+        """The route leaves without «Control de carga»: its driver may
+        self-dispatch (SELF_DISPATCH_GROUPS). Ordinary drivers keep the
+        double control."""
+        self.ensure_one()
+        return self.kind == "route" and can_self_dispatch(self.driver_id)
+
+    def _skip_dispatch_fill(self, when, checker=None):
+        """For a route that skips the control (`_skip_dispatch`), still at
+        the depot: every order not ticked yet becomes loaded (after the
+        driver's own ticks, which keep their place, in the route's order)
+        and checked by the driver at `when`. Orders left at the depot are
+        not stops any more and stay as they are. Noted once on the route,
+        when something was missing (a load fully ticked by hand is not a
+        departure without control).
+
+        `checker`: who checks the missing ticks; the driver by default (his
+        own departure). 19.0.1.129.116 (review M10): «Controlado» by
+        somebody else records that person."""
+        self.ensure_one()
+        driver = self.driver_id
+        checker = checker or driver
+        unloaded = self.stop_ids.filtered(lambda s: not s.loaded)
+        unchecked = self.stop_ids.filtered(lambda s: not s.dispatch_checked)
+        if not (unloaded or unchecked):
+            return
+        last = max(self.stop_ids.mapped("load_sequence") or [0])
+        for stop in unloaded.sorted(lambda s: (s.sequence, s.id)):
+            last += 1
+            stop.write({"loaded": True, "loaded_at": when, "load_sequence": last})
+        unchecked.write({
+            "dispatch_checked": True,
+            "dispatch_checked_by_id": checker.id,
+            "dispatch_checked_at": when,
+        })
+        if not self._skip_dispatch_noted():
+            self.sudo().message_post(body=SKIP_DISPATCH_NOTE % driver.name)
+
+    def _skip_dispatch_noted(self):
+        """`_skip_dispatch_fill` filled ticks on this route (its note is
+        there): the load had no real loading order."""
+        self.ensure_one()
+        return bool(self.env["mail.message"].sudo().search_count([
+            ("model", "=", self._name), ("res_id", "=", self.id),
+            ("body", "ilike", SKIP_DISPATCH_NOTE % (self.driver_id.name or ""))], limit=1))
+
+    def _skip_dispatch_before_depart(self, when):
+        """«Salir a repartir» of a route that skips the control: the ticks
+        and the controlled departure are filled in for its driver, so
+        `_check_ready_to_depart` passes. A route already controlled (by
+        hand on /despacho) is left as it is."""
+        self.ensure_one()
+        if self.state != "draft" or self.departure_controlled_at or not self._skip_dispatch():
+            return
+        self._skip_dispatch_fill(when)
+        self.write({"departure_controlled_by_id": self.driver_id.id,
+                    "departure_controlled_at": when})
 
     def _check_ready_to_depart(self):
         self._check_dispatch_complete("Todavía no podés salir")
@@ -339,6 +410,7 @@ class DistriRouteDispatch(models.Model):
             "id": self.id,
             "state": self.state,
             "controlled": bool(self.departure_controlled_at),
+            "skip_dispatch": self._skip_dispatch(),
             "stops": [stop._dispatch_app_payload() for stop in self.stop_ids],
             "left": self._left_payload(),
         }
@@ -367,12 +439,16 @@ class DistriRouteDispatch(models.Model):
             "id": self.id,
             "driver": self.driver_id.name or "",
             "trip": self.trip,
+            # 19.0.1.129.113: «Ruta N» (planificacion.py) instead of «Viaje N»
+            "title": self._planning_title(),
             "day": day_label(self.date),
             "zones": ", ".join(self.zone_ids.mapped("name")),
             "orders_total": len(self.stop_ids),
             "orders_checked": self.checked_stop_count,
             "controlled": bool(self.departure_controlled_at),
             "is_driver": self.driver_id == self.env.user,
+            # «Sin control: autodespacho»: it does not wait for the depot
+            "skip_dispatch": self._skip_dispatch(),
         }
 
     def _despacho_payload(self):
@@ -387,6 +463,10 @@ class DistriRouteDispatch(models.Model):
                 index[key] = {"name": stop.zone_id.name or "Sin zona", "stops": []}
                 zones.append(index[key])
             index[key]["stops"].append(stop._dispatch_row(me, driver))
+        # 19.0.1.129.113: before the departure the list is alphabetical by
+        # customer inside each zone (the visit order is set when it leaves)
+        for zone in zones:
+            zone["stops"].sort(key=lambda row: (alpha_key(row["name"]), row["id"]))
         controlled = None
         if self.departure_controlled_at:
             controlled = {"by": self.departure_controlled_by_id.name or "",
@@ -397,6 +477,7 @@ class DistriRouteDispatch(models.Model):
             "driver": self.driver_id.name or "",
             "driver_first": driver,
             "trip": self.trip,
+            "title": self._planning_title(),
             "day": day_label(self.date),
             "zones_text": ", ".join(self.zone_ids.mapped("name")),
             "state": self.state,
@@ -405,6 +486,7 @@ class DistriRouteDispatch(models.Model):
             and (self.driver_id != me or can_self_dispatch(me)),
             # 19.0.1.127.0: the driver controls his own load (autodespacho)
             "self_dispatch": self.driver_id == me and can_self_dispatch(me),
+            "skip_dispatch": self._skip_dispatch(),
             "controlled": controlled,
             "orders_total": len(self.stop_ids),
             "orders_checked": self.checked_stop_count,

@@ -4,6 +4,8 @@
  * on the server (models/planificacion.py). Drag and drop on the PC; every
  * drag also has a button in the «Mover a…» menu of the card (touch and
  * keyboard). The board refreshes itself every 15 s while nobody is using it.
+ * 19.0.1.129.115: «Pausa» / «Reanudar» of the automatic pre-assignment,
+ * and «Dejar fijo(s)».
  */
 (function () {
   'use strict';
@@ -23,6 +25,23 @@
     if (window.DN) { DN.toast(text, kind); } else if (text) { window.alert(text); }
   }
 
+  // ------------------------------------------------- bands (19.0.1.129.113)
+  // On the PC the depot and every route are full-width bands whose cards
+  // wrap onto rows (rutas.css); the page scrolls, nothing inside it does.
+
+  var DESKTOP = window.matchMedia ? window.matchMedia('(min-width: 1024px)') : null;
+  function desktop() { return !!(DESKTOP && DESKTOP.matches); }
+
+  // while dragging near the top or bottom of the window, scroll the page so
+  // a card can travel from the depot band to a band further down
+  var EDGE = 72;
+  var EDGE_STEP = 20;
+  function edgeScroll(ev) {
+    if (!desktop()) { return; }
+    if (ev.clientY < EDGE + 56) { window.scrollBy(0, -EDGE_STEP); }
+    else if (ev.clientY > window.innerHeight - EDGE) { window.scrollBy(0, EDGE_STEP); }
+  }
+
   // ------------------------------------------------------------ server
 
   function paint(html) {
@@ -31,7 +50,13 @@
     var text = q ? q.value : '';
     var on = doc.querySelector('.rt-zchip.on');
     var zone = on ? on.getAttribute('data-rt-zona') : '';
+    var y = window.pageYOffset;
+    var outOpen = !!doc.querySelector('.rt-out[open]');
     board.innerHTML = html;
+    var out = doc.querySelector('.rt-out');
+    if (out && outOpen) { out.setAttribute('open', ''); }
+    // 19.0.1.129.113: the page is long on the PC; a repaint keeps its place
+    if (window.pageYOffset !== y) { window.scrollTo(0, y); }
     var q2 = doc.querySelector('[data-rt-buscar]');
     if (q2 && text) { q2.value = text; }
     if (zone) {
@@ -62,7 +87,7 @@
   }
 
   function idle() {
-    return !busy && !drag && !doc.querySelector('.rt-board details[open], .rt-new[open]') &&
+    return !busy && !drag && !doc.querySelector('.rt-board details[open]:not(.rt-out), .rt-new[open]') &&
       !(doc.activeElement && board.contains(doc.activeElement) &&
         /^(SELECT|INPUT|TEXTAREA)$/.test(doc.activeElement.tagName));
   }
@@ -101,46 +126,14 @@
     });
   }
 
-  // ------------------------------------------------------------- reorder
-
-  function stopIds(list) {
-    return Array.prototype.map.call(list.querySelectorAll('.rt-stop[data-stop]'), function (li) {
-      return li.getAttribute('data-stop');
-    });
-  }
-
-  function step(btn) {
-    var routeId = btn.getAttribute('data-route');
-    var stop = btn.getAttribute('data-stop');
-    var col = board.querySelector('.rt-col[data-route="' + routeId + '"] .rt-stops');
-    if (!col) { return; }
-    var ids = stopIds(col);
-    var i = ids.indexOf(stop);
-    var j = i + parseInt(btn.getAttribute('data-rt-step'), 10);
-    if (i < 0 || j < 0 || j >= ids.length) { return; }
-    ids.splice(j, 0, ids.splice(i, 1)[0]);
-    send('orden', { route_id: routeId, stop_ids: ids.join(',') });
-  }
-
   // ------------------------------------------------------------- dragging
-
-  var ph = doc.createElement('div');
-  ph.className = 'rt-ph';
-  ph.setAttribute('aria-hidden', 'true');
+  // 19.0.1.129.113: a route is alphabetical until it leaves (the visit order
+  // is set at the departure), so a drop only says which route, not where in
+  // it, and there is no reorder inside a route any more.
 
   function dropZone(el) { return el && el.closest ? el.closest('[data-drop]') : null; }
-  function beforeItem(zone, y) {
-    var items = zone.querySelectorAll('.rt-stop[data-stop]');
-    for (var i = 0; i < items.length; i += 1) {
-      if (items[i] === drag.el) { continue; }
-      var r = items[i].getBoundingClientRect();
-      if (y < r.top + r.height / 2) { return items[i]; }
-    }
-    return null;
-  }
   function clearOver() {
     doc.querySelectorAll('.rt-over').forEach(function (z) { z.classList.remove('rt-over'); });
-    if (ph.parentNode) { ph.parentNode.removeChild(ph); }
   }
 
   board.addEventListener('dragstart', function (ev) {
@@ -159,16 +152,13 @@
   });
   board.addEventListener('dragover', function (ev) {
     if (!drag) { return; }
+    edgeScroll(ev);
     var zone = dropZone(ev.target);
     if (!zone) { return; }
     ev.preventDefault();
     ev.dataTransfer.dropEffect = 'move';
     doc.querySelectorAll('.rt-over').forEach(function (z) { if (z !== zone) { z.classList.remove('rt-over'); } });
     zone.classList.add('rt-over');
-    if (zone.getAttribute('data-drop') !== '0') {
-      var before = beforeItem(zone, ev.clientY);
-      if (before) { zone.insertBefore(ph, before); } else { zone.appendChild(ph); }
-    }
   });
   board.addEventListener('dragleave', function (ev) {
     var zone = dropZone(ev.target);
@@ -180,19 +170,10 @@
     if (!zone) { return; }
     ev.preventDefault();
     var target = zone.getAttribute('data-drop');
-    var before = target !== '0' ? beforeItem(zone, ev.clientY) : null;
     var d = drag;
     clearOver();
-    if (target === d.from) {
-      if (target === '0' || !d.stop) { return; }
-      var ids = stopIds(zone).filter(function (x) { return x !== d.stop; });
-      var at = before ? ids.indexOf(before.getAttribute('data-stop')) : ids.length;
-      ids.splice(at < 0 ? ids.length : at, 0, d.stop);
-      send('orden', { route_id: target, stop_ids: ids.join(',') });
-      return;
-    }
-    send('mover', { order_id: d.order, route_id: target,
-                    before_id: before ? before.getAttribute('data-stop') : '' });
+    if (target === d.from) { return; }
+    send('mover', { order_id: d.order, route_id: target });
   });
 
   // -------------------------------------------------------------- clicks
@@ -208,9 +189,18 @@
     if ((el = t.closest('[data-rt-move]'))) {
       el.closest('details').removeAttribute('open');
       send('mover', { order_id: el.getAttribute('data-order'), route_id: el.getAttribute('data-rt-move') });
-    } else if ((el = t.closest('[data-rt-step]'))) {
-      el.closest('details').removeAttribute('open');
-      step(el);
+    } else if ((el = t.closest('[data-rt-fix]'))) {
+      var menu = el.closest('details');
+      if (menu) { menu.removeAttribute('open'); }
+      send('fijar', { route_id: el.getAttribute('data-route'), order_id: el.getAttribute('data-order') || '' });
+    } else if ((el = t.closest('[data-rt-pause]'))) {
+      var pause = el.getAttribute('data-rt-pause');
+      if (pause === '1') {
+        DN.confirm('En pausa no se mueve nada y los pedidos que terminen el armado esperan en el depósito. ¿Pausar?',
+                   'Sí, pausar').then(function (yes) { if (yes) { send('pausa', { paused: '1' }); } });
+      } else {
+        send('pausa', { paused: '0' });
+      }
     } else if ((el = t.closest('[data-rt-zona]'))) {
       pickZone(el);
       filter();

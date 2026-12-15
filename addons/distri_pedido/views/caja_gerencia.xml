@@ -1,0 +1,174 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+  <!-- 19.0.1.129.111: «Caja gerencia» in the backend (models/caja_gerencia.py):
+       which closed cajas reached gerencia, «Recibir en gerencia», its undo
+       with a reason, and the movements of the Caja gerencia journal. -->
+
+  <record id="view_caja_list_gerencia" model="ir.ui.view">
+    <field name="name">distri.caja.list.gerencia</field>
+    <field name="model">distri.caja</field>
+    <field name="inherit_id" ref="view_caja_list"/>
+    <field name="arch" type="xml">
+      <field name="withdrawn" position="attributes">
+        <attribute name="sum">Total</attribute>
+      </field>
+      <field name="state" position="after">
+        <field name="gerencia_state" widget="badge" optional="show"
+               decoration-warning="gerencia_state == 'pending'"
+               decoration-success="gerencia_state == 'received'"/>
+        <field name="gerencia_received_by_id" optional="hide"/>
+        <field name="gerencia_received_at" optional="hide"/>
+      </field>
+    </field>
+  </record>
+
+  <record id="view_caja_form_gerencia" model="ir.ui.view">
+    <field name="name">distri.caja.form.gerencia</field>
+    <field name="model">distri.caja</field>
+    <field name="inherit_id" ref="view_caja_form"/>
+    <field name="arch" type="xml">
+      <xpath expr="//header/field[@name='state']" position="before">
+        <field name="can_receive_gerencia" invisible="1"/>
+        <button name="action_gerencia_receive" type="object" string="Recibir en gerencia"
+                class="btn-primary" invisible="gerencia_state != 'pending' or not can_receive_gerencia"
+                confirm="¿Gerencia recibió este efectivo en mano? Pasa a la Caja gerencia."/>
+        <button name="action_open_gerencia_undo" type="object" string="Deshacer recepción de gerencia"
+                invisible="gerencia_state != 'received' or not can_receive_gerencia"/>
+      </xpath>
+      <field name="withdrawn" position="after">
+        <field name="gerencia_state" invisible="not gerencia_state"/>
+        <field name="gerencia_received_by_id" invisible="not gerencia_received_by_id"/>
+        <field name="gerencia_received_at" invisible="not gerencia_received_at"/>
+        <field name="gerencia_line_id" invisible="not gerencia_line_id"/>
+        <field name="gerencia_note" invisible="not gerencia_note"/>
+      </field>
+    </field>
+  </record>
+
+  <record id="view_caja_search_gerencia" model="ir.ui.view">
+    <field name="name">distri.caja.search.gerencia</field>
+    <field name="model">distri.caja</field>
+    <field name="inherit_id" ref="view_caja_search"/>
+    <field name="arch" type="xml">
+      <filter name="reopened" position="after">
+        <separator/>
+        <filter name="gerencia_pending" string="Sin recibir por gerencia"
+                domain="[('gerencia_state', '=', 'pending')]"/>
+        <filter name="gerencia_received" string="Recibidas por gerencia"
+                domain="[('gerencia_state', '=', 'received')]"/>
+      </filter>
+    </field>
+  </record>
+
+  <record id="view_caja_gerencia_deshacer_form" model="ir.ui.view">
+    <field name="name">distri.caja.gerencia.deshacer.form</field>
+    <field name="model">distri.caja.gerencia.deshacer</field>
+    <field name="arch" type="xml">
+      <form string="Deshacer la recepción de gerencia">
+        <p>El efectivo vuelve a «Efectivo a entregar a gerencia» y la caja queda otra vez
+           «Sin recibir por gerencia». Queda anotado quién lo deshizo y por qué.</p>
+        <group>
+          <field name="caja_id" readonly="1"/>
+          <field name="reason" placeholder="Por qué se deshace"/>
+        </group>
+        <footer>
+          <button name="action_confirm" type="object" string="Deshacer" class="btn-primary"/>
+          <button special="cancel" string="Cancelar"/>
+        </footer>
+      </form>
+    </field>
+  </record>
+
+  <record id="action_caja_gerencia_pendientes" model="ir.actions.act_window">
+    <field name="name">Cajas sin recibir por gerencia</field>
+    <field name="res_model">distri.caja</field>
+    <field name="view_mode">list,form</field>
+    <field name="context">{'search_default_gerencia_pending': 1}</field>
+    <field name="help" type="html">
+      <p>Todas las cajas cerradas ya llegaron a gerencia.</p>
+    </field>
+  </record>
+
+  <record id="view_caja_gerencia_lineas" model="ir.ui.view">
+    <field name="name">account.bank.statement.line.caja.gerencia</field>
+    <field name="model">account.bank.statement.line</field>
+    <field name="priority">90</field>
+    <field name="arch" type="xml">
+      <list string="Movimientos de la Caja gerencia" create="0" edit="0" delete="0">
+        <field name="date"/>
+        <field name="payment_ref"/>
+        <field name="partner_id" optional="show"/>
+        <field name="move_id" optional="hide"/>
+        <field name="amount" sum="Total"/>
+        <field name="currency_id" column_invisible="1"/>
+      </list>
+    </field>
+  </record>
+
+  <record id="action_caja_gerencia_lineas" model="ir.actions.act_window">
+    <field name="name">Movimientos de la Caja gerencia</field>
+    <field name="res_model">account.bank.statement.line</field>
+    <field name="view_mode">list</field>
+    <field name="view_id" ref="view_caja_gerencia_lineas"/>
+    <field name="domain">[('journal_id.distri_caja_gerencia', '=', True)]</field>
+  </record>
+
+  <menuitem id="menu_caja_gerencia_pendientes" name="Sin recibir por gerencia"
+            parent="menu_caja_root" action="action_caja_gerencia_pendientes" sequence="13"
+            groups="distri_pedido.grupo_caja_gerencia,distri_pedido.grupo_gerencia,base.group_system"/>
+  <menuitem id="menu_caja_gerencia_lineas" name="Movimientos de la Caja gerencia"
+            parent="menu_caja_root" action="action_caja_gerencia_lineas" sequence="14"
+            groups="distri_pedido.grupo_caja_gerencia,distri_pedido.grupo_gerencia,base.group_system"/>
+  <!-- The kit pages (/caja, controllers/caja.py), by inheritance so the
+       screens themselves stay untouched: the state on a closed caja with
+       «Recibir en gerencia» / its undo, and the chip and summary on
+       «Historial de cajas» (its tab «Sin recibir por gerencia» comes from
+       the controller). -->
+  <template id="caja_cerrada_gerencia" inherit_id="distri_pedido.caja_cerrada"
+            name="Caja: una caja cerrada · gerencia">
+    <xpath expr="//section[hasclass('caja-detalle')]/t[@t-if=&quot;caja.state == 'closed'&quot;]" position="inside">
+      <t t-if="caja.gerencia_state == 'received'">
+        <p class="caja-nota"><span class="dn-chip dn-chip--ok">Recibida por gerencia</span>
+          <t t-esc="caja.gerencia_received_by_id.name"/> el <t t-esc="fecha_hora(caja.gerencia_received_at)"/>
+          <t t-if="caja.gerencia_note"> · <t t-esc="caja.gerencia_note"/></t></p>
+        <details t-if="es_caja_gerencia and not caja.gerencia_note" class="caja-nota" t-att-open="'open' if form.get('motivo_gerencia') is not None or error else None">
+          <summary>Deshacer la recepción de gerencia</summary>
+          <form method="post" t-att-action="'/caja/cerradas/%s/gerencia/deshacer' % caja.id" class="caja-form">
+            <input type="hidden" name="csrf_token" t-att-value="csrf_token"/>
+            <div class="dn-field">
+              <label for="motivo-gerencia">Motivo</label>
+              <textarea id="motivo-gerencia" class="dn-input" name="motivo" rows="2" maxlength="500"
+                        required="required" t-esc="form.get('motivo_gerencia') or ''"/>
+            </div>
+            <button type="submit" class="dn-btn dn-btn--outline">Deshacer la recepción</button>
+          </form>
+        </details>
+      </t>
+      <t t-elif="caja.gerencia_state == 'pending'">
+        <p class="caja-nota"><span class="dn-chip dn-chip--warn">Sin recibir por gerencia</span>
+          <span class="caja-nw" t-esc="money(caja.withdrawn)"/></p>
+        <form t-if="es_caja_gerencia" method="post" t-att-action="'/caja/cerradas/%s/gerencia' % caja.id"
+              class="caja-form">
+          <input type="hidden" name="csrf_token" t-att-value="csrf_token"/>
+          <button type="submit" class="dn-btn dn-btn--lg">Recibir en gerencia
+            <span class="caja-nw" t-esc="money(caja.withdrawn)"/></button>
+        </form>
+      </t>
+    </xpath>
+  </template>
+
+  <template id="caja_historial_gerencia" inherit_id="distri_pedido.caja_historial"
+            name="Caja: historial de cajas · gerencia">
+    <xpath expr="//main/p[hasclass('caja-muted')]" position="after">
+      <p t-if="gerencia" class="caja-muted">Caja gerencia
+        <b class="dn-num caja-nw" t-esc="money(gerencia['saldo'])"/>
+        <t t-if="gerencia['pendientes']"> · sin recibir por gerencia: <t t-esc="gerencia['pendientes']"/>
+          <t t-esc="'caja' if gerencia['pendientes'] == 1 else 'cajas'"/>,
+          <b class="dn-num caja-nw" t-esc="money(gerencia['pendiente'])"/></t></p>
+    </xpath>
+    <xpath expr="//div[hasclass('caja-hist__cab')]" position="inside">
+      <span t-if="c.gerencia_state == 'pending'" class="dn-chip dn-chip--warn">Sin recibir por gerencia</span>
+      <span t-elif="c.gerencia_state == 'received'" class="dn-chip dn-chip--ok">Recibida por gerencia</span>
+    </xpath>
+  </template>
+</odoo>

@@ -3,8 +3,8 @@
    owner-approved mockups. Only what the kit (../kit/dn.css) does not have;
    every rule hangs from body.dp or a dp-* class. */
 .dp-top{position:relative;padding-bottom:18px}
-.dp-top__row{justify-content:space-between;padding-left:8px;max-width:760px}
-.dp-top__txt{max-width:760px;margin:0 auto;padding:0 8px;display:flex;flex-direction:column;gap:2px}
+.dp-top__row{justify-content:space-between;padding-left:8px;max-width:var(--dn-page-w,760px)}
+.dp-top__txt{max-width:var(--dn-page-w,760px);margin:0 auto;padding:0 8px;display:flex;flex-direction:column;gap:2px}
 .dp-title{margin:0;font-size:24px;font-weight:800;line-height:1.15}
 .dp-sub{margin:4px 0 0;font-size:14px;color:var(--dn-on-navy)}
 

@@ -31,7 +31,7 @@
   <t t-set="manifest" t-value="'/tablero/manifest.webmanifest'"/>
   <t t-call="distri_pedido.dn_head"/>
 </head>
-<body class="dp dn-has-nav" t-att-data-parent="inicio" data-page="deposito">
+<body class="dp dn-has-nav dn-wide" t-att-data-parent="inicio" data-page="deposito">
   <t t-call="distri_pedido.deposito_top">
     <t t-set="volver" t-value="inicio"/>
     <t t-set="kicker" t-value="'Distri Neuquén · %s' % user.name"/>
@@ -39,22 +39,22 @@
     <t t-set="sub" t-value="'Lo que cobrás entra en tu Caja depósito y lo recibe un cajero en su Caja del día.'"/>
   </t>
   <div t-if="aviso" class="dn-banner dn-banner--warn" role="status"><span t-esc="aviso"/></div>
-  <main class="dn-main">
-    <a class="dp-act" href="#dp-entregar" data-dp-ir="">
+  <main class="dn-main dn-cols">
+    <a class="dp-act dn-col" href="#dp-entregar" data-dp-ir="">
       <span class="dp-ico"><t t-call="distri_pedido.dn_icon"><t t-set="i" t-value="'box'"/></t></span>
       <span class="dp-act__txt"><b>Entrega en depósito</b><span>Pedidos armados que el cliente retira</span></span>
       <span t-if="retira" class="dn-chip dn-num" t-esc="retira"/>
     </a>
     <!-- 19.0.1.129.35: with «Nueva venta» on it replaces «Venta en mostrador» (its exit «Mostrador») -->
-    <a t-if="nueva_venta" class="dp-act" href="/nueva-venta" data-dp-nueva-venta="">
+    <a t-if="nueva_venta" class="dp-act dn-col" href="/nueva-venta" data-dp-nueva-venta="">
       <span class="dp-ico"><t t-call="distri_pedido.dn_icon"><t t-set="i" t-value="'plus'"/></t></span>
       <span class="dp-act__txt"><b>Nueva venta</b><span>Cliente presente: elegí «Mostrador» al final</span></span>
     </a>
-    <a t-else="" class="dp-act" href="/deposito/mostrador" data-dn="down">
+    <a t-else="" class="dp-act dn-col" href="/deposito/mostrador" data-dn="down">
       <span class="dp-ico"><t t-call="distri_pedido.dn_icon"><t t-set="i" t-value="'bag'"/></t></span>
       <span class="dp-act__txt"><b>Venta en mostrador</b><span>Cliente presente: se confirma, se arma y sale la factura</span></span>
     </a>
-    <a class="dp-act" href="/deposito/caja" data-dn="down">
+    <a class="dp-act dn-col" href="/deposito/caja" data-dn="down">
       <span class="dp-ico"><t t-call="distri_pedido.dn_icon"><t t-set="i" t-value="'cash'"/></t></span>
       <span class="dp-act__txt"><b>Cierre de caja depósito</b>
         <span t-if="por_caja">Se cierra con tu Caja del día</span>
@@ -81,7 +81,7 @@
       <input id="dp-q" class="dn-input" type="search" name="q" t-att-value="q" placeholder="Buscar pedido o cliente"
              autocomplete="off" data-dp-buscar=""/>
     </form>
-    <div t-foreach="rows" t-as="r" class="dp-row dn-tap" data-dp-item="" t-att-data-texto="r['texto']">
+    <div t-foreach="rows" t-as="r" class="dp-row dn-col dn-tap" data-dp-item="" t-att-data-texto="r['texto']">
       <span class="dp-row__txt"><a class="dp-row__a dn-tap__a" t-att-href="'/deposito/entrega/%s' % r['id']" data-dn="down"
           t-att-aria-label="'Entregar el pedido de %s' % r['cliente']"><b t-esc="r['cliente']"/></a><span class="dp-meta" t-esc="r['meta']"/>
         <span t-if="r['chips']" class="dp-chips">
@@ -96,7 +96,7 @@
     </div>
 
     <h2 class="dn-label">Entregados hoy · <t t-esc="len(stops)"/></h2>
-    <div t-foreach="stops" t-as="s" class="dp-row">
+    <div t-foreach="stops" t-as="s" class="dp-row dn-col">
       <span class="dp-row__txt"><b t-esc="s.partner_id.name"/>
         <span class="dp-meta"><t t-esc="s.order_id.name"/> · <t t-esc="hora(s.visit_received_at or s.create_date)"/> · <t t-esc="money(s.expected_balance)"/></span>
         <span class="dp-chips">
@@ -106,7 +106,7 @@
       <span class="dp-amt dn-num" t-if="s.cash_amount" t-esc="money(s.cash_amount)"/>
       <span t-att-class="'dn-chip' + (' dn-chip--%s' % stop_chip[s.state] if s.state in stop_chip else '')" t-esc="stop_label.get(s.state)"/>
     </div>
-    <div t-foreach="cobros" t-as="c" class="dp-row">
+    <div t-foreach="cobros" t-as="c" class="dp-row dn-col">
       <span class="dp-row__txt"><b t-esc="c.partner_id.name"/>
         <span class="dp-meta">Cobro en efectivo · <t t-esc="hora(c.create_date)"/><t t-if="c.invoice_id"> · <t t-esc="c.invoice_id.name"/></t></span></span>
       <span class="dp-amt dn-num" t-esc="money(c.amount)"/>
@@ -273,14 +273,14 @@
   <title>Mis comprobantes a reclamar · Distri Neuquén</title>
   <t t-call="distri_pedido.dn_head"/>
 </head>
-<body class="dp dn-has-nav" data-parent="/deposito" data-page="reclamar">
+<body class="dp dn-has-nav dn-wide" data-parent="/deposito" data-page="reclamar">
   <t t-call="distri_pedido.deposito_top">
     <t t-set="volver" t-value="'/deposito'"/>
     <t t-set="kicker" t-value="'Depósito'"/>
     <t t-set="titulo" t-value="'Mis comprobantes a reclamar'"/>
     <t t-set="sub" t-value="('1 comprobante' if len(rows) == 1 else '%s comprobantes' % len(rows)) if rows else 'Nada para reclamar'"/>
   </t>
-  <main class="dn-main">
+  <main class="dn-main dn-cols">
     <!-- 19.0.1.129.48: a request to collaborate, no total and nothing «a tu cargo» -->
     <p class="dp-hint">Son las transferencias que entregaste con «Lo manda después». Te pedimos que nos ayudes a
       conseguir cada comprobante: subilo acá o pedíselo al cliente. Se borran solos cuando llega o cuando administración

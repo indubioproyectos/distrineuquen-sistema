@@ -147,6 +147,9 @@
         <!-- 19.0.1.129.27 (#103, distri_pedido.caja_v2) -->
         <a t-if="caja_v2" class="dn-btn dn-btn--outline" href="/caja/adelanto" data-dn="down">
           <t t-call="distri_pedido.dn_icon"><t t-set="i" t-value="'minus'"/></t> Adelanto para la ruta</a>
+        <!-- «Reposición de empleado» (models/caja_reposicion.py) -->
+        <a t-if="caja_v2" class="dn-btn dn-btn--outline" href="/caja/reposicion" data-dn="down">
+          <t t-call="distri_pedido.dn_icon"><t t-set="i" t-value="'plus'"/></t> Reposición de empleado</a>
       </div>
       <!-- 19.0.1.117.0: cash payments registered in Odoo Online (models/caja.py,
            pending_online_cash): the customer's account already has them, only
@@ -537,6 +540,74 @@
   <div class="dn-bottom" t-if="rutas">
     <div class="dn-foot dn-foot--one">
       <button type="submit" form="caja-adelanto" class="dn-btn dn-btn--lg">Dar el adelanto</button>
+    </div>
+  </div>
+</body>
+</html>
+  </template>
+
+  <!-- ============================================================ repayment -->
+  <!-- «Reposición de empleado» (models/caja_reposicion.py, distri_pedido.caja_v2) -->
+
+  <template id="caja_reposicion" name="Caja: reposición de empleado">&lt;!DOCTYPE html&gt;
+<html lang="es">
+<head>
+  <title>Reposición de empleado · Distri Neuquén</title>
+  <t t-call="distri_pedido.dn_head"/>
+</head>
+<body class="caja dn-has-foot" data-parent="/caja" data-page="reposicion">
+  <t t-call="distri_pedido.caja_top">
+    <t t-set="volver" t-value="'/caja'"/>
+    <t t-set="volver_txt" t-value="'Volver a la caja'"/>
+    <t t-set="kicker" t-value="'Caja · en la caja hay %s' % money(caja.expected)"/>
+    <t t-set="titulo" t-value="'Reposición de empleado'"/>
+  </t>
+  <t t-call="distri_pedido.caja_avisos"/>
+  <main class="dn-main">
+    <div class="dn-empty" t-if="not empleados">
+      <t t-call="distri_pedido.dn_icon"><t t-set="i" t-value="'cash'"/></t>
+      <p>No hay empleados para elegir.</p>
+    </div>
+    <form t-else="" id="caja-reposicion" class="dn-card caja-form" method="post" action="/caja/reposicion"
+          data-caja-form="" data-fetch="">
+      <input type="hidden" name="csrf_token" t-att-value="csrf_token"/>
+      <p class="caja-muted">La plata entra a tu caja y se descuenta de lo que el empleado debe en Deudores varios.
+        Si el importe es justo un cargo pendiente, ese cargo queda repuesto.</p>
+      <div class="dn-field">
+        <label for="empleado">Empleado</label>
+        <select id="empleado" class="dn-input" name="empleado" required="required">
+          <option value="">Elegí el empleado</option>
+          <option t-foreach="empleados" t-as="e" t-att-value="e['user'].id"
+                  t-att-selected="form.get('empleado') == str(e['user'].id) or None"
+                  t-esc="'%s · debe %s' % (e['user'].name, money(e['debt'])) if e['debt'] &gt; 0.005 else '%s · no debe' % e['user'].name"/>
+        </select>
+      </div>
+      <div class="dn-field">
+        <label for="importe">Importe</label>
+        <input id="importe" class="dn-input dn-input--big dn-num" type="text" inputmode="decimal" name="importe"
+               autocomplete="off" required="required" placeholder="$ 0" t-att-value="form.get('importe')"/>
+      </div>
+      <div class="dn-field">
+        <label for="nota">Nota (opcional)</label>
+        <input id="nota" class="dn-input" type="text" name="nota" maxlength="250" t-att-value="form.get('nota')"/>
+      </div>
+    </form>
+    <section t-if="any(e['charges'] for e in empleados)" class="caja-reposicion-cargos"
+             aria-labelledby="caja-reposicion-cargos-h">
+      <h2 class="dn-label" id="caja-reposicion-cargos-h">Cargos pendientes</h2>
+      <t t-foreach="empleados" t-as="e">
+        <div t-if="e['charges']" class="dn-card caja-item">
+          <p><b t-esc="e['user'].name"/> · debe <b class="dn-num" t-esc="money(e['debt'])"/></p>
+          <ul>
+            <li t-foreach="e['charges']" t-as="c"><t t-esc="c.name"/>: <b class="dn-num" t-esc="money(-c.amount)"/></li>
+          </ul>
+        </div>
+      </t>
+    </section>
+  </main>
+  <div class="dn-bottom" t-if="empleados">
+    <div class="dn-foot dn-foot--one">
+      <button type="submit" form="caja-reposicion" class="dn-btn dn-btn--lg">Guardar</button>
     </div>
   </div>
 </body>

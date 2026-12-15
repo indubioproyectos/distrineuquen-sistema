@@ -43,10 +43,12 @@ controllers/reparto.py and static/src/reparto/app.js):
   packed, held, or packed on no route) is warned, never blocked
   (_planning_sibling_notes), on the board and before «Controlado».
 """
+from psycopg2 import errors as pg_errors
+
 from odoo import api, fields, models
 from odoo.exceptions import UserError, ValidationError
 
-from .despacho import ar_time, can_self_dispatch, first_name
+from .despacho import alpha_key, ar_time, can_self_dispatch, first_name
 from .reparto import TRIPS, _money
 from .reparto_cliente import today_ar
 
@@ -99,6 +101,77 @@ class DistriRoutePlanning(models.Model):
     # (NOT NULL is dropped on the update); nothing leaves without a driver:
     # the departure comes from the driver's phone.
     driver_id = fields.Many2one(required=False)
+    # 19.0.1.129.113: «Ruta N» of the day, N in creation order across every
+    # route of the date (trip apart). Set once when the route is created;
+    # routes made before stay without it (their name is not rewritten).
+    day_number = fields.Integer(string="Número del día", readonly=True, copy=False)
+    # 19.0.1.129.116 (review M4): two creators at once (the dispatcher's
+    # «Nueva ruta» and the pre-assignment cron) both read the same maximum.
+    # NULLs (routes made before 129.113, depot boxes) never collide.
+    _day_number_unique = models.Constraint(
+        "unique(company_id, date, day_number)", "Ese número de ruta ya existe ese día.")
+
+    @api.model_create_multi
+    def create(self, vals_list):
+        routes = super().create(vals_list)
+        for route in routes:
+            if route.kind == "route" and route.date and not route.day_number:
+                route._planning_set_number()
+        return routes
+
+    def write(self, vals):
+        # «Ruta N» belongs to its day: a numbered route moved to another date
+        # (the backend) takes the next number there
+        moved = self.browse()
+        if "date" in vals and "day_number" not in vals:
+            day = fields.Date.to_date(vals["date"])
+            moved = self.filtered(lambda r: r.kind == "route" and r.day_number and r.date != day)
+        if moved:
+            super(DistriRoutePlanning, moved).write({"day_number": False})
+        result = super().write(vals)
+        for route in moved.filtered("date"):
+            route._planning_set_number()
+        return result
+
+    def _planning_set_number(self, attempts=20):
+        """Store the next «Ruta N» of the route's date. Another transaction
+        may have just taken the same number (its route is invisible to this
+        snapshot): the unique constraint refuses it and the next number is
+        tried, in a savepoint."""
+        self.ensure_one()
+        number = self._planning_next_number()
+        for _attempt in range(attempts):
+            try:
+                with self.env.cr.savepoint():
+                    # plain SQL: an expected collision is not an ERROR in the log
+                    self.env.cr.execute("UPDATE distri_route SET day_number = %s WHERE id = %s",
+                                        (number, self.id), log_exceptions=False)
+            except pg_errors.UniqueViolation:
+                number += 1
+                continue
+            self.invalidate_recordset(["day_number"])
+            self.modified(["day_number"])  # the stored name follows
+            return number
+        raise UserError("No se pudo numerar la ruta: probá de nuevo.")
+
+    @api.depends("day_number")
+    def _compute_name(self):
+        """«Ruta N · dd/mm» for the routes numbered by day (19.0.1.129.113);
+        the older ones keep «<driver> · dd/mm · Viaje N»."""
+        super()._compute_name()
+        for route in self:
+            if route.kind == "route" and route.day_number:
+                day = route.date.strftime("%d/%m") if route.date else ""
+                route.name = " · ".join(p for p in ("Ruta %s" % route.day_number, day) if p)
+
+    def _planning_next_number(self):
+        """The next «Ruta N» of the route's date: after every route already
+        there (numbered or counted by position)."""
+        self.ensure_one()
+        others = self.sudo().search([("kind", "=", "route"), ("date", "=", self.date),
+                                     ("company_id", "=", self.company_id.id),
+                                     ("id", "!=", self.id)])
+        return max([len(others)] + others.mapped("day_number")) + 1
 
     def action_mark_controlled(self):
         """A route waiting for its driver is not «Controlado» (nobody would
@@ -110,19 +183,23 @@ class DistriRoutePlanning(models.Model):
     # ------------------------------------------------------------ helpers
 
     def _planning_number(self):
-        """«Ruta N» of the day: the position among the routes of the same
-        date and trip, oldest first (computed, never stored)."""
+        """«Ruta N» of the day. 19.0.1.129.113: the stored day_number; a
+        route made before it has none and takes its position among the
+        routes of the same date, oldest first, trip apart (computed)."""
         self.ensure_one()
         if self.kind != "route" or not self.date:
             return 0
+        if self.day_number:
+            return self.day_number
         same = self.sudo().search([("kind", "=", "route"), ("date", "=", self.date),
-                                   ("trip", "=", self.trip),
                                    ("company_id", "=", self.company_id.id)], order="id")
         return same.ids.index(self.id) + 1 if self.id in same.ids else 0
 
     def _planning_title(self):
+        """19.0.1.129.113: plainly «Ruta N» (before: «Ruta N · Viaje T»); the
+        driver is shown apart and the trip stays an internal field."""
         self.ensure_one()
-        return "Ruta %s · Viaje %s" % (self._planning_number(), self.trip)
+        return "Ruta %s" % self._planning_number()
 
     def _planning_editable(self):
         """Stops still move: at the depot and the load not «Controlado»."""
@@ -537,10 +614,11 @@ class DistriRoutePlanning(models.Model):
         """The routes of the day; today also the ones of the days before
         that never left (they are still at the depot)."""
         base = [("kind", "=", "route"), ("company_id", "in", self.env.companies.ids)]
-        routes = self.sudo().search(base + [("date", "=", day)], order="trip, id")
+        # 19.0.1.129.113: in «Ruta N» order (creation), not by trip
+        routes = self.sudo().search(base + [("date", "=", day)], order="id")
         if day == today_ar():
             routes = self.sudo().search(base + [("date", "<", day), ("state", "=", "draft")],
-                                        order="date, trip, id") | routes
+                                        order="date, id") | routes
         return routes
 
     @api.model
@@ -611,11 +689,11 @@ class DistriRoutePlanning(models.Model):
 
     @api.model
     def _planning_group_customers(self, cards):
-        """The cards of a zone, oldest packed first, with the orders of the
-        same customer side by side (where the customer's first one is) and
-        the chip «N pedidos de este cliente» (19.0.1.119.0)."""
+        """The cards of a zone, alphabetical by customer (19.0.1.129.113;
+        before: oldest packed first), with the orders of the same customer
+        side by side and the chip «N pedidos de este cliente» (19.0.1.119.0)."""
         def own(c):
-            return (c["held"], c["packed_at"] or "", c["id"])
+            return (alpha_key(c["client"]), c["id"])
         first, count = {}, {}
         for c in cards:
             key = c["partner_id"]
@@ -630,10 +708,10 @@ class DistriRoutePlanning(models.Model):
 
     @api.model
     def _planning_address(self, partner):
-        """«Calle 123, Ciudad»: where the order goes, short."""
-        street = " ".join((partner.street or "").split())
-        city = " ".join((partner.city or "").split())
-        return ", ".join(p for p in (street, city) if p)
+        """«Calle 123, Piso 2, Ciudad»: where the order goes, whole
+        (19.0.1.129.113: with street2; the board never cuts it)."""
+        parts = (" ".join((x or "").split()) for x in (partner.street, partner.street2, partner.city))
+        return ", ".join(p for p in parts if p)
 
     @api.model
     def _planning_card(self, order, held=False):
@@ -661,6 +739,9 @@ class DistriRoutePlanning(models.Model):
             "address": self._planning_address(o.partner_shipping_id or o.partner_id),
             "siblings": 0,
             "meta": " · ".join(b for b in bits if b),
+            # 19.0.1.129.117: the same pieces apart, so the card lays them
+            # out in its meta row and wraps only between them
+            "meta_bits": [b for b in bits if b],
             "amount": _money(o._distri_amount_to_collect()),
             "parcels": o.distri_bultos,
             "notice": notice,
@@ -693,14 +774,24 @@ class DistriRoutePlanning(models.Model):
                 "order_id": stop.order_id.id,
                 "order": stop.order_id.name,
                 "client": stop.partner_id._distri_app_name(),
+                # 19.0.1.129.113: the whole address on the card
+                "address": self._planning_address(stop.shipping_partner_id or stop.partner_id),
                 "meta": " · ".join(b for b in (
                     stop.order_id.name, parcels_text(stop.parcels),
                     stop.customer_notice or "") if b),
+                # 19.0.1.129.117: the card shows the order and its parcels in
+                # the meta row and the customer's notice as a warning line
+                "meta_bits": [b for b in (stop.order_id.name, parcels_text(stop.parcels)) if b],
+                "notice": stop.customer_notice or "",
                 "amount": _money(stop.order_amount),
                 "chip": (text, kind),
                 "movable": editable and not (stop.loaded or stop.dispatch_checked),
                 "search": ("%s %s" % (stop.order_id.name, stop.partner_id.name or "")).lower(),
             })
+        if self.state == "draft":
+            # 19.0.1.129.113: alphabetical until it leaves; the visit order
+            # is set at the departure (reverse of the loading, reparto_sync)
+            stops.sort(key=lambda s: (alpha_key(s["client"]), s["id"]))
         locked = ""
         if self.state != "draft":
             locked = "Ya salió: los cambios de paradas los hace el repartidor."

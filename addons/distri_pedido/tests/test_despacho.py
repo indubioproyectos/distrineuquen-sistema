@@ -186,7 +186,7 @@ class TestDespacho(RepartoMixin, HttpCase):
 
     # ------------------------------------------------------- loading order
 
-    def test_loading_order_and_reverse_sequence_only_on_confirm(self):
+    def test_loading_order_and_reverse_sequence_at_departure(self):
         self._sync([
             self._event(self.route, "load", {"stop_id": self.s2.id, "loaded": True},
                         captured="2026-09-27T11:00:00.000Z"),
@@ -205,18 +205,20 @@ class TestDespacho(RepartoMixin, HttpCase):
         self.assertEqual(before, self.s1 | self.s2 | self.s3)
         self._as(self.dispatcher, self.route.stop_ids).action_dispatch_check()
 
-        # without the driver's confirmation nothing is reordered
+        # 19.0.1.129.113: applied at every departure, without asking (an
+        # older phone that sends no flag gets it too): last loaded, first
+        # visited, against the planned order
         other = self._route(self._order(self.s1.partner_id, self.s1.order_id.order_line.product_id)
                             | self._order(self.s2.partner_id, self.s1.order_id.order_line.product_id))
         o1, o2 = other.stop_ids.sorted("sequence")
-        self._sync([self._event(other, "load", {"stop_id": o2.id, "loaded": True}),
-                    self._event(other, "load", {"stop_id": o1.id, "loaded": True})])
+        self._sync([self._event(other, "load", {"stop_id": o1.id, "loaded": True}),
+                    self._event(other, "load", {"stop_id": o2.id, "loaded": True})])
         other.stop_ids.sudo().action_dispatch_check()
         self._depart(other)
-        self.assertEqual(other.stop_ids.sorted("sequence"), o1 | o2)
-        self.assertEqual(other.stop_ids.sorted("sequence")[0], o1)
+        self.assertEqual(other.stop_ids.sorted("sequence").ids, [o2.id, o1.id])
+        self.assertTrue(any("al revés de la carga" in (m.body or "") for m in other.message_ids))
 
-        # with it: last loaded, first visited
+        # with the old flag: the same
         self._depart(self.route, reverse_load_order=True)
         order = self.route.stop_ids.sorted("sequence")
         self.assertEqual(order.ids, [self.s1.id, self.s3.id, self.s2.id])

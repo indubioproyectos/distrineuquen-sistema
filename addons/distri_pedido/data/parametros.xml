@@ -124,4 +124,102 @@
     <field name="value">Gonzalo Martín Granero · DNI 35569358 · Neuquén</field>
   </record>
 
+  <!-- 19.0.1.129.114 «Ruta sugerida» (models/ruta_sugerida.py). OSRM propio
+       del servidor (/srv/osrm/LEEME.md): los contenedores de Odoo lo ven como
+       http://osrm:5000. Si no responde en osrm_timeout_s segundos, la app
+       avisa y la lista del repartidor no cambia. -->
+  <record id="param_osrm_url" model="ir.config_parameter">
+    <field name="key">distri_pedido.osrm_url</field>
+    <field name="value">http://osrm:5000</field>
+  </record>
+  <record id="param_osrm_timeout_s" model="ir.config_parameter">
+    <field name="key">distri_pedido.osrm_timeout_s</field>
+    <field name="value">3</field>
+  </record>
+  <!-- Depósito (salida y vuelta), «lat,lng». Si la empresa tiene ubicación
+       cargada en su contacto, manda esa. -->
+  <record id="param_ruta_deposito" model="ir.config_parameter">
+    <field name="key">distri_pedido.ruta_deposito</field>
+    <field name="value">-38.9527702,-68.1199905</field>
+  </record>
+  <!-- Terminal ETON: todas las encomiendas de una ruta son una sola parada ahí. -->
+  <record id="param_ruta_terminal_eton" model="ir.config_parameter">
+    <field name="key">distri_pedido.ruta_terminal_eton</field>
+    <field name="value">-38.957813059565076,-68.10556981757429</field>
+  </record>
+  <!-- Minutos por parada, y lo que «cuesta» (en minutos de manejo) llegar con
+       el local cerrado: la siesta es una preferencia, no una regla. -->
+  <record id="param_ruta_servicio_min" model="ir.config_parameter">
+    <field name="key">distri_pedido.ruta_servicio_min</field>
+    <field name="value">9</field>
+  </record>
+  <record id="param_ruta_siesta_penalidad_min" model="ir.config_parameter">
+    <field name="key">distri_pedido.ruta_siesta_penalidad_min</field>
+    <field name="value">15</field>
+  </record>
+
+  <!-- 19.0.1.129.115: preasignación automática de las rutas de Neuquén (models/preasignacion.py). Apagada salvo «1»: con «0» el tablero de Planificación queda como en 19.0.1.129.114. -->
+  <record id="param_preasignacion" model="ir.config_parameter">
+    <field name="key">distri_pedido.preasignacion</field>
+    <field name="value">0</field>
+  </record>
+  <!-- «Pausa» / «Reanudar» del tablero: con «1» no se recalcula ni se mueve nada. -->
+  <record id="param_preasignacion_pausa" model="ir.config_parameter">
+    <field name="key">distri_pedido.preasignacion_pausa</field>
+    <field name="value">0</field>
+  </record>
+  <!-- Usuarios (login, separados por coma) que manejan la Fiorino: su ruta no pasa de preasignacion_fiorino_bultos por viaje. -->
+  <record id="param_preasignacion_fiorino" model="ir.config_parameter">
+    <field name="key">distri_pedido.preasignacion_fiorino</field>
+    <field name="value">simon</field>
+  </record>
+  <!-- La línea entre la Zona A (oeste y norte) y la Zona B (centro y este): ángulo en grados, -->
+  <record id="param_preasignacion_angulo" model="ir.config_parameter">
+    <field name="key">distri_pedido.preasignacion_angulo</field>
+    <field name="value">155</field>
+  </record>
+  <!-- posición base en km desde el depósito (-1 = 1 km al este-sureste) -->
+  <record id="param_preasignacion_linea_km" model="ir.config_parameter">
+    <field name="key">distri_pedido.preasignacion_linea_km</field>
+    <field name="value">-1.0</field>
+  </record>
+  <!-- y cuánto se puede correr para emparejar la carga (km a cada lado, de a 250 m). -->
+  <record id="param_preasignacion_franja_km" model="ir.config_parameter">
+    <field name="key">distri_pedido.preasignacion_franja_km</field>
+    <field name="value">3.0</field>
+  </record>
+  <!-- Carga de una ruta = peso_paradas × paradas ÷ paradas_ref + peso_bultos × bultos ÷ referencia del vehículo. -->
+  <record id="param_preasignacion_peso_paradas" model="ir.config_parameter">
+    <field name="key">distri_pedido.preasignacion_peso_paradas</field>
+    <field name="value">0.7</field>
+  </record>
+  <record id="param_preasignacion_peso_bultos" model="ir.config_parameter">
+    <field name="key">distri_pedido.preasignacion_peso_bultos</field>
+    <field name="value">0.3</field>
+  </record>
+  <record id="param_preasignacion_paradas_ref" model="ir.config_parameter">
+    <field name="key">distri_pedido.preasignacion_paradas_ref</field>
+    <field name="value">25</field>
+  </record>
+  <!-- Fiorino: tope por viaje (promedio de los 5 viajes más cargados de Simón: 89, 87, 82, 80, 80). -->
+  <record id="param_preasignacion_fiorino_bultos" model="ir.config_parameter">
+    <field name="key">distri_pedido.preasignacion_fiorino_bultos</field>
+    <field name="value">84</field>
+  </record>
+  <!-- Jumper: referencia blanda, no es tope. -->
+  <record id="param_preasignacion_jumper_bultos" model="ir.config_parameter">
+    <field name="key">distri_pedido.preasignacion_jumper_bultos</field>
+    <field name="value">120</field>
+  </record>
+  <!-- Freno contra idas y vueltas: la línea se mueve solo si la diferencia de carga baja al menos esto (unas 3 paradas), -->
+  <record id="param_preasignacion_histeresis" model="ir.config_parameter">
+    <field name="key">distri_pedido.preasignacion_histeresis</field>
+    <field name="value">0.08</field>
+  </record>
+  <!-- y un pedido a menos de estos km de la línea conserva su ruta. -->
+  <record id="param_preasignacion_banda_pedido_km" model="ir.config_parameter">
+    <field name="key">distri_pedido.preasignacion_banda_pedido_km</field>
+    <field name="value">1.0</field>
+  </record>
+
 </odoo>

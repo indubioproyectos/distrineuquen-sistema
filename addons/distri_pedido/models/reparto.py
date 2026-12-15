@@ -441,6 +441,8 @@ class DistriRoute(models.Model):
             "name": self.name,
             "date": fields.Date.to_string(self.date),
             "trip": self.trip,
+            # 19.0.1.129.113: «Ruta N» (planificacion.py), shown instead of «Viaje N»
+            "title": self._planning_title() if self.kind == "route" else "",
             "state": self.state,
             "zones": ", ".join(self.zone_ids.mapped("name")),
             "stops": [stop._app_payload() for stop in self.stop_ids],
@@ -448,6 +450,9 @@ class DistriRoute(models.Model):
             "left": self._left_payload(),
             # «Controlado»: the load ticks are locked
             "controlled": bool(self.departure_controlled_at),
+            # the driver may self-dispatch: no «Control de carga» on the
+            # phone, «Salir a repartir» right away (despacho.py)
+            "skip_dispatch": self._skip_dispatch(),
             # 19.0.1.129.25 «Reabrir la ruta» on the phone; since 25/11/2026 only
             # administración, caja or gerencia reopen a route: always locked
             "reopen_locked": True,
@@ -474,7 +479,9 @@ class DistriRoute(models.Model):
             "name": self.name,
             "state": self.state,
             "state_label": dict(ROUTE_STATES).get(self.state, ""),
-            "title": "Viaje %s%s" % (self.trip or "", " · %s" % ", ".join(
+            # 19.0.1.129.113: «Ruta N» instead of «Viaje N»
+            "title": "%s%s" % (self._planning_title() if self.kind == "route"
+                               else "Viaje %s" % (self.trip or ""), " · %s" % ", ".join(
                 self.zone_ids.mapped("name")) if self.zone_ids else ""),
             "detail": " · ".join(b for b in bits if b),
         }
@@ -910,6 +917,10 @@ class DistriRoute(models.Model):
             if route.state == "draft":
                 # 19.0.1.127.0: administración/gerencia may control their own load
                 route._check_own_load(self.env.user)
+                # a route whose driver may self-dispatch needs no ticks
+                # (despacho.py `_skip_dispatch_fill`)
+                if route._skip_dispatch():
+                    route._skip_dispatch_fill(fields.Datetime.now(), checker=self.env.user)
                 route._check_dispatch_complete("No se puede dar por controlada")
                 if route.driver_id == self.env.user:
                     route._note_self_dispatch(self.env.user)

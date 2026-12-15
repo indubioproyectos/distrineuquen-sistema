@@ -132,8 +132,9 @@ class TestPlanificacion(PlanningMixin, HttpCase):
         self.assertIn(self.zone_a.name, zones)
         self.assertIn(self.zone_b.name, zones)
         columns = {c["id"]: c for c in board["columns"]}
-        self.assertEqual(columns[self.r1.id]["title"], "Ruta 1 · Viaje 1")
-        self.assertEqual(columns[self.r2.id]["title"], "Ruta 2 · Viaje 1")
+        # 19.0.1.129.113: plainly «Ruta N» (was «Ruta N · Viaje 1»)
+        self.assertEqual(columns[self.r1.id]["title"], "Ruta 1")
+        self.assertEqual(columns[self.r2.id]["title"], "Ruta 2")
         self.assertEqual([t["id"] for t in board["targets"]], [self.r1.id, self.r2.id])
         with self.assertRaisesRegex(UserError, "retener|retenido"):
             self._move(self.o3, self.r2)
@@ -144,8 +145,10 @@ class TestPlanificacion(PlanningMixin, HttpCase):
         route = self._new_route()
         self.assertFalse(route.driver_id)
         self.assertEqual((route.kind, route.state, route.date), ("route", "draft", today_ar()))
-        self.assertIn("Sin repartidor", route.name)
-        self.assertEqual(route._planning_title(), "Ruta 3 · Viaje 1")
+        # 19.0.1.129.113: a new route is named «Ruta N · dd/mm» (was
+        # «Sin repartidor · dd/mm · Viaje 1»); N counts every route of the day
+        self.assertEqual(route.name, "Ruta 3 · %s" % today_ar().strftime("%d/%m"))
+        self.assertEqual(route._planning_title(), "Ruta 3")
         with self.assertRaisesRegex(UserError, "repartidor"):
             route.with_user(self.admin).action_mark_controlled()
         route.with_user(self.admin).planning_set_driver(self.driver)
@@ -155,7 +158,9 @@ class TestPlanificacion(PlanningMixin, HttpCase):
         twin = self._new_route(self.driver)
         self.assertIn("Ojo", twin._planning_twin_warning())
         twin.sudo().unlink()
-        self.assertEqual(self._new_route(self.driver, trip="2")._planning_title(), "Ruta 1 · Viaje 2")
+        # numbered across trips, after the highest of the day (the twin was
+        # «Ruta 4» and is gone, so its number is free again)
+        self.assertEqual(self._new_route(self.driver, trip="2")._planning_title(), "Ruta 4")
         with self.assertRaisesRegex(UserError, "de hoy en adelante"):
             self._planner().planning_create(fields.Date.subtract(today_ar(), days=1), "1")
         with self.assertRaisesRegex(UserError, "permiso de reparto"):
@@ -304,7 +309,9 @@ class TestPlanificacion(PlanningMixin, HttpCase):
         self.assertEqual(self.r1.stop_ids.ids, ids[::-1])
         res = self._post("nueva", {"trip": "2", "driver_id": ""}).json()
         self.assertTrue(res["ok"])
-        self.assertIn("Ruta 1 · Viaje 2", res["message"])
+        # 19.0.1.129.113: «Ruta N» counts every route of the day (r1, r2 first)
+        self.assertIn("Ruta 3", res["message"])
+        self.assertNotIn("Viaje", res["message"])
         new = self.env["distri.route"].search([("trip", "=", "2"), ("driver_id", "=", False),
                                                ("date", "=", today_ar())])
         res = self._post("repartidor", {"route_id": new.id, "driver_id": self.driver.id}).json()
@@ -372,7 +379,9 @@ class TestPlanillas(PlanningMixin, HttpCase):
             html = self._html("distri_pedido.report_hoja_ruta", self.route)
         text = self._text(html)
         self.assertIn("HOJA DE RUTA", text)
-        self.assertIn("Ruta 1 · Viaje 1", text)
+        # 19.0.1.129.113: «Ruta 1», no trip (was «Ruta 1 · Viaje 1»)
+        self.assertIn("Ruta 1", text)
+        self.assertNotIn("Viaje", text)
         printed = re.search(r"Impresa el (\S+)( \S+)?", text)
         self.assertEqual(printed.group(1), today_ar().strftime("%d/%m/%Y"))
         self.assertFalse(re.search(r"Impresa el \S+ (a las )?\d{1,2}:\d{2}", text), "no time")
@@ -422,7 +431,7 @@ class TestPlanillas(PlanningMixin, HttpCase):
             move = picking.move_ids
             self.assertIn("%g Producto plan $ 250 $ %s" % (
                 move.quantity, "{:,.0f}".format(250 * move.quantity).replace(",", ".")), text)
-        self.assertIn("Reparto · %s · Ruta 1 · Viaje 1 · Repartidor Test · 2 bultos" % self.zone_a.name,
+        self.assertIn("Reparto · %s · Ruta 1 · Repartidor Test · 2 bultos" % self.zone_a.name,
                       text)
         # 19.0.1.129.107: the order only, never the previous debt
         self.assertIn("Total a pagar de este pedido $ 1.000", text)
@@ -440,7 +449,8 @@ class TestPlanillas(PlanningMixin, HttpCase):
         order = self.packed[0]
         text = self._text(self._html("distri_pedido.report_remito_pedido", order))
         self.assertIn(numero_de_remito(order._distri_remitos()), text)
-        self.assertIn("Ruta 1 · Viaje 1", text)
+        self.assertIn("Ruta 1", text)
+        self.assertNotIn("Viaje", text)
         self.assertEqual(self.route.action_print_route_sheet()["report_name"],
                          "distri_pedido.hoja_ruta_documento")
         self.assertEqual(self.route.action_print_remitos()["report_name"],

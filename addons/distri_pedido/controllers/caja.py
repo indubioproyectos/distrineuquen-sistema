@@ -15,12 +15,17 @@ depot PC. Levels (back goes UP one level, dn.js):
                                  «Reabrir mi caja» (POST .../reabrir)
         /caja/historial          19.0.1.105.0: «Historial de cajas», every
                                  cashier (gerencia and the system admin)
+          POST /caja/cerradas/<id>/gerencia            19.0.1.129.111:
+                                 «Recibir en gerencia» (Caja gerencia)
+          POST /caja/cerradas/<id>/gerencia/deshacer   its undo, with a reason
         POST /caja/online/<id>/traer         19.0.1.117.0: «Traer a mi caja»,
                                  a cash payment registered in Odoo Online
         POST /caja/online/<id>/sacar         «Sacar de mi caja» (the movement)
         /caja/adelanto           19.0.1.129.27 (#103, distri_pedido.caja_v2):
                                  «Adelanto para la ruta», cash for a driver
         POST /caja/adelanto/<id>/quitar      «Quitar el adelanto» (the movement)
+        /caja/reposicion         «Reposición de empleado» (caja_v2): an
+                                 employee pays back his debt
       /caja/<id>/etiqueta        the closing label (PDF, new tab)
 
 Every form posts plain HTML (works without JavaScript: the answer is a
@@ -47,6 +52,7 @@ from odoo.http import request
 from ..models.caja import (CHIPS, DIFFERENCE_MODES, OUTFLOW_CHIPS, OUTFLOW_KINDS, CajaQuestion,
                            DuplicateOutflow,
                            can_reopen, is_cashier)
+from ..models.caja_gerencia import is_gerencia_final
 from ..models.caja_v2 import caja_v2_on
 from ..models.cliente_provisorio import can_confirm
 from ..models.gasto import MAX_PHOTO_BYTES, decode_outflow_receipt
@@ -153,6 +159,8 @@ class Caja(http.Controller):
             "es_gerencia": not user.share and can_reopen(user),
             # 19.0.1.129.27: «Adelanto para la ruta» (models/caja_v2.py)
             "caja_v2": caja_v2_on(request.env),
+            # 19.0.1.129.111: «Recibir en gerencia» (models/caja_gerencia.py)
+            "es_caja_gerencia": is_gerencia_final(user, request.env.company),
         }
         base.update(values)
         html = request.env["ir.qweb"]._render(template, base)
@@ -543,6 +551,42 @@ class Caja(http.Controller):
                 self._caja(), error=text, status=400))
         return self._done("/caja", "%s: volvió a la caja (%s)." % (label, _money(-amount)))
 
+    # ---------------------------------------------------------------- repayment
+    # «Reposición de empleado» (distri_pedido.caja_v2): an employee pays back
+    # his debt; models/caja_reposicion.py has the rules.
+
+    @http.route("/caja/reposicion", type="http", auth="user", methods=["GET"], sitemap=False)
+    def repayment_page(self, **kw):
+        self._check()
+        caja = self._caja()
+        if not caja or not caja_v2_on(request.env):
+            return request.redirect("/caja", 303)
+        return self._repayment(caja)
+
+    def _repayment(self, caja, error="", form=None, status=200):
+        return self._render("distri_pedido.caja_reposicion", {
+            "caja": caja, "empleados": request.env["distri.caja"].repayment_employees(),
+            "error": error, "form": form or {},
+        }, status=status)
+
+    @http.route("/caja/reposicion", type="http", auth="user", methods=["POST"], sitemap=False)
+    def repayment(self, empleado="", importe="", nota="", **kw):
+        self._check()
+        caja = self._caja()
+        if not caja:
+            return request.redirect("/caja", 303)
+        try:
+            with request.env.cr.savepoint():
+                movement = caja.add_employee_repayment(empleado, importe, note=nota)
+        except DuplicateOutflow as exc:
+            # the second «Guardar» of the same repayment: the first one counts
+            return self._done("/caja", str(exc.args[0]))
+        except (UserError, AccessError) as exc:
+            return self._refuse(exc, lambda text, field: self._repayment(
+                caja, error=text, form=self._form(), status=400))
+        return self._done("/caja", "Reposición de %s: entraron %s." % (
+            movement.who, _money(movement.amount)))
+
     # ---------------------------------------------------------------- closing
 
     def _denominations(self):
@@ -739,6 +783,41 @@ class Caja(http.Controller):
         return self._done("/caja/historial", "Caja de %s del %s reabierta." % (
             caja.user_id.name, caja.date.strftime("%d/%m")))
 
+    # 19.0.1.129.111: «Recibir en gerencia» and its undo (models/caja_gerencia.py)
+
+    def _gerencia_summary(self):
+        """Caja gerencia's balance and the closed cajas not received yet
+        (every one, not only the HISTORY_DAYS of the list)."""
+        Gerencia = request.env["distri.caja.gerencia"]
+        pending = Gerencia.pending_cajas()
+        return {"saldo": Gerencia.balance(), "pendientes": len(pending),
+                "pendiente": sum(pending.mapped("withdrawn"))}
+
+    @http.route("/caja/cerradas/<int:caja_id>/gerencia", type="http", auth="user",
+                methods=["POST"], sitemap=False)
+    def gerencia_receive(self, caja_id, **kw):
+        caja = self._viewable(caja_id)
+        try:
+            with request.env.cr.savepoint():
+                request.env["distri.caja"].browse(caja.id).action_gerencia_receive()
+        except (UserError, AccessError) as exc:
+            return self._refuse(exc, lambda text, field: self._closed_detail(
+                caja, error=text, field=field, status=400))
+        return self._done("/caja/historial", "Gerencia recibió la caja de %s del %s: %s." % (
+            caja.user_id.name, caja.date.strftime("%d/%m"), _money(caja.withdrawn)))
+
+    @http.route("/caja/cerradas/<int:caja_id>/gerencia/deshacer", type="http", auth="user",
+                methods=["POST"], sitemap=False)
+    def gerencia_undo(self, caja_id, motivo="", **kw):
+        caja = self._viewable(caja_id)
+        try:
+            with request.env.cr.savepoint():
+                request.env["distri.caja"].browse(caja.id).action_gerencia_undo(motivo)
+        except (UserError, AccessError) as exc:
+            return self._refuse(exc, lambda text, field: self._closed_detail(
+                caja, error=text, field=field, form={"motivo_gerencia": motivo}, status=400))
+        return self._done("/caja/cerradas/%s" % caja.id, "Se deshizo la recepción de gerencia.")
+
     @http.route("/caja/historial", type="http", auth="user", methods=["GET"], sitemap=False)
     def history(self, ver="", cajero="", ok="", **kw):
         """«Historial de cajas»: every cashier's sessions of the last
@@ -763,6 +842,9 @@ class Caja(http.Controller):
             ("dif", "Con diferencia", closed.filtered(lambda c: not currency.is_zero(c.difference))),
             ("reabiertas", "Reabiertas", scoped.filtered(lambda c: c.reopen_count)),
             ("abiertas", "Abiertas", scoped.filtered(lambda c: c.state == "open")),
+            # 19.0.1.129.111: the closed cajas whose cash has not reached gerencia
+            ("gerencia", "Sin recibir por gerencia",
+             scoped.filtered(lambda c: c.gerencia_state == "pending")),
         ]
         ver = ver if ver in dict((k, 1) for k, _l, _c in filtros) else ""
         shown = dict((k, c) for k, _l, c in filtros)[ver]
@@ -777,6 +859,7 @@ class Caja(http.Controller):
             "cajas": shown, "filtros": filtros, "ver": ver, "cajeros": cashiers,
             "cajero": selected, "url": url, "ok": ok, "dias": HISTORY_DAYS,
             "total_dif": sum(closed.mapped("difference")), "cantidad": len(scoped),
+            "gerencia": self._gerencia_summary(),
             "volver": "/caja" if is_cashier(user) else (
                 "/tablero" if wants_tablero(user) else ""),
         })

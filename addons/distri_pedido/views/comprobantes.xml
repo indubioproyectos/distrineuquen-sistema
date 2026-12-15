@@ -565,7 +565,7 @@
   <t t-set="manifest" t-value="'/tablero/manifest.webmanifest'"/>
   <t t-call="distri_pedido.dn_head"/>
 </head>
-<body class="comp" data-parent="/comprobantes" data-page="comprobantes-mios">
+<body class="comp dn-wide" data-parent="/comprobantes" data-page="comprobantes-mios">
   <header class="dn-top">
     <div class="dn-top__row">
       <a class="dn-icon-btn" href="/comprobantes" data-dn-back="" aria-label="Volver a Subir comprobante">

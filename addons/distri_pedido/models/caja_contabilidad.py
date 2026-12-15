@@ -236,6 +236,8 @@ class DistriCajaAccounting(models.Model):
                 partner = move.partner_id
                 if move.kind == "proveedor" and partner:
                     account = partner.with_company(company).property_account_payable_id or account
+                # 19.0.1.129.111: a «Retiro del dueño» to the manager is his cash
+                account = self._outflow_account(move, account)
                 plan.append({"movement": move, "amount": move.amount, "account": account,
                              "partner": partner, "label": move.label})
             elif move.kind == "online":
@@ -279,10 +281,21 @@ class DistriCajaAccounting(models.Model):
                 self._debt_item(item, debt)
             plan.append(item)
         if not self.currency_id.is_zero(self.withdrawn):
-            plan.append({"amount": -self.withdrawn,
-                         "account": caja_account(self.env, company, "retiro"),
-                         "label": "Se retira al cerrar la caja"})
+            plan.append(self._withdrawn_item())
         return plan, start
+
+    def _outflow_account(self, move, account):
+        """The account of an outflow movement (hook, models/caja_gerencia.py)."""
+        return account
+
+    def _withdrawn_item(self):
+        """The line of what is taken out at the closing: the owner's
+        withdrawal account. 19.0.1.129.111 (models/caja_gerencia.py): with a
+        «Caja gerencia» it goes to «Efectivo a entregar a gerencia» instead."""
+        self.ensure_one()
+        return {"amount": -self.withdrawn,
+                "account": caja_account(self.env, self.company_id, "retiro"),
+                "label": "Se retira al cerrar la caja"}
 
     def _post_closing(self):
         """The cash statement of the closing (see the module docstring)."""

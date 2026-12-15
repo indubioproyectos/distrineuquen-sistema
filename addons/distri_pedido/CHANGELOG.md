@@ -2495,3 +2495,440 @@ Online cash 7 days; /comprobantes/mios 30 days; the customer sheet's open
 invoices 20).  
 Tests: tests/test_v129_109_filtros_fecha.py (tag distri_v129_109);  
 tests/test_v129_18_mis_ventas.py follows (1), tests/test_revisar.py (3).
+
+## 19.0.1.129.110
+
+19.0.1.129.110 (review findings H-45, H-46; plan stage 5.1 and 5.2, layout  
+only: no data, route or JavaScript change):  
+(1) Design variables (5.1). `--dn-surface`, `--dn-err`, `--dn-err-ink`,  
+`--dn-ok-ink` and `--dn-warn-ink` were used by nueva_venta.css and  
+planilla.css and defined nowhere (their fallbacks were a fourth red, green  
+and amber). kit/dn.css now defines them as aliases of `--dn-card`,  
+`--dn-red`, `--dn-red-text`, `--dn-green-text` and `--dn-amber-text`, so  
+«Nueva venta» and the PC sheet take the kit's colours (green text  
+#1b6e3c → #00675a, amber #8a5a00 → #6b5200, red #c92a2a → #b42318).  
+`--dn-scale` (ajustes.css) gets its default 1; the legacy `--red-border`  
+is `var(--dn-red-line)` (same #eeb2aa). Not touched: distri_ui.css's own  
+legacy palette (driver app, /cobro without ui_v2, login; `--green-border`  
+of login.xml keeps its fallback).  
+(2) Wide office screens (5.2). New kit layout: `<body class="dn-wide">`;  
+from 1024 px the column, the top bar and the form bar use `--dn-page-w`  
+= 1440 px (760 px before; below 1024 px nothing changes). `.dn-cols`: the  
+cards of a page side by side (columns of at least 420 px; every other  
+child spans the row). `.dn-tablewrap`: a wide table scrolls inside its box  
+and its header row stays visible. deposito.css and revisar.css read the  
+same token for their top bars.  
+Applied to: «Mis comprobantes»; every «Listas y accesos» page (the  
+customers in columns, the cigarette grid and the upload preview in  
+.dn-tablewrap); «Tablero de  
+verificación», its queues and «Comprobantes subidos» (cards in columns);  
+«Pedidos para revisar» (cards in columns); the customer sheet  
+/clientes/<id> (its invoice and order rows in columns); the Depósito hub  
+(the actions and the rows in columns) and «Mis comprobantes a reclamar»  
+(cards in columns).  
+Kept at 760 px on purpose (single-column forms, a two-column redesign is  
+not a mechanical change): «Subir comprobante» and the receipt pages, the  
+order and invoice sheets (/pedidos/<id>, /facturas/<id>: confirm with  
+WhatsApp, differences, payments are forms), «Anular venta», «Volver a  
+borrador», «Entrega en depósito», «Venta en mostrador», «Cierre de caja  
+depósito». /rutas was already 1600 px wide.  
+Tests: tests/test_v129_110_diseno_ancho.py (tag distri_v129_110).
+
+## 19.0.1.129.111
+
+19.0.1.129.111 (owner, 04/12: «Caja gerencia»). The manager's cash is the  
+business's FINAL cash, never handed to anyone; until now he was one more  
+cashier: his cash waited in «Recibos pendientes» (1.1.1.02.003) for a  
+daily caja he never opened («No tenés la caja abierta…») and his own depot  
+boxes waited for a cashier. models/caja_gerencia.py:  
+(1) New group «Caja gerencia: efectivo final» (own privilege «Caja  
+gerencia»); migrations/19.0.1.129.111 puts the user «gonzalo» in it  
+(archived too) and sets distri_pedido.caja_gerencia_desde = the upgrade  
+day. With nobody in the group for a company nothing changes there.  
+(2) Ledger: cash journal «Caja gerencia» (CGER, account.journal  
+distri_caja_gerencia; its default account, created by Odoo under the cash  
+group, is the final cash balance) and the reconcilable transit account  
+«Efectivo a entregar a gerencia» (distri_pedido.caja_cuenta_gerencia_transito,  
+default 1.1.1.01.090), both created by the migration / the first time.  
+Every entry is a CGER statement line, like the daily closing.  
+(3) His collections (Cobrar / Registrar pago cash in CSH1, the 118 rule;  
+/cobro and depot deliveries in his own «Caja depósito») go straight into  
+Caja gerencia: a CGER line reconciles the payment's «Recibos pendientes»  
+line (customer receivable untouched). No daily caja takes them, no  
+warning (the Cobrar wizard says «Este efectivo entra directo en la Caja  
+gerencia»), other cashiers no longer see nor receive his boxes; his boxes  
+of past days close by themselves once all their cash entered. Hooks never  
+block a collection; the hourly cron «Caja gerencia: traer el efectivo de  
+gerencia» retries. A payment reset/cancelled afterwards leaves Caja gerencia.  
+Only payments/boxes dated from caja_gerencia_desde: the older ones are moved  
+once by scripts/caja-gerencia-migrar.py (odoo shell; DRY-RUN by default,  
+COMMIT=1 applies; checks no customer balance change, «Recibos pendientes»  
+down and Caja gerencia up by exactly the moved amount, idempotent).  
+(4) Every other cashier's closing books «se retira» to the transit account  
+instead of «Cta particular socio» and the caja is «Sin recibir por  
+gerencia». «Recibir en gerencia» (only the group; /caja/cerradas/<id> and  
+the backend form) books transit -> Caja gerencia reconciled with the  
+closing's line and records who/when (distri.caja gerencia_state,  
+gerencia_received_by_id, gerencia_received_at, gerencia_line_id). Undo  
+only by the group with a reason (chatter; backend wizard or the page). A  
+received caja cannot be reopened until undone; reopening a pending one  
+drops the mark and the next closing sets it again. A gerencia user's own  
+daily caja (if he opens one) is received by himself at its closing.  
+Closings before this version are not marked (their «se retira» stayed in  
+«Cta particular socio»).  
+(5) Screens: «Historial de cajas» tab «Sin recibir por gerencia», chips and  
+the line «Caja gerencia $ X · sin recibir por gerencia: N cajas, $ Y»  
+(template inheritance, views/caja_gerencia.xml); backend menus «Caja >  
+Sin recibir por gerencia» and «Movimientos de la Caja gerencia», list  
+column/filters and form buttons.  
+Outflows of Caja gerencia (suppliers, expenses, withdrawals) are not built:  
+they will be CGER statement lines (`distri.caja.gerencia._book`).  
+(6) Owner, 04/12: the «se retira» of every closing before this version  
+went to the manager as well. scripts/caja-gerencia-migrar.py step 2  
+(`distri.caja.gerencia._historical_closings` / `_receive_historical`)  
+finds those closings by origin (the closing statement's own line «Se  
+retira al cerrar la caja»: linked to no movement, amount = -withdrawn, on  
+«Cta particular socio»; not by label, the practice copy rewrites labels),  
+books one CGER statement line per closing dated the closing day  
+(Caja gerencia against Cta particular socio) and marks the caja received by  
+the manager at its closing moment, `gerencia_note` «recepción histórica,  
+migración 129.111» (shown on the page and the form; not undone from the  
+screens). «Retiro del dueño» outflows and manual entries on that account  
+stay and are listed by the dry-run. Checks: no customer balance change,  
+Cta particular socio down and Caja gerencia up by exactly the reclassified  
+total, idempotent.  
+Tests: tests/test_v129_111_caja_gerencia.py (tag distri_v129_111).
+
+## 19.0.1.129.112
+
+Built on 13/12 (branch fix/v129-112-cuenta-propia-cvu, manifest left at  
+129.111) and never released alone; released inside 19.0.1.129.116.  
+A CVU/CBU read on a receipt decides alone whether it is the company's own  
+account. The owner's CUIT and name also hold his personal bank accounts, so  
+a $609.000 transfer to his BPN CBU passed as paid to the company on  
+03/12/2026. `WhatsappMessageComprobante._distri_other_account`: when the  
+receipt shows a destination account (CVU/CBU or alias) only that account  
+counts (`_own_destination` in models/cobros.py: the same alias, or a  
+22-digit number whose last 16 digits are an own one's or one digit away,  
+an OCR slip); the CUIT and the holder's name count only when no account  
+was read. Tests: tests/test_cobros.py (tag distri_cobros).
+
+## Unreleased
+
+**«Reposición de empleado» in the Caja del día** (owner-approved).  
+Until now the cashier could only take back an employee's debt with «Lo  
+trajo», and only for a whole «Lo trae mañana» shortage; anything else was  
+an «ajuste» typed by hand. New button «Reposición de empleado» on /caja  
+(with distri_pedido.caja_v2 on, like «Adelanto para la ruta»):  
+/caja/reposicion lists the employees (internal drivers and cashiers, and  
+anyone who owes in «Deudas de empleados» or «Deudores varios») with what  
+each one owes and his open charges; the cashier picks one, types the amount  
+and an optional note. `distri.caja.add_employee_repayment`  
+(models/caja_reposicion.py) makes exactly the hand-made movement: an  
+«ajuste», positive, `who` = the employee, `debt_partner_id` = his res.users  
+partner, no case; the closing books it against «Deudores varios» of that  
+partner. An amount equal to one open charge (case «cash»/«expense» booked as  
+his debt, open, not replenished) takes that case and marks it «Repuesto», so  
+«Deudas de empleados» shows it settled. The debt checked is the posted  
+balance plus what the open cajas will book at their closing; more than that  
+is refused (a surplus is not a debt cancellation). Only on the cashier's own  
+open caja; the same «Guardar» twice is one movement (like «Salida de caja»).  
+Tests: tests/test_caja_reposicion_empleado.py (tag distri_caja_reposicion).
+
+**A route whose driver may self-dispatch leaves without the load control**
+(owner-approved). When the route's driver may self-dispatch
+(`can_self_dispatch`: Administración or Gerencia), the driver app skips
+«Control de carga» and shows «Iniciar ruta» with «Salir a repartir» right
+away (`skip_dispatch` in the route payload and the load poll; app3.js
+`viewStart`). On «Salir a repartir» (reparto_sync `_apply_depart`, via
+despacho.py `_skip_dispatch_before_depart`) every order not ticked yet is
+marked loaded (after his own ticks, which keep their place, in route order)
+and checked by the driver at that moment, the route is controlled by him,
+and the route gets one note «Salida sin control de despacho (autodespacho de
+<name>)». «Controlado» on /despacho fills the ticks the same way. Orders
+«Queda en el depósito» stay as they are; a load fully ticked by hand gets no
+note. /despacho keeps such routes on the board with the pill «SIN CONTROL:
+AUTODESPACHO» and a banner on the route. Ordinary drivers keep the full
+double control.  
+Tests: tests/test_autodespacho_salida.py (tag distri_autodespacho).
+
+## 19.0.1.129.113
+
+19.0.1.129.113: «Planificación de rutas» (/rutas) on the PC shows every  
+order of every route at once, without scrolling inside anything (owner,  
+13/12; only the layout, no pre-assignment, no «Pausa»). Same template,  
+same actions, same rules. From 1024 px (static/src/rutas/rutas.css) the  
+board is full-width BANDS stacked one under another and the page scrolls:  
+«Sin ruta · depósito» is the band on top (search and zone chips on its  
+header line, its orders in a wrapping grid of ~230 px cards per zone), and  
+every route is a band with one header line (title and state, driver,  
+pedidos/bultos totals, prints, footer actions) over its stops as compact  
+cards (visit number, amount and «Mover a…» on top, the customer in at most  
+two lines, order · bultos · notice, the load/state chip) that flow left to  
+right in visit order and wrap (minmax 170 px: ~10 per row on 1920 px, a  
+30-stop route takes 3 rows). Notes of the route stay above the cards, «Quedan  
+en el depósito», hints and «Zonas y asignación automática» below. Below  
+1024 px (tablet and phone) the board is the vertical one, unchanged.  
+rutas.js: in a wrapping grid the drop position walks the cards in visit  
+order and compares the pointer with each card's middle in both axes (a card  
+on a lower row, or on the pointer's row with its middle to the right, is the  
+one it goes before), shown as a bar beside that card instead of a  
+placeholder cell that would reflow the rows; the vertical list keeps the  
+Y-only rule and its line. Dragging near the top or bottom of the window  
+scrolls the page. A repaint (every action and the 15 s refresh) keeps the  
+page's scroll position. Drag and drop across bands, the reorder inside a  
+route and «Subir/Bajar una parada» are unchanged.  
+The page has no map panel; nothing to move there.
+
+Same version, owner, 13/12, second batch:  
+(1) **Alphabetical before the departure.** The board lists «Sin ruta ·  
+depósito» (each zone; was oldest packed first) and every route still at  
+the depot alphabetically by customer, case- and accent-insensitive with  
+«ñ» after «n» (`despacho.alpha_key`); a customer's orders stay side by  
+side. /despacho lists each zone the same way. The stored `sequence` is  
+not touched; only the display. The reorder inside a route is gone from  
+the board (no drag inside a band, no «Subir/Bajar una parada»; the  
+`orden` action stays on the server); moving between routes is the same,  
+and a drop only says which route.  
+(2) **Reverse-load visit order, always.** «Salir a repartir» applies  
+`_sequence_by_reverse_load` at every departure (reparto_sync  
+`_apply_depart`), whatever the phone sends (55 of 62 drivers accepted it).  
+app3.js step 2 «Orden de las visitas» no longer asks: it shows the order  
+(last loaded on top; a tick still in the outbox after, as `loadRank` did)  
+and one «Salir a repartir». The chatter note stays («Al salir …, las  
+visitas quedaron al revés de la carga: …»). Training texts updated.  
+(3) **«Ruta N».** New field `distri.route.day_number`, set once at  
+creation: N follows the highest of the date, trips apart (an empty route  
+deleted last frees its number). A new route's stored name is «Ruta N · dd/mm» (the date because  
+the name is shown alone in Caja, Rendiciones and the backend lists); the  
+board, /despacho, the driver app and the printed hoja de ruta / remitos  
+say «Ruta N» (`_planning_title`, was «Ruta N · Viaje T»), the driver  
+apart. Existing routes keep their stored name (no rename); their title  
+is their position among the day's routes. `trip` stays (the «Nueva ruta»  
+form, «Nuevo viaje 2 con …», the twin warning).  
+(4) **Band order.** Routes still at the depot first, in «Ruta N» order;  
+the ones that already left (and closed/settled) fold into «Rutas que ya  
+salieron» at the bottom (its open state survives the 15 s refresh, and it  
+does not pause it).  
+(5) **Cards.** The stop cards and the depot cards show the whole address  
+(street, street2, city), wrapping, never cut; the customer name is not  
+clamped; stop cards are 190 px minimum. No visit number on any card (as  
+19.0.1.129.105 did in the driver app); each band's header shows «N pedidos  
+· M bultos» in bold, and so does the depot's.  
+Tests updated: test_despacho (the reverse order without the flag),  
+test_v110_planificacion (titles, the new route's name, the sheet, the  
+remito, the «nueva» message), test_v113_reparto (the app's route title).
+
+## 19.0.1.129.114
+
+19.0.1.129.114: «Ruta sugerida», phase 1 (owner, 13/12; design:  
+propuesta-rutas-2026-12-13, «Recorrido»). Depends on 129.113's  
+reverse-load order at departure. Never imposed: the driver's MAIN screen  
+stays his reorderable visits list (app5.js, long-press drag), unchanged.  
+(1) **«Ruta sugerida» button.** A card on the visits list (and on  
+«Control de carga» / «Iniciar ruta» before leaving), «Reparto v2» only,  
+with 2+ pending visits. It opens #sugerida (new static/src/reparto/app6.js,  
+loaded after app5.js and chained over its hooks): km and driving minutes,  
+the return time with the service time, the suggested order (customer,  
+address, approximate arrival, «Llega con el local cerrado (abre 18:00)»),  
+«Usar este orden» (only after leaving: app5.js `commitOrder`, the same  
+offline-safe path as the drag: kept on the phone, sent to  
+/reparto/api/order when there is signal) with «Deshacer» (his previous  
+order back; also on the list card), and «Volver a mi lista» (nothing  
+changes). Online only: offline the card says «Necesita conexión».  
+(2) **«Cargar en este orden».** The suggested order reversed, folded  
+(open before leaving): a help for asking the orders at the depot. If he  
+loads that way, the 129.113 rule leaves his list in the suggested order.  
+The depot has no loading list.  
+(3) **The calculation** (models/ruta_sugerida.py, POST  
+/reparto/api/ruta_sugerida, read-only). The company's own OSRM  
+(`distri_pedido.osrm_url`, default http://osrm:5000, timeout  
+`distri_pedido.osrm_timeout_s` 3 s) gives the duration/distance matrix;  
+the solver is osrm_recorrido.py's: nearest neighbour + 2-opt + or-opt with  
+the full time evaluation, under 0,6 s. Start and end at the depot: the  
+company contact's point if it has one, else `distri_pedido.ruta_deposito`  
+(-38.9527702,-68.1199905; the system had no depot setting). Customer  
+points from the one resolver (`_distri_location`, as «Cómo llegar»).  
+Parcels go to the ETON terminal (`distri_pedido.ruta_terminal_eton`), all  
+of a route's parcels one stop. Orders to the same point are one stop.  
+Stops without a usable point go last, «Sin ubicación». Only pending stops  
+(the phone sends its pending ones and the last it closed: its outbox may  
+be ahead). Mid-route the tour starts at the route's newest GPS point of  
+the last hour (one of the four moments of reparto_gps; nothing new is  
+captured), else at the last visited stop.  
+(4) **Siesta = preference.** `distri_delivery_hours`; arriving while  
+closed costs `distri_pedido.ruta_siesta_penalidad_min` (15) minutes of  
+driving; `distri_pedido.ruta_servicio_min` (9) per stop.  
+(5) **OSRM down** (or slow): «No se pudo calcular la ruta sugerida  
+ahora…»; the list never changes. OSRM networking: /srv/osrm/compose.yaml  
+joins the Odoo docker networks as external networks (/srv/osrm/LEEME.md);  
+nothing new published.  
+(6) **Waze.** The resolver adds `waze_url`  
+(https://waze.com/ul?ll=LAT,LNG&navigate=yes) and the driver app's  
+location gets `waze`: «Waze» next to «Cómo llegar» inside the stop  
+(app3.js `locationBand`). The suggested screen also offers «Ver las  
+próximas paradas en Google Maps» (the next 4 as waypoints).  
+No map in phase 1 (no map library in the app, no external tiles): a  
+follow-up. New params in data/parametros.xml (noupdate). No migration.  
+Tests: test_v129_114_ruta_sugerida (solver, siesta, ETON, missing points,  
+OSRM down, origin, endpoint; OSRM mocked; the app in node,  
+tests/data/ruta_sugerida_v129_114.js); test_v129_105_ubicaciones (the  
+location payload's new `waze` key).
+
+## 19.0.1.129.115
+
+19.0.1.129.115: automatic pre-assignment of the Neuquén city routes  
+(owner, 13–14/12; design: propuesta-rutas-2026-12-13/LEEME.md, replayed on  
+16 days: 77 % agreement with the dispatcher, 5.2 route changes a day, no  
+Fiorino trip over 84 bultos). Behind `distri_pedido.preasignacion` (OFF  
+unless "1"; data/parametros.xml creates it at "0", so production does not  
+change until it is turned on; práctica turns it on in flags.sql).  
+(1) **The fall.** Every order of Neuquén city that finishes packing  
+(`distri_armado` → «armado», any path) falls into one of two ZONE ROUTES of  
+the day, created by the rule when needed (distri.route.distri_preassign_zone):  
+«Zona A · oeste y norte» or «Zona B · centro y este», split by a line at  
+155°, 1 km ESE of the depot, that moves inside ±3 km (every 250 m) to even  
+the load = 0,7 × stops ÷ 25 + 0,3 × bultos ÷ ref (Fiorino 84, Jumper 120,  
+soft). Hysteresis: the line moves only when the gap drops ≥ 0,08, and an  
+order within 1 km of the line keeps its route. Each finished order  
+recomputes with every pending order of the day (packed today, not fixed).  
+The rule (models/preasignacion_regla.py) is the proposal's regla.js /  
+05_recalculo.py, ported and checked event by event (0 differences on the  
+03/12 day and on the synthetic day of the tests). It runs after the  
+packer's transaction commits (postcommit, own cursor, one at a time), so  
+packing never waits for it nor fails because of it. Every number is an  
+ir.config_parameter `distri_pedido.preasignacion_*` (noupdate).  
+(2) **Never moved:** what the dispatcher moved by hand on the board (also  
+back to the depot: sale.order.distri_preassign_manual), what he fixed  
+(«Dejar fijo en esta ruta» on the card, «Dejar fijos» on the route), an  
+order ticked on the truck, a route that left or whose load was  
+«Controlado», an order left at the depot from a route, an order that came  
+back from a route.  
+(3) **Trips.** Each zone route is one trip: when it left (or was  
+controlled), the zone's next orders go to a NEW route of the zone (next  
+trip, the previous trip's driver, changeable). The Fiorino  
+(`distri_pedido.preasignacion_fiorino`: the logins that drive it, default  
+«simon») never takes more than 84 bultos on a trip: the pending orders  
+closest to the line go to the other zone. No driver preferences: zones are  
+routes; the dispatcher assigns the drivers as before.  
+(4) **Town routes** (owner, 14/12): Centenario falls into a «Centenario»  
+route, Plottier and Senillosa together into one «Plottier – Senillosa»  
+route (distri_preassign_zone `centenario` / `plottier_senillosa`). No line  
+and no balance; by the order's zone (`_distri_route_zone`), no point  
+needed. Only on the town's delivery day (distri.zona days, `reparte_el` with  
+Argentina's weekday; Plottier – Senillosa when either delivers): on other  
+days they wait in the depot. Not only orders packed today: one packed  
+earlier in the week falls on the delivery day. Same mechanics as the zone  
+routes (one route per group and trip, a new route for the next trip with  
+the previous trip's driver, «auto», «Dejar fijo», «Pausa», never manual or  
+returned orders); on the Fiorino an order over 84 starts the group's next  
+trip, never a Neuquén zone. Neuquén orders are never added to a town route  
+(the dispatcher drags the ones on the way, which pins them) and town  
+routes never count for the zones' balance. On a delivery day the board  
+also schedules a recompute when it sees town orders still in the depot  
+(page load or its 15 s refresh), so earlier-packed ones fall without a new  
+packed order; no cron (práctica keeps every cron off). This replaces the  
+«Plottier – Senillosa» depot block of the first draft.  
+**What waits in «Sin ruta · depósito»:** the parcel towns (Zapala, Cutral  
+Có, Catriel…), Neuquén orders without a usable point (confirmed or to  
+confirm) or packed on another day, town orders on a day their town does  
+not deliver. Parcels go to the ETON terminal  
+(`distri_pedido.ruta_terminal_eton`): that is their point, they ride a  
+Neuquén zone route and all of a route's parcels are one stop.  
+(5) **«Pausa» / «Reanudar»**, one global button at the top of the depot  
+column (`distri_pedido.preasignacion_pausa`): paused, nothing is recomputed  
+or moved and newly packed orders wait in the depot as before; «Reanudar»  
+recomputes. Pre-assigned cards carry a dashed «auto» mark until fixed or  
+moved; zone routes show their zone under the title.  
+(6) **Waze removed** (owner, 14/12): Google Maps stays the only navigation  
+app. The «Waze» button of 129.114 next to «Cómo llegar», its URL builder  
+(`waze_url`), the payload key `waze` and its CSS are gone; «Cómo llegar»  
+and «Ver las próximas paradas en Google Maps» are unchanged.  
+No migration (new columns only). Tests: test_v129_115_preasignacion (the  
+rule against regla.js, the zone routes, band, Fiorino limit and next trip,  
+hysteresis, manual and departed orders, pause/resume, parcels, the trigger  
+and the flag; the town routes: Centenario, Plottier – Senillosa together,  
+next trip and Fiorino limit, a departed route, pause and manual pin,  
+weekday gating and the board trigger, orders packed earlier in the week); test_v129_114_ruta_sugerida and  
+test_v129_105_ubicaciones (no `waze` any more).
+
+## 19.0.1.129.116
+
+19.0.1.129.116: fixes of the review of 14/12 (revision-fable-2026-12-14,  
+owner-approved) and an OCR bug seen in production the same day. Also  
+releases 19.0.1.129.112 (own-account CVU/CBU, entry above).  
+(1) **OCR: a value printed before its label** (production, wa message  
+16197). A Coinag receipt photo puts the destination holder's name on the  
+line BEFORE «Titular destino:»; the company's holder fell on the payer's  
+side, the customer's payment was flagged `payer_own` and auto-ignored as  
+«cuenta propia». `_sections` (models/ocr_comprobante.py): a holder or  
+bank label of one side with nothing after its colon, followed by another  
+labeled field, takes the bare value line before it (a heading alone,  
+«Destino:», owns nothing before it). The same receipt read «importe: -1  
+60700,00» as 60.700: a 1-3 digit head split off a labeled amount is  
+joined again (160.700), as a doubtful read («Revisar importe»). Replayed on  
+the 7.662 receipt texts of production: only that receipt and one more of  
+the same layout change.  
+(2) **Pre-assignment in a cron** (review C1, C2, M6). The recompute ran in  
+a postcommit hook inside the packer's «Terminar armado» request and  
+waited for the advisory lock without a limit; a failed recompute was  
+lost. Now a packed order only triggers the cron «Planificación:  
+preasignación automática» (data/preasignacion_cron.xml, `_trigger()`);  
+the cron worker runs it on its own cursor with `lock_timeout` 5 s,  
+retries serialization failures, deadlocks and lock timeouts up to 3 times  
+on a fresh transaction, and logs anything else without raising (never  
+deactivated by failures). It also runs every 5 minutes as a safety net  
+(an order released from «retenido», a customer assigned, a location  
+confirmed, a driver change, a route that left); off or paused it does  
+nothing. «Reanudar» still recomputes at once, with the same lock timeout.  
+Práctica keeps every cron off: there it only runs on «Reanudar» unless  
+this cron is turned on.  
+(3) **Customers together and the Fiorino** (M2; owner, 14/12: a  
+customer's orders always travel together). When keeping them together  
+would take the Fiorino over 84 bultos, the customer's whole pending group  
+goes to the other zone. When one of the customer's orders is already  
+fixed on the Fiorino (by hand, or loaded), it is never moved and the new  
+orders join it even over 84; the planning board then shows «Fiorino: N  
+bultos, pasa el tope de 84» on that route (views/rutas_app.xml, the amber  
+note of the band) so the dispatcher decides.  
+(4) **Third trip** (M3): a zone's or town's third trip keeps the driver;  
+TRIPS has no «3», the trip stays «2» internally (screens say «Ruta N»),  
+and a zone's own earlier trips are no «Ojo» twins.  
+(5) **Zone routes** (M5): a new zone or town route is created inside the  
+savepoint of its first order (a refused order leaves no empty route), the  
+stop's zone joins the route's `zone_ids` (the driver app's title), and an  
+order moved from another zone route passes `_planning_can_take`.  
+(6) **«Ruta N» never repeats** (M4): unique (company, date, day_number);  
+a number taken by a concurrent transaction is refused and the next one is  
+tried; a route moved to another date takes that day's next number.  
+migrations/19.0.1.129.116/pre-migrate.py renumbers repeated numbers  
+(production has no day_number yet).  
+(7) **Self-dispatch** (M1, M10): a route whose load was ticked for its  
+self-dispatch driver (`_skip_dispatch_fill`) leaves in the route's order,  
+as «Iniciar ruta» says («Sale con el orden de la ruta»); a load ticked by  
+hand still leaves in reverse of the loading. «Controlado» by somebody  
+else on such a route records that user as the checker, not the driver.  
+(8) «Ruta sugerida»: `osrm_table` also catches `http.client.HTTPException`  
+(OSRM restarting mid-answer gives the notice, not a 500).  
+Tests: test_ocr (values before labels), test_v129_115_preasignacion (the  
+cron trigger path, a failing recompute, retry, off/paused, customers vs  
+the Fiorino, third trip, zone_ids and no empty route, unique «Ruta N»),  
+test_autodespacho_salida, test_v129_114_ruta_sugerida.
+
+## 19.0.1.129.117
+
+19.0.1.129.117: the order cards of «Planificación» (/rutas), redesigned  
+after the owner tried 129.116 in práctica («la letra muy apretada y mucho  
+espacio vacío»). The grip, the text, the amount and the menu sat side by  
+side in one row, so on the PC (240 px cells) the text column was ~80 px  
+and broke every two words while the rest of the card stayed white; on the  
+phone the amount and the menu also ate the text's width. Now one card  
+(`.rt-card`, static/src/rutas/rutas.css) for the depot and the routes, at  
+every width: the customer on top (16 px, bold) with a quiet «Mover a…»  
+icon at its right, the whole address, then the order, parcels and packing  
+time with the amount aligned right (tabular), the customer's notice as an  
+amber line and the chips last; the grip sits in the left gutter. 280 px  
+grid cells on the PC. The planning data adds `meta_bits` to the depot  
+and stop cards and `notice` to the stops (the stop's notice used to sit  
+inside the meta line); `meta` stays. Same information and controls; no  
+migration.

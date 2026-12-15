@@ -303,3 +303,25 @@ body.v2dragging{touch-action:none;-webkit-user-select:none;user-select:none}
   min-height:52px;box-sizing:border-box}
 .btn.nav-btn.approx,.btn.nav-btn.none{background:#fff;color:var(--navy);border:1.5px solid #7d8da2}
 .btn.nav-btn.ok{background:#00806f;color:#fff}
+
+/* 19.0.1.129.114: «Ruta sugerida» (app6.js) */
+.card.rs-entry{margin:10px 16px 0;gap:2px;text-decoration:none;color:var(--text);border:2px solid var(--teal)}
+.card.rs-entry b{color:var(--teal);font-size:16px}
+.card.rs-entry span{font-size:14px;color:var(--muted)}
+.card.rs-entry.off{border-color:#c5cdd8}
+.card.rs-entry.off b{color:var(--muted)}
+.rs-undo{display:flex;align-items:center;gap:10px;margin:4px 16px 0;font-size:14px}
+.rs-sum{gap:6px}
+.rs-big{font-size:20px;font-weight:700}
+.rs-closed{color:#6b5200;font-size:14px}
+.rs-done{flex-wrap:wrap;gap:6px}
+.rs-h{font-size:16px;margin:6px 0 0}
+.rs-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.rs-row{display:flex;gap:10px;align-items:flex-start;background:#fff;border:1px solid #d5dce3;border-radius:10px;padding:10px 12px}
+.rs-row.missing{background:#eef2f6}
+.rs-n{flex:none;min-width:28px;height:28px;border-radius:99px;background:var(--navy);color:#fff;font-weight:700;
+  display:flex;align-items:center;justify-content:center;font-size:14px}
+.rs-who{display:flex;flex-direction:column;gap:2px;min-width:0}
+.rs-who span{font-size:14px;color:var(--muted)}
+.pill.rs-missing{background:#eef2f6;color:#3d4b5c;border:1px solid #c5cdd8;margin-top:2px}
+

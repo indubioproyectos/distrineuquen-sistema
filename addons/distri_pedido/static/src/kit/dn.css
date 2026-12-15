@@ -33,13 +33,22 @@
   --dn-scrim:rgba(16,36,63,.5);--dn-shadow-pop:0 6px 20px rgba(16,36,63,.25);
   --dn-r:12px;--dn-shadow:0 2px 8px rgba(16,36,63,.12);
   --dn-safe-b:env(safe-area-inset-bottom,0px);
+  /* 19.0.1.129.110 (H-46, D-05): names the newer screens used without a
+     definition (nueva_venta.css, planilla.css, ajustes.css), now one source
+     of truth: aliases of the kit's own tokens, never a fifth palette */
+  --dn-surface:var(--dn-card);--dn-err:var(--dn-red);--dn-err-ink:var(--dn-red-text);
+  --dn-ok-ink:var(--dn-green-text);--dn-warn-ink:var(--dn-amber-text);--dn-scale:1;
+  /* 19.0.1.129.110 (H-45): the width of a page's column. 760 px (phone and
+     tablet layout); a page with body.dn-wide gets --dn-page-w-wide on a PC
+     (see «wide office screens» below) */
+  --dn-page-w:760px;--dn-page-w-wide:1440px;
   /* legacy names (distri_ui.css), so app.css, despacho.css and cuentas_app.css
      keep working when their page moves to the kit */
   --navy:var(--dn-navy);--navy-2:var(--dn-navy-2);--navy-bg:var(--dn-info-bg);--mint:var(--dn-mint);
   --teal:var(--dn-primary);--teal-dark:var(--dn-primary-press);--teal-bg:var(--dn-green-bg);
   --amber:var(--dn-amber);--amber-text:var(--dn-amber-text);--amber-bg:var(--dn-amber-bg);
   --amber-bg-2:#fff8e1;--amber-border:var(--dn-amber-line);
-  --red:var(--dn-red-text);--red-bg:var(--dn-red-bg);--red-bg-2:#fef6f5;--red-border:#eeb2aa;
+  --red:var(--dn-red-text);--red-bg:var(--dn-red-bg);--red-bg-2:#fef6f5;--red-border:var(--dn-red-line);
   --green:var(--dn-green-text);--green-bg:var(--dn-green-bg);
   --text:var(--dn-ink);--muted:var(--dn-muted);--soft:#3a4a60;--line:var(--dn-line);--line-2:#e8edf3;
   --input:var(--dn-input);--bg:var(--dn-bg);--card:var(--dn-card);--chip:var(--dn-info-bg);
@@ -99,7 +108,7 @@ a{color:var(--dn-link)}
 .dn-progress__txt b{color:var(--dn-mint)}
 
 /* layout */
-.dn-main{max-width:760px;margin:0 auto;padding:16px;display:flex;flex-direction:column;gap:12px}
+.dn-main{max-width:var(--dn-page-w);margin:0 auto;padding:16px;display:flex;flex-direction:column;gap:12px}
 .dn-label{margin:0;font-size:13px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:var(--dn-muted)}
 .dn-card{background:var(--dn-card);border:1px solid var(--dn-line);border-radius:var(--dn-r);padding:16px}
 .dn-card--strong{border:2px solid var(--dn-navy)}
@@ -283,7 +292,7 @@ body.dn-has-foot #dn-toast{--dn-toast-b:160px}
    the control bar of a sale. The buttons that control it at the top left,
    its state at the top right (views/fichas.xml ficha_barra). */
 .dn-formbar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 12px;
-  max-width:760px;margin:0 auto;padding:10px 16px;background:var(--dn-card);border-bottom:1px solid var(--dn-line)}
+  max-width:var(--dn-page-w);margin:0 auto;padding:10px 16px;background:var(--dn-card);border-bottom:1px solid var(--dn-line)}
 .dn-formbar--card{max-width:none;margin:0 0 4px;padding:0 0 10px}
 .dn-formbar__acts{display:flex;flex-wrap:wrap;gap:8px}
 .dn-formbar .dn-btn{min-height:44px}
@@ -369,3 +378,28 @@ body.dn-has-foot #dn-toast{--dn-toast-b:160px}
 .dn-ubic--a_confirmar .dn-ubic__estado{background:#fff1e3;color:#8a4300}
 .dn-ubic--dudosa .dn-i,.dn-ubic--sin_ubicacion .dn-i{color:#5b6b80}
 .dn-ubic--dudosa .dn-ubic__estado,.dn-ubic--sin_ubicacion .dn-ubic__estado{background:#eef2f6;color:#4a5a6e}
+
+/* 19.0.1.129.110 (H-45, D-02, D-03): wide office screens. <body class="dn-wide">
+   opts a page in; below 1024 px nothing changes (phones and tablets keep the
+   760 px column). On a PC the column, the top bar and the form bar follow
+   --dn-page-w (1440 px), so a list or a grid uses the monitor instead of 40 %
+   of it. Inside such a page:
+   - .dn-cols: its cards (.dn-card, or a page's own card marked .dn-col)
+     side by side in columns of at least 420 px (Revisar, Verificación);
+     every other child (headings, filters, notes, empty states, buttons)
+     spans the whole row. Stacked as before below 1024 px.
+   - .dn-tablewrap around a <table>: a wide table scrolls inside its box
+     (both ways) instead of squashing, and its header row stays visible
+     (sticky) while the rows scroll under it. */
+@media (min-width:1024px){
+  .dn-wide{--dn-page-w:var(--dn-page-w-wide)}
+  .dn-wide .dn-main{padding:20px 24px}
+  .dn-wide .dn-top{padding-left:16px;padding-right:16px}
+  .dn-wide .dn-top__row,.dn-wide .dn-top__extra{max-width:var(--dn-page-w)}
+  .dn-wide .dn-top>.dn-top__txt{max-width:var(--dn-page-w);margin:0 auto}
+  .dn-wide .dn-cols{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:12px;align-items:start}
+  .dn-wide .dn-cols>:not(.dn-card):not(.dn-col){grid-column:1/-1}
+  .dn-wide .dn-tablewrap{overflow:auto;max-height:calc(100vh - 120px - var(--dn-safe-b))}
+  .dn-wide .dn-tablewrap thead th{position:sticky;top:0;z-index:2;background:var(--dn-card);
+    box-shadow:inset 0 -1px 0 var(--dn-line)}
+}

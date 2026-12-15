@@ -221,6 +221,10 @@ _IDENTIFIER_LABEL = re.compile(
 _LEGAL_FORM = re.compile(
     r"\s((?:S\.?\s?A\.?\s?S|S\.?\s?R\.?\s?L|S\.?\s?A\.?\s?U|S\.?\s?A|S\.?\s?C\.?\s?A|S\.?\s?H)\.?)$")
 _OFFICE_BANKING = re.compile(r"office\s+banking", re.IGNORECASE)
+# A holder or bank field of one side with nothing after the colon:
+# «Titular destino:», «Banco destino:», «Nombre del ordenante:»
+_FIELD_BEFORE_COLON = re.compile(
+    r"\s*(?:titular|nombre|banco|raz[oó]n\s+social)\b[^:]{0,30}:\s*", re.IGNORECASE)
 
 
 # ---------------------------------------------------------------- helpers
@@ -797,6 +801,20 @@ _ODD_GROUPS = re.compile(
     r"\$\s*-?\s*(?:(\d{4,6})\.(\d{3})(?![\d,])|(\d{1,3})\.(\d{4}),(\d{2})(?!\d))")
 
 
+# After an amount label, the OCR split off the head of an amount written
+# without thousands dots: «importe: -1 60700,00» is 160.700,00 (Coinag,
+# 03/12/2026; read as 60.700 before). Read, but never for sure.
+_SPLIT_HEAD = re.compile(r"^\s*:?\s*-?\s*(\d{1,3}) (\d{4,6}),(\d{2})(?![\d.,])")
+
+
+def _split_head_amounts(rest):
+    """(value, doubtful=True) when the labeled amount has its head split off."""
+    match = _SPLIT_HEAD.match(rest)
+    if not match:
+        return []
+    return [(_to_amount(match.group(1) + match.group(2), match.group(3)), True)]
+
+
 def _fix_split_thousands(line):
     if "$" not in line:
         return line
@@ -878,7 +896,9 @@ def _amounts(lines, cents_hidden=False):
         if not found:
             found = _odd_group_amounts(rest)
         if not found:
-            bare = [m for m in _AMOUNT_BARE.finditer(rest) if _bare_amount(m, rest)]
+            found = _split_head_amounts(rest)
+        if not found:
+            bare =[m for m in _AMOUNT_BARE.finditer(rest) if _bare_amount(m, rest)]
             found = [_value(m) for m in bare[:1]]
         if not found and index + 1 < len(lines) and not _NOT_THE_PAYMENT.search(lines[index + 1]):
             nxt = lines[index + 1]
@@ -1066,13 +1086,39 @@ def _company_sends(items, own):
                for k, v in both[first_own + 1:])
 
 
+def _labeled(line):
+    """The line starts with a short label and a colon («CUIT/CUIL destino:
+    23...», «Concepto: Varios»)."""
+    head = line.split(":", 1)[0] if ":" in line else ""
+    return bool(head.strip()) and len(head.split()) <= 4
+
+
+def _value_before_label(lines, index):
+    """`lines[index]` is a field label of one side with nothing after its
+    colon («Titular destino:») whose value the OCR put on the line BEFORE
+    it: the next line is already another labeled field, and the previous
+    one is a bare value (no label, no side marker). 03/12/2026, a Coinag
+    receipt: «Gonzalo Martin Granero» / «Titular destino:» / «CUIT/CUIL
+    destino: ...» put the company's holder on the payer's side. Only the
+    holder and bank fields: a heading alone («Destino:», «Cuenta de
+    destino:») is followed by its fields and owns no line before it."""
+    line = lines[index]
+    if not (_FIELD_BEFORE_COLON.fullmatch(line) and 0 < index < len(lines) - 1):
+        return False
+    before, after = lines[index - 1], lines[index + 1]
+    return (_labeled(after) and ":" not in before
+            and not _ORIGIN.search(before) and not _DESTINATION.search(before))
+
+
 def _sections(lines):
     """The side each line belongs to, parallel to `lines`: "origin" after
     «Origen», «Emisor», «De:»...; "destination" after «Destino», «Para:»...;
-    "both" after a line that announces both; None before any marker."""
+    "both" after a line that announces both; None before any marker. A
+    value the OCR put before its label (`_value_before_label`) takes the
+    label's side."""
     out = []
     section = None
-    for line in lines:
+    for index, line in enumerate(lines):
         origin, destination = _ORIGIN.search(line), _DESTINATION.search(line)
         if origin and destination:
             section = "both"
@@ -1080,6 +1126,8 @@ def _sections(lines):
             section = "origin"
         elif destination:
             section = "destination"
+        if (origin or destination) and _value_before_label(lines, index):
+            out[index - 1] = section
         out.append(section)
     return out
 

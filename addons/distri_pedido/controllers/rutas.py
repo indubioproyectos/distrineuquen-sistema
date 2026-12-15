@@ -12,7 +12,11 @@ static/src/rutas/).
                                     order of a route), nueva (an empty route
                                     of the day), repartidor, zonas, asignar
                                     («Asignar pedidos armados de las
-                                    zonas»), borrar (an empty route)
+                                    zonas»), borrar (an empty route);
+                                    19.0.1.129.115: pausa («Pausa» /
+                                    «Reanudar» of the pre-assignment),
+                                    fijar («Dejar fijo» a pre-assigned
+                                    order or all of a route's)
 
 Administración and gerencia only. Every rule is the model's
 (models/planificacion.py, on top of distri.route): this file only
@@ -37,7 +41,8 @@ from .tablero import wants_tablero
 
 PAGE = "distri_pedido.rutas_app"
 BOARD = "distri_pedido.rutas_tablero"
-ACTIONS = ("mover", "orden", "nueva", "repartidor", "zonas", "asignar", "borrar")
+ACTIONS = ("mover", "orden", "nueva", "repartidor", "zonas", "asignar", "borrar",
+           "pausa", "fijar")
 
 
 def is_planner(user):
@@ -160,6 +165,14 @@ class Rutas(http.Controller):
             # 19.0.1.113.0: a second route of the same day and trip is warned
             return " ".join(filter(None, ["Listo: %s." % route._planning_title(),
                                           route._planning_twin_warning()]))
+        if action == "pausa":
+            paused = form.get("paused") == "1"
+            changed = Route.planning_preassign_pause(paused)
+            if paused:
+                return ("Preasignación en pausa: los pedidos que se terminen de armar esperan en "
+                        "el depósito.")
+            return "Preasignación reanudada%s." % (
+                ": se ubicaron %s pedidos" % changed if changed else "")
         if action == "mover":
             order = env["sale.order"].browse(_int(form.get("order_id"))).exists()
             if not order:
@@ -201,6 +214,11 @@ class Rutas(http.Controller):
             route.planning_assign_zones()
             return "Se sumaron %s pedidos a la %s." % (len(route.stop_ids) - before,
                                                        route._planning_title())
+        if action == "fijar":
+            order = env["sale.order"].browse(_int(form.get("order_id"))).exists()
+            count = route.planning_preassign_fix(order or None)
+            return "Quedan fijos en la %s: %s %s." % (
+                route._planning_title(), count, "pedido" if count == 1 else "pedidos")
         if action == "borrar":
             title = route._planning_title()
             route.planning_delete()

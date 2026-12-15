@@ -23,7 +23,7 @@
   <t t-set="manifest" t-value="'/tablero/manifest.webmanifest'"/>
   <t t-call="distri_pedido.dn_head"/>
 </head>
-<body class="dp ls" data-parent="/tablero" data-page="listas">
+<body class="dp ls dn-wide" data-parent="/tablero" data-page="listas">
   <t t-call="distri_pedido.deposito_top">
     <t t-set="volver" t-value="inicio"/>
     <t t-set="kicker" t-value="'Distri Neuquén · %s' % user.name"/>
@@ -50,8 +50,8 @@
       <button type="submit" class="dn-btn dn-btn--secondary">Buscar</button>
     </form>
     <p class="ls-count"><t t-esc="total"/> cliente(s)<t t-if="total &gt; len(filas)"> · se muestran los primeros <t t-esc="len(filas)"/>: buscá para ver otros</t></p>
-    <ul class="ls-list">
-      <li t-foreach="filas" t-as="f">
+    <ul class="ls-list dn-cols">
+      <li t-foreach="filas" t-as="f" class="dn-col">
         <a class="ls-row" t-att-href="'/listas/cliente/%s' % f['socio'].id" t-att-data-cat="f['categoria']">
           <span class="ls-row__txt">
             <b t-esc="f['socio'].name"/>
@@ -79,7 +79,7 @@
   <t t-set="manifest" t-value="'/tablero/manifest.webmanifest'"/>
   <t t-call="distri_pedido.dn_head"/>
 </head>
-<body class="dp ls" data-parent="/listas" data-page="listas-cliente">
+<body class="dp ls dn-wide" data-parent="/listas" data-page="listas-cliente">
   <t t-call="distri_pedido.deposito_top">
     <t t-set="volver" t-value="'/listas'"/>
     <t t-set="kicker" t-value="'Listas y accesos'"/>
@@ -172,7 +172,7 @@
   <t t-set="manifest" t-value="'/tablero/manifest.webmanifest'"/>
   <t t-call="distri_pedido.dn_head"/>
 </head>
-<body class="dp ls" data-parent="/tablero" data-page="listas-cigarrillos">
+<body class="dp ls dn-wide" data-parent="/tablero" data-page="listas-cigarrillos">
   <t t-call="distri_pedido.deposito_top">
     <t t-set="volver" t-value="inicio"/>
     <t t-set="kicker" t-value="'Distri Neuquén · %s' % user.name"/>
@@ -192,7 +192,7 @@
         <t t-if="todos">Se muestran todos los productos de la categoría. <a class="dn-link" href="/listas/cigarrillos">Ver solo los que tienen precio por lista</a></t>
         <t t-elif="ocultos"><t t-esc="ocultos"/> producto(s) más van a precio General y no se muestran. <a class="dn-link" href="/listas/cigarrillos?todos=1">Ver todos</a></t>
       </p>
-      <div class="ls-tabla-wrap">
+      <div class="ls-tabla-wrap dn-tablewrap">
         <table class="ls-tabla ls-tabla--grilla">
           <thead><tr>
             <th scope="col">Cigarrillo</th>
@@ -250,7 +250,7 @@
   <t t-set="manifest" t-value="'/tablero/manifest.webmanifest'"/>
   <t t-call="distri_pedido.dn_head"/>
 </head>
-<body class="dp ls" data-parent="/listas/cigarrillos" data-page="listas-vincular">
+<body class="dp ls dn-wide" data-parent="/listas/cigarrillos" data-page="listas-vincular">
   <t t-call="distri_pedido.deposito_top">
     <t t-set="volver" t-value="'/listas/cigarrillos'"/>
     <t t-set="kicker" t-value="'Listas y accesos'"/>
@@ -307,7 +307,7 @@
   <t t-set="manifest" t-value="'/tablero/manifest.webmanifest'"/>
   <t t-call="distri_pedido.dn_head"/>
 </head>
-<body class="dp ls" data-parent="/tablero" data-page="listas-accesos">
+<body class="dp ls dn-wide" data-parent="/tablero" data-page="listas-accesos">
   <t t-call="distri_pedido.deposito_top">
     <t t-set="volver" t-value="inicio"/>
     <t t-set="kicker" t-value="'Distri Neuquén · %s' % user.name"/>
@@ -363,7 +363,7 @@
   <t t-set="manifest" t-value="'/tablero/manifest.webmanifest'"/>
   <t t-call="distri_pedido.dn_head"/>
 </head>
-<body class="dp ls" data-parent="/listas" data-page="listas-carga">
+<body class="dp ls dn-wide" data-parent="/listas" data-page="listas-carga">
   <t t-call="distri_pedido.deposito_top">
     <t t-set="volver" t-value="'/listas'"/>
     <t t-set="kicker" t-value="'Listas y accesos'"/>
@@ -381,7 +381,7 @@
     </form>
     <t t-if="filas is not None">
       <p t-if="not aplicado" class="ls-count"><t t-esc="a_aplicar"/> para cambiar · <t t-esc="errores"/> con error · el resto sin cambios</p>
-      <div class="ls-tabla-wrap">
+      <div class="ls-tabla-wrap dn-tablewrap">
         <table class="ls-tabla ls-tabla--carga">
           <thead><tr><th scope="col">Línea</th><th scope="col">Cliente</th><th scope="col">Antes</th><th scope="col">Después</th><th scope="col">Estado</th></tr></thead>
           <tbody>
