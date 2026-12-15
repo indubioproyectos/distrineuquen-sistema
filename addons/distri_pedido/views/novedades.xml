@@ -443,10 +443,6 @@
         <li><span class="nv-when">«Reanudar»</span><span class="nv-do">La pone en marcha: los pedidos armados empiezan a precargarse en su ruta.</span></li>
         <li><span class="nv-when">«Pausa»</span><span class="nv-do">La frena al instante: los pedidos nuevos esperan en el depósito, como antes.</span></li>
       </ul>
-      <div class="nv-warn">
-        <b>Hoy: en pausa</b>
-        <p class="nv-p">Está en el sistema desde el 15/12, pero en pausa. Arranca cuando el despachante toque «Reanudar» en «Planificación». Hasta entonces todo sigue como siempre.</p>
-      </div>
       <a class="nv-up" href="#arriba">↑ Volver al índice</a>
     </section>
 
