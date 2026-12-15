@@ -133,8 +133,6 @@
 .nv-sw--b{background:rgba(244,114,48,.35);border:2px solid #f47230}
 .nv-sw--line{height:0;border-radius:0;border-top:3px dashed var(--dn-ink)}
 .nv-sw--dot{width:14px;height:14px;margin:0 4px;border-radius:999px}
-.nv-sw--cen{background:#00a383}
-.nv-sw--pls{background:#c98a00}
 .nv-sw--sq{width:14px;height:14px;margin:0 4px;border-radius:0;background:var(--dn-ink)}
 .nv-sw--dia{width:12px;height:12px;margin:0 5px;border-radius:0;background:var(--dn-ink);transform:rotate(45deg)}
 .nv-auto{display:inline-block;padding:0 6px;border-radius:6px;border:1px dashed var(--dn-on-navy);font-size:14px;font-weight:700}

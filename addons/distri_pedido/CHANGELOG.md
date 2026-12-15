@@ -2968,3 +2968,7 @@ the 250 m search within ±3 km, the load formula, the brake, the Fiorino's
 reference and what leaves the assignment; .nv-formula in novedades.css),
 drops the «Hoy: en pausa» note (running since 15/12) and has no index
 (owner, 15/12/2026).
+The map shows only Neuquén capital, where the assignment works (owner,
+15/12/2026): rutas-mapa.jpg 1400 px (244 KB), rutas-mapa-grande.jpg
+2000 px (544 KB), bigger labels for the phone; the legend drops the other
+cities, which keep their own Thursday / Friday routes.

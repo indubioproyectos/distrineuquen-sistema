@@ -383,11 +383,11 @@
     <!-- 1 · El mapa -->
     <section class="nv-sec" id="mapa">
       <h2 class="dn-label">1 · El mapa</h2>
-      <p class="nv-h2">Dos zonas en la ciudad y una ruta propia para cada ciudad</p>
+      <p class="nv-h2">Las dos zonas de Neuquén capital</p>
       <figure class="nv-map">
         <a href="/distri_pedido/static/src/img/novedades/rutas-mapa-grande.jpg" target="_blank" rel="noopener">
-          <img src="/distri_pedido/static/src/img/novedades/rutas-mapa.jpg" width="1400" height="902" loading="lazy"
-               alt="Mapa de las rutas: Neuquén capital dividida por una línea punteada en Zona A, oeste y norte con el depósito, en azul, y Zona B, centro y este con la terminal ETON, en naranja. Centenario al norte, ruta de los viernes; Plottier y Senillosa al oeste, ruta de los jueves."/>
+          <img src="/distri_pedido/static/src/img/novedades/rutas-mapa.jpg" width="1400" height="1114" loading="lazy"
+               alt="Mapa de Neuquén capital dividida por una línea punteada en Zona A, oeste y norte con el depósito, en azul, y Zona B, centro y este con la terminal ETON, en naranja."/>
         </a>
         <figcaption class="nv-muted">Tocá el mapa para verlo grande. Mapa: © colaboradores de OpenStreetMap.</figcaption>
       </figure>
@@ -395,12 +395,10 @@
         <li><i class="nv-sw nv-sw--a"></i><span><b>Zona A</b> · oeste y norte</span></li>
         <li><i class="nv-sw nv-sw--b"></i><span><b>Zona B</b> · centro y este</span></li>
         <li><i class="nv-sw nv-sw--line"></i><span>Línea entre zonas</span></li>
-        <li><i class="nv-sw nv-sw--dot nv-sw--cen"></i><span><b>Centenario</b> · viernes</span></li>
-        <li><i class="nv-sw nv-sw--dot nv-sw--pls"></i><span><b>Plottier – Senillosa</b> · jueves, una sola ruta</span></li>
         <li><i class="nv-sw nv-sw--sq"></i><span><b>Depósito</b></span></li>
         <li><i class="nv-sw nv-sw--dia"></i><span><b>ETON</b>: las encomiendas cuentan como una sola parada</span></li>
       </ul>
-      <p class="nv-muted">La línea punteada no es fija: cada vez que entra un pedido, el sistema prueba correrla un poco para que la precarga de las dos rutas salga más pareja.</p>
+      <p class="nv-muted">La línea punteada no es fija: cada vez que entra un pedido, el sistema prueba correrla un poco para que la precarga de las dos rutas salga más pareja. Centenario y Plottier – Senillosa no entran en las zonas: tienen su propia ruta el viernes y el jueves.</p>
     </section>
 
     <!-- 2 · Cómo se calcula la línea -->
