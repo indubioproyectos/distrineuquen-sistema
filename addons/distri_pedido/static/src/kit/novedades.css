@@ -155,5 +155,5 @@
 }
 
 /* 19.0.1.129.118: the zone line formula (/novedades/rutas «Cómo se calcula la línea») */
-.nv .nv-formula{margin:10px 0;padding:10px 12px;border:1px solid var(--dn-line,#d9d9d5);border-radius:10px;background:var(--dn-plane,#efefec);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13.5px;line-height:1.6;overflow-wrap:anywhere}
+.nv .nv-formula{margin:10px 0;padding:10px 12px;border:1px solid var(--dn-line,#d9d9d5);border-radius:10px;background:var(--dn-tint);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13.5px;line-height:1.6;overflow-wrap:anywhere}
 .nv .nv-formula .nv-muted{font-family:inherit;font-size:12.5px}
