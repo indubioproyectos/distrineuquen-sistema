@@ -21,6 +21,7 @@ from odoo.addons.distri_pedido.models import verificacion as vf
 from odoo.addons.distri_pedido.models import verificacion_tramo2 as v2
 from odoo.addons.distri_pedido.models.acreditar import PARAM_DRIVER_RULE
 from odoo.addons.distri_pedido.models.cobros import ALERT_SUMMARY
+from odoo.addons.distri_pedido.models.factura_directa import DIRECTA_INTERNA
 from odoo.addons.distri_pedido.models.reparto_a_confirmar import CONFIRM_SUMMARY
 from odoo.addons.distri_pedido.tests.test_reparto import RepartoMixin
 from odoo.addons.distri_pedido.tests.test_v126_1_subir import UploadMixin
@@ -28,6 +29,8 @@ from odoo.addons.distri_pedido.tests.test_v126_acreditar import CreditMixin, _lo
 from odoo.addons.distri_pedido.tests.test_v129_25_reparto import V12925Mixin
 
 GROUP = "distri_pedido.grupo_ingresos_reporte"
+# a queue page big enough for every item of a production copy
+ALL_ROWS = 100000
 
 
 def _ledger(env):
@@ -47,6 +50,13 @@ class BoardMixin(UploadMixin):
         params.set_param("distri_pedido.cuenta_propia", TEST_OWN_ACCOUNT)
         params.set_param(PARAM_DRIVER_RULE, "")
         params.set_param(vf.PARAM_VERIFICACION, "0")
+        # a production copy has the board for Sistemas only; these tests turn it on themselves
+        params.set_param(vf.PARAM_OWNER_ONLY, "0")
+        # a production copy has pending cards of its own: set them aside, so
+        # the queues, their filters and the proposed ties hold these tests' ones
+        cls.env.flush_all()
+        cls.env.cr.execute("UPDATE distri_mp_collection SET state = 'ignored' WHERE state = 'draft'")
+        cls.env.invalidate_all()
         cls.env.user.sudo().write({"group_ids": [
             Command.link(cls.env.ref("distri_pedido.grupo_administracion").id),
             Command.link(cls.env.ref("distri_pedido.grupo_cobros").id),
@@ -133,7 +143,8 @@ class TestV12938Board(BoardMixin, RepartoMixin, AccountTestInvoicingCommon):
         cls._setup_reparto()
 
     def _rows(self, key, user=None, filtro=""):
-        return self.Board._rows(key, user or self.denis, filtro=filtro)
+        # the whole queue: on a production copy the oldest page is real items
+        return self.Board._rows(key, user or self.denis, limit=ALL_ROWS, filtro=filtro)
 
     def _row(self, key, record, filtro=""):
         found = [r for r in self._rows(key, filtro=filtro) if r["id"] == record.id]
@@ -387,6 +398,8 @@ class TestV12938ToConfirm(V12925Mixin, AccountTestInvoicingCommon):
         cls.partner = cls.env["res.partner"].create({"name": "Almacén A Confirmar V12938",
                                                      "company_type": "company"})
         _flag(cls.env, False)
+        # a production copy has the board for Sistemas only
+        cls.env["ir.config_parameter"].sudo().set_param(vf.PARAM_OWNER_ONLY, "0")
 
     def _to_confirm_stop(self):
         order = self._order(self.partner, self.product, qty=10, price=100.0)
@@ -454,6 +467,8 @@ class TestV12938AjustarSaldo(AccountTestInvoicingCommon):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        # a production clone has venta_flexible ON; these are the 129.60 paths (flag OFF)
+        cls.env["ir.config_parameter"].sudo().set_param("distri_pedido.venta_flexible", "0")
         cls.env.user.sudo().write({"group_ids": [
             Command.link(cls.env.ref("distri_pedido.grupo_administracion").id)]})
         cls.partner = cls.env["res.partner"].create({"name": "Almacén Ajuste V12938",
@@ -491,7 +506,9 @@ class TestV12938AjustarSaldo(AccountTestInvoicingCommon):
             "invoice_line_ids": [Command.create({"name": "mercadería", "quantity": 1,
                                                  "price_unit": 106200,
                                                  "tax_ids": [Command.clear()]})]})
-        invoice.action_post()
+        # not from an order: with distri_pedido.nueva_venta on (production)
+        # only the module's own tools post it (DIRECTA_INTERNA)
+        invoice.with_context(**{DIRECTA_INTERNA: True}).action_post()
         self._pay(106200, invoice)
         self.assertEqual(invoice.payment_state in ("paid", "in_payment"), True)
         return invoice
@@ -598,6 +615,9 @@ class TestV12938OldAlerts(TransactionCase):
         card.invalidate_recordset(["create_date"])
 
     def test_closes_only_the_old_ones(self):
+        # a production copy has old alerts of its own: count on top of them
+        base = self.Collection._distri_v2_close_old_alerts()
+        base_blank = self.Collection._distri_v2_close_old_alerts(include_blank=True)
         income = self._income()
         live = self._no_money(1)
         self.assertEqual(live.column, "no_money")
@@ -617,13 +637,15 @@ class TestV12938OldAlerts(TransactionCase):
         states = {c.id: (c.state, c.payment_id.id) for c in income | live | resolved | old}
         ledger = _ledger(self.env)
         counts = self.Collection._distri_v2_close_old_alerts()
-        self.assertEqual(counts, {"income": 1, "resolved": 1, "old": 1})
+        self.assertEqual(counts, {"income": base["income"] + 1, "resolved": base["resolved"] + 1,
+                                  "old": base["old"] + 1})
         self.assertTrue(all(a.active for a in a_income | a_live | a_old | a_resolved),
                         "dry run by default")
         counts = self.Collection._distri_v2_close_old_alerts(include_blank=True)
-        self.assertEqual(counts["income"], 2, "the sanitized one only on request")
+        self.assertEqual(counts["income"], base_blank["income"] + 2,
+                         "the sanitized one only on request")
         counts = self.Collection._distri_v2_close_old_alerts(apply=True)
-        self.assertEqual(sum(counts.values()), 3)
+        self.assertEqual(sum(counts.values()), sum(base.values()) + 3)
         closed = (a_income | a_old | a_resolved).with_context(active_test=False)
         self.assertFalse(any(closed.mapped("active")), "marked done")
         self.assertTrue(a_live.active, "a live alert stays")
