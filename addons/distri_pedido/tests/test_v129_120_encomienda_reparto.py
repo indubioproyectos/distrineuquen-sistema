@@ -208,6 +208,7 @@ class TestEncomiendaReparto(PlanningMixin, HttpCase):
     def test_refused_when_dispatched_or_the_route_left(self):
         self.env["ir.config_parameter"].sudo().set_param(pre.PARAM_ON, "0")
         dispatched = self._parcel()
+        self.env.flush_all()
         self.env.cr.execute("UPDATE sale_order SET distri_parcel_dispatched = true WHERE id = %s",
                             (dispatched.id,))
         dispatched.invalidate_recordset(["distri_parcel_dispatched"])
