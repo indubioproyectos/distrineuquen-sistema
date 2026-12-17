@@ -982,6 +982,30 @@ class DistriMpCollectionCredit(models.Model):
         self.sudo().write(values)
         self.message_post(body=TIE_NOTE % (names, _money(self.amount)))
 
+    def _propose(self):
+        """19.0.1.129.119 (owner, 14/12/2026): the customer chosen by who
+        uploaded the receipt (the staff upload, the driver's delivery) wins
+        over the one of the payer's CUIT; the difference is a conflict a
+        person reviews (Barros Angela chosen, the CUIT proposed Barros
+        Hugo)."""
+        result = super()._propose()
+        for rec in self.filtered(lambda c: c.kind == "income" and c.state == "draft"
+                                 and c.proposal not in ("manual", "verified", "authorized",
+                                                        "credited")):
+            receipt = rec.sudo().receipt_id
+            chosen = receipt.distri_partner_id.commercial_partner_id
+            current = rec.partner_id.commercial_partner_id
+            if not (chosen and current and chosen != current and receipt.distri_forwarded_by_id
+                    and (receipt.distri_upload or receipt.distri_from_app)):
+                continue
+            who = receipt.distri_forwarded_by_id.name or ""
+            note = "%s lo subió para %s; el reporte (CUIT o link de pago) propone a %s: revisá " \
+                   "de quién es." % (who, chosen.name, current.name)
+            rec.write({"partner_id": chosen.id, "proposal": "photo",
+                       "proposal_note": "Elegido por %s al subirlo" % who,
+                       "conflict_note": note})
+        return result
+
     def _distri_forwarded_sure(self):
         """A pending income in «Revisar» only because its receipt was
         forwarded or uploaded by the staff (`_compute_column`), that is
