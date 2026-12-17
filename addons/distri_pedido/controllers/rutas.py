@@ -16,7 +16,10 @@ static/src/rutas/).
                                     19.0.1.129.115: pausa («Pausa» /
                                     «Reanudar» of the pre-assignment),
                                     fijar («Dejar fijo» a pre-assigned
-                                    order or all of a route's)
+                                    order or all of a route's);
+                                    19.0.1.129.120: reparto («Pasar a
+                                    reparto» of a parcel), encomienda
+                                    («Volver a encomienda»)
 
 Administración and gerencia only. Every rule is the model's
 (models/planificacion.py, on top of distri.route): this file only
@@ -42,7 +45,7 @@ from .tablero import wants_tablero
 PAGE = "distri_pedido.rutas_app"
 BOARD = "distri_pedido.rutas_tablero"
 ACTIONS = ("mover", "orden", "nueva", "repartidor", "zonas", "asignar", "borrar",
-           "pausa", "fijar")
+           "pausa", "fijar", "reparto", "encomienda")
 
 
 def is_planner(user):
@@ -173,6 +176,16 @@ class Rutas(http.Controller):
                         "el depósito.")
             return "Preasignación reanudada%s." % (
                 ": se ubicaron %s pedidos" % changed if changed else "")
+        if action in ("reparto", "encomienda"):
+            # 19.0.1.129.120: a parcel to a normal delivery and back
+            order = env["sale.order"].browse(_int(form.get("order_id"))).exists()
+            if not order:
+                raise UserError("No se encontró el pedido: actualizá la pantalla.")
+            if action == "reparto":
+                order.action_distri_encomienda_a_reparto()
+                return "%s pasó de encomienda a reparto." % order.name
+            order.action_distri_reparto_a_encomienda()
+            return "%s volvió a encomienda." % order.name
         if action == "mover":
             order = env["sale.order"].browse(_int(form.get("order_id"))).exists()
             if not order:

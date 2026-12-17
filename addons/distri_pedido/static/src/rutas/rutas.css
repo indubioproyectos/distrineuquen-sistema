@@ -115,6 +115,8 @@
 .rt-card>.rt-notice{align-self:flex-start;margin-top:4px;padding:2px 8px;border-radius:6px;background:var(--dn-amber-bg);
   font-weight:600}
 .rt-card>.rt-chips{margin-top:4px}
+/* 19.0.1.129.120: «Pasar a reparto» / «Volver a encomienda» */
+.rt-card>.rt-switch{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .rt-ord--held{background:var(--dn-amber-bg);border-color:var(--dn-amber-line);box-shadow:none;cursor:default}
 .rt-ord--held>.rt-grip,.rt-ord--held .rt-card__name,.rt-ord--held .rt-meta,.rt-ord--held .rt-amt{color:var(--dn-amber-text)}
 .rt-ord--sib{border-left:4px solid var(--dn-navy-2);padding-left:25px}
