@@ -3030,3 +3030,34 @@ balance. What does not add up no longer stops it:
 
 New column `credit_mark` (no migration: empty for what was credited  
 before). Tests: test_v129_119_acreditar_siempre.
+
+## 19.0.1.129.120
+
+19.0.1.129.120 (owner, 17/12/2026): «Pasar a reparto» for parcels. Order  
+entry stays as it was; on the planning board (/rutas) administración and  
+gerencia turn an «encomienda» into a normal delivery with one tap, and  
+back (models/encomienda_reparto.py):
+
+1. A parcel whose destination (`_distri_parcel_town`) is one of the  
+   cities we deliver to (Neuquén, Centenario, Plottier, Senillosa; accents,  
+   case and «Nqn» ignored) shows the amber chip «Ciudad de reparto».
+2. Every parcel card (depot, and routes still at the depot) shows «Pasar a  
+   reparto» (`action_distri_encomienda_a_reparto`, route  
+   /rutas/accion/reparto): the manual override of models/encomienda.py  
+   turns the parcel off, «Soy del interior» is cleared (remembered), carrier  
+   and «Paga el envío» follow; name, DNI and destination stay. A stop the  
+   pre-assignment put there («auto») is released and the pre-assignment is  
+   triggered, so the order is placed again as a delivery; a stop the  
+   dispatcher chose stays. Chatter: «Pasado de encomienda a reparto por …».
+3. «Volver a encomienda» (`action_distri_reparto_a_encomienda`,  
+   /rutas/accion/encomienda) undoes it, chatter too.
+4. Checked on the server (model and route): only administración and  
+   gerencia; refused for a dispatched parcel, a delivered order, or an  
+   order on a route that left or whose load was controlled or ticked.
+
+New columns `distri_encomienda_a_reparto`, `distri_encomienda_pedida_antes`  
+(no migration). Also: Capacitación no longer quotes the removed «Subir /  
+Bajar una parada» buttons, novedades.css uses `--dn-tint` instead of the  
+undefined `--dn-plane`, and test_v129_52_listas expects the 129.69 rule  
+(a cigarette without a price in the customer's lists takes General; owner  
+confirmed 16/12). Tests: test_v129_120_encomienda_reparto.

@@ -1,17 +1,21 @@
 """19.0.1.129.52 (owner, 26/11/2026): «Listas y accesos» (models/listas_distri.py,
 controllers/listas.py) and the restructured price lists.
 
-- Structure: «Distribuidoras» renamed «May farmacia y varios» (same record),
-  keys, the chain cigarette list -> May -> General, «Lista 2 + May farmacia»
-  created, Lista 3/4 reactivated; idempotent.
+- Structure: «Distribuidoras» renamed «May general» (same record), keys,
+  since 19.0.1.129.69 the chain Sarandí N -> May cigarrillos -> May general
+  -> General, «Sarandí Lista 2» created, Lista 3/4 reactivated and renamed;
+  idempotent.
 - Prices per category for a FARMACIA item, a General-only item (wine), a
-  cigarette with and without a price in the list.
+  cigarette with and without a price in the list (19.0.1.129.69, owner
+  confirmed 16/12/2026: without a price in the customer's lists a cigarette
+  takes the General price, no more «a presupuestar» price 0).
 - Category changes (chatter, open orders opt-in, packed orders untouched),
   cigarette grid, «usar precio May», CSV initial load (idempotent).
 - Web access (login «distrineuquen-<n>» since 129.90) with conflicts;
   group-only on every public method, also through call_kw; /listas 200 / 403; Inicio tile.
-- /pedido: the logged-in customer sees his list, «a presupuestar» for a
-  cigarette without a price; visitors and sellers see General.
+- /pedido: the logged-in customer sees his list, the General price for a
+  cigarette without a price in it; visitors and sellers see General
+  (cigarettes «a presupuestar»: no public price).
 - New internal users get inbox notifications; portal users keep e-mail.
 - The ledger fingerprint never moves. Synthetic data only."""
 import json
@@ -158,13 +162,19 @@ class TestV12952Listas(PedidoAbiertoMixin, HttpCase):
         self.assertEqual(lista_oculta(self.env), may)
         self.assertEqual(lista_general(self.env), self.general)
         self.assertEqual(self.general.distri_clave, "general")
-        # May -> «Cigarrillos a presupuestar» -> General; one 0 rule per
-        # product with «precio por lista obligatorio», no category rules
+        # 19.0.1.129.69: Sarandí N -> May cigarrillos -> May general ->
+        # General. «Cigarrillos a presupuestar» keeps one 0 rule per product
+        # with «precio por lista obligatorio» but is in no chain any more; no
+        # category rules
+        def base(lista):
+            return lista.item_ids.filtered(lambda i: i.applied_on == "3_global").base_pricelist_id
         presupuestar = self.listas["presupuestar"]
-        globales = may.item_ids.filtered(lambda i: i.applied_on == "3_global")
-        self.assertEqual(globales.base_pricelist_id, presupuestar)
-        self.assertEqual(presupuestar.item_ids.filtered(
-            lambda i: i.applied_on == "3_global").base_pricelist_id, self.general)
+        maycig = self.listas["maycig"]
+        self.assertEqual(base(may), self.general)
+        self.assertEqual(base(maycig), may)
+        self.assertEqual(base(presupuestar), self.general)
+        for lista in self.listas.values():
+            self.assertNotIn(presupuestar, lista.item_ids.base_pricelist_id, lista.name)
         self.assertFalse(may.item_ids.filtered(lambda i: i.applied_on == "2_product_category"))
         ceros = presupuestar.item_ids.filtered(lambda i: i.applied_on == "1_product")
         self.assertEqual(set(ceros.mapped("fixed_price")), {0.0})
@@ -177,9 +187,9 @@ class TestV12952Listas(PedidoAbiertoMixin, HttpCase):
             self.assertEqual(self.listas[clave], lista)
             self.assertTrue(lista.active and lista.distri_mayorista)
             self.assertTrue(lista._distri_es_oculta())
-            self.assertEqual(lista.item_ids.filtered(
-                lambda i: i.applied_on == "3_global").base_pricelist_id, may)
-        self.assertEqual(self.lista2.name, "Lista 2 + May farmacia")
+            self.assertEqual(base(lista), maycig)
+        self.assertEqual((self.lista2.name, self.lista3.name, self.lista4.name),
+                         ("Sarandí Lista 2", "Sarandí Lista 3", "Sarandí Lista 4"))
         # a rename cannot break the lookup any more
         may.name = "Otro nombre"
         self.assertEqual(lista_oculta(self.env), may)
@@ -192,15 +202,18 @@ class TestV12952Listas(PedidoAbiertoMixin, HttpCase):
 
     def test_prices_per_category(self):
         """FARMACIA: May price on every hidden list. Wine: General price.
-        Cigarette with a Lista 3 price: only there; elsewhere 0 (a
-        presupuestar). Cigarette without price: 0 everywhere hidden."""
+        Cigarette with a Lista 3 price: only there. 19.0.1.129.69 (owner
+        confirmed 16/12/2026): a cigarette without a price in the list takes
+        the General price everywhere, never 0 («a presupuestar»)."""
+        maycig = self.listas["maycig"]
         esperado = {
             self.general: (P_LISTA_FARMACIA, P_GENERAL_VINO, P_LISTA_CIG, 9500.0),
-            self.may: (P_MAY_FARMACIA, P_GENERAL_VINO, 0.0, 0.0),
-            self.lista2: (P_MAY_FARMACIA, P_GENERAL_VINO, 0.0, 0.0),
-            self.lista3: (P_MAY_FARMACIA, P_GENERAL_VINO, P_LISTA3_CIG, 0.0),
-            self.lista4: (P_MAY_FARMACIA, P_GENERAL_VINO, 0.0, 0.0),
-            self.revendedor: (P_MAY_FARMACIA, P_GENERAL_VINO, 0.0, 0.0),
+            self.may: (P_MAY_FARMACIA, P_GENERAL_VINO, P_LISTA_CIG, 9500.0),
+            maycig: (P_MAY_FARMACIA, P_GENERAL_VINO, P_LISTA_CIG, 9500.0),
+            self.lista2: (P_MAY_FARMACIA, P_GENERAL_VINO, P_LISTA_CIG, 9500.0),
+            self.lista3: (P_MAY_FARMACIA, P_GENERAL_VINO, P_LISTA3_CIG, 9500.0),
+            self.lista4: (P_MAY_FARMACIA, P_GENERAL_VINO, P_LISTA_CIG, 9500.0),
+            self.revendedor: (P_MAY_FARMACIA, P_GENERAL_VINO, P_LISTA_CIG, 9500.0),
         }
         for lista, precios in esperado.items():
             got = tuple(self._precio(lista, p) for p in (self.farmacia, self.vino, self.cig,
@@ -288,7 +301,9 @@ class TestV12952Listas(PedidoAbiertoMixin, HttpCase):
         self.assertIn("9.100", self.lista2.message_ids[:1].body)
         self.assertEqual(Listas._guardar_precios({("lista2", self.cig_sin.id): 9100.0}), 0)
         Listas._guardar_precios({("lista2", self.cig_sin.id): None})
-        self.assertEqual(self._precio(self.lista2, self.cig_sin), 0.0, "a presupuestar again")
+        # 19.0.1.129.69: no list price -> the General price again
+        self.assertEqual(self._precio(self.lista2, self.cig_sin), self.cig_sin.list_price,
+                         "General price again")
         with self.assertRaises(UserError):
             Listas._guardar_precios({("lista2", self.farmacia.id): 1.0})
         # «May X - lista 3» linked to its cigarette
@@ -298,17 +313,21 @@ class TestV12952Listas(PedidoAbiertoMixin, HttpCase):
         self.assertEqual(fila["may_lista3"]["precio"], P_MAY_PRODUCTO_L3)
         self.assertIsNone(fila["lista2"])
         self.assertNotIn(self.may_l3.id, [f["id"] for f in Listas._grilla()["filas"]])
-        self.assertEqual(Listas._usar_precio_may("lista3"), 1)
+        # only this test's cigarette: a production copy has «May X - lista 3»
+        # products of its own
+        self.assertEqual(Listas._usar_precio_may("lista3", {self.cig.id}), 1)
         self.assertEqual(self._precio(self.lista3, self.cig), P_MAY_PRODUCTO_L3)
         with self.assertRaises(UserError):
             Listas._usar_precio_may("lista2")
 
-    def test_related_items_take_general_cigarettes_stay_a_presupuestar(self):
+    def test_related_items_and_cigarettes_take_general_without_list_price(self):
         """Owner, 26/11/2026: papers, filters and rolling tobacco share the
         AgilPedido category with the cigarettes. In a hidden list they take
-        the General price unless the list prices them; only the products with
-        «Precio por lista obligatorio» stay «a presupuestar». The toggle of
-        the grid decides it."""
+        the General price unless the list prices them. 19.0.1.129.69 (owner
+        confirmed 16/12/2026): so do the products with «Precio por lista
+        obligatorio» (no more «a presupuestar» price 0); the toggle of the
+        grid only keeps their 0 rule in «Cigarrillos a presupuestar», which is
+        in no chain."""
         base = {"type": "consu", "sale_ok": True, "is_published": True,
                 "categ_id": self.categ_agil.id}
         Tmpl = self.env["product.template"]
@@ -318,16 +337,25 @@ class TestV12952Listas(PedidoAbiertoMixin, HttpCase):
         self.assertTrue(pack.distri_precio_por_lista, "a pack in the cigarette category")
         self.assertEqual(self._precio(self.lista3, ocb), 1500.0, "General price")
         self.assertEqual(self._precio(self.may, ocb), 1500.0)
-        self.assertEqual(self._precio(self.lista3, pack), 0.0, "a presupuestar")
+        self.assertEqual(self._precio(self.lista3, pack), 9000.0, "General price too")
         Listas = self._listas()
         Listas._guardar_precios({("lista3", ocb.id): 1200.0, ("lista3", pack.id): 8100.0})
         self.assertEqual(self._precio(self.lista3, ocb), 1200.0, "its list price")
         self.assertEqual(self._precio(self.lista3, pack), 8100.0)
         self.assertEqual(self._precio(self.lista4, ocb), 1500.0)
-        self.assertEqual(self._precio(self.lista4, pack), 0.0)
-        # the toggle
+        self.assertEqual(self._precio(self.lista4, pack), 9000.0)
+        presupuestar = self.listas["presupuestar"]
+
+        def ceros():
+            return presupuestar.item_ids.filtered(
+                lambda i: i.applied_on == "1_product").product_tmpl_id
+        self.assertIn(pack, ceros())
+        self.assertNotIn(ocb, ceros())
+        # the toggle: the 0 rules follow it, the prices stay General
         self.assertEqual(Listas._guardar_obligatorio({ocb.id: True, pack.id: False}), 2)
-        self.assertEqual(self._precio(self.lista4, ocb), 0.0)
+        self.assertIn(ocb, ceros())
+        self.assertNotIn(pack, ceros())
+        self.assertEqual(self._precio(self.lista4, ocb), 1500.0)
         self.assertEqual(self._precio(self.lista4, pack), 9000.0)
         self.assertTrue(ocb.distri_precio_por_lista_fijado and pack.distri_precio_por_lista_fijado)
         self.assertIn("OCB Premium Prueba152", self.listas["presupuestar"].message_ids[:1].body)
@@ -390,7 +418,8 @@ class TestV12952Listas(PedidoAbiertoMixin, HttpCase):
         self.assertNotIn(otro, marcados[True] | marcados[False])
         segunda = self.env["distri.listas"]._marcar_precio_por_lista()
         self.assertFalse(segunda[True] | segunda[False], "idempotent")
-        self.assertEqual(self._precio(self.lista3, pack), 0.0)
+        # 19.0.1.129.69: both take the General price without a list price
+        self.assertEqual(self._precio(self.lista3, pack), pack.list_price)
         self.assertEqual(self._precio(self.lista3, ocb), ocb.list_price, "General price")
 
     def test_migration_links_may_products_by_price(self):
@@ -432,7 +461,8 @@ class TestV12952Listas(PedidoAbiertoMixin, HttpCase):
         self.assertEqual(self._precio(self.lista3, red), 16000.0)
         self.assertEqual(self._precio(self.lista3, green), 16000.0)
         self.assertEqual(Listas._usar_precio_may("lista3", {red.id, green.id}), 0, "idempotent")
-        self.assertEqual(self._precio(self.lista4, red), 0.0, "Lista 4 untouched")
+        self.assertEqual(self._precio(self.lista4, red), red.list_price,
+                         "Lista 4 untouched: the General price")
         # a cigarette taken by another product of the same list leaves this one
         otro = Tmpl.create(dict(base, name="May Otro Prueba152 - lista 3", list_price=1.0,
                                 is_published=False))
@@ -778,7 +808,10 @@ class TestV12952Listas(PedidoAbiertoMixin, HttpCase):
         html = self.url_open("/pedido").text
         self.assertIn('data-precio="%s"' % P_MAY_FARMACIA, self._fila(html, self.farmacia))
         self.assertIn('data-precio="%s"' % P_LISTA3_CIG, self._fila(html, self.cig))
-        self.assertIn('data-sinprecio="1"', self._fila(html, self.cig_sin))
+        # 19.0.1.129.69: no price in his list -> the General price
+        fila = self._fila(html, self.cig_sin)
+        self.assertIn('data-precio="%s"' % self.cig_sin.list_price, fila)
+        self.assertIn('data-sinprecio=""', fila)
         self.assertIn('data-precio="%s"' % P_GENERAL_VINO, self._fila(html, self.vino))
         for login in (None, "vendedor_152"):
             self.authenticate(login, login)

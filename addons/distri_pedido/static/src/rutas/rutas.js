@@ -193,6 +193,11 @@
       var menu = el.closest('details');
       if (menu) { menu.removeAttribute('open'); }
       send('fijar', { route_id: el.getAttribute('data-route'), order_id: el.getAttribute('data-order') || '' });
+    } else if ((el = t.closest('[data-rt-reparto]'))) {
+      // 19.0.1.129.120: one tap, the parcel is a normal delivery
+      send('reparto', { order_id: el.getAttribute('data-rt-reparto') });
+    } else if ((el = t.closest('[data-rt-encomienda]'))) {
+      send('encomienda', { order_id: el.getAttribute('data-rt-encomienda') });
     } else if ((el = t.closest('[data-rt-pause]'))) {
       var pause = el.getAttribute('data-rt-pause');
       if (pause === '1') {

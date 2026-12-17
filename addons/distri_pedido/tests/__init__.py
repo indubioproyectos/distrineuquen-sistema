@@ -229,3 +229,4 @@ from . import test_v129_111_caja_gerencia
 from . import test_v129_114_ruta_sugerida
 from . import test_v129_115_preasignacion
 from . import test_v129_119_acreditar_siempre
+from . import test_v129_120_encomienda_reparto

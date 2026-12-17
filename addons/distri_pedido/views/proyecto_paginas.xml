@@ -519,7 +519,8 @@
           <li>Entrá a <b>Planificación de rutas</b>. A la izquierda están los pedidos armados sin ruta, por zona. Hay una columna por ruta del día.</li>
           <li>Si falta una, tocá <span class="k2">Nueva ruta</span> y <span class="txt">Elegí el repartidor</span>.</li>
           <li>Arrastrá cada pedido a su ruta, o usá <span class="k2">Mover a…</span>. Para cargar una zona entera: <span class="k2">Asignar pedidos armados de las zonas</span>.</li>
-          <li>Ordená las paradas arrastrando o con <span class="k2">Subir una parada</span> y <span class="k2">Bajar una parada</span>.</li>
+          <li>Si una encomienda dice <span class="txt">Ciudad de reparto</span> (Neuquén, Centenario, Plottier o Senillosa), tocá <span class="k2">Pasar a reparto</span> y entra al reparto como cualquier pedido. Para deshacerlo: <span class="k2">Volver a encomienda</span>.</li>
+          <li>No hace falta ordenar las paradas: en la ruta quedan en orden alfabético y el orden de visita se arma solo al salir, al revés de la carga.</li>
           <li>Tocá <span class="k2">Imprimir hoja de ruta</span> e <span class="k2">Imprimir remitos</span>, y después <span class="k">Control de carga en Despacho ›</span>.</li>
         </ol>
         <p class="nota">Los pedidos retenidos aparecen con candado. Un pedido se puede mover hasta que la ruta queda «Controlado» o sale. Si un repartidor tiene dos rutas en el mismo viaje, te avisa pero no lo impide.</p>
