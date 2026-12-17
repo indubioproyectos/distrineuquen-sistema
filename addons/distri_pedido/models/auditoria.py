@@ -679,6 +679,9 @@ class DistriMpAudit(models.Model):
                 stats["tied"] += 1
                 if level == "operation" and abs(income.amount - card.amount) > AMOUNT_TOLERANCE:
                     income._tie_hand_verified(card)
+                    if abs(income.amount - card.amount) <= AMOUNT_TOLERANCE:
+                        # 19.0.1.129.119: the credit took the report's amount
+                        return "revertido" if income.reversal else "verificado"
                     found["diferencia:%s" % card.id] = dict(
                         values, kind="diferencia", income_id=income.id,
                         detail="Acreditado %s, Mercado Pago informa %s (%s)" % (

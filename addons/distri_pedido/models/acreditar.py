@@ -727,11 +727,62 @@ class DistriMpCollectionCredit(models.Model):
 
     def _tie_hand_verified(self, card):
         """The exact operation (D10): a credited card of the same amount is
-        «verificado»."""
+        «verificado». 19.0.1.129.119 (owner, 14/12/2026): a credited card of
+        another amount takes the report's first (`_distri_fix_credited_amount`:
+        the OCR misreads amounts, 54.900 for 55.000)."""
+        sudo_card = card.sudo()
+        if sudo_card.credited_at and self.kind == "income" and self.state == "draft" \
+                and self.currency_id.compare_amounts(self.amount, sudo_card.amount) != 0:
+            sudo_card._distri_fix_credited_amount(self)
         result = super()._tie_hand_verified(card)
         if card.sudo().credited_at and self.state == "confirmed":
             card.sudo().audit_state = "verificado"
         return result
+
+    def _distri_fix_credited_amount(self, income):
+        """This credited card's payment, its amount and its receipt's take
+        the amount of `income`, the same operation in the report. Done on the
+        same payment (draft, new amount, posted again with its number, then
+        applied again); a note on the card, the income and the customer.
+        Returns True when corrected; on any problem nothing changes and the
+        income waits in «Revisar» as before."""
+        self.ensure_one()
+        card = self.sudo()
+        payment = card.payment_id
+        new = income.amount
+        old = card.amount
+        if not (payment and new > 0 and card.audit_state == "pendiente"
+                and payment.state in ("in_process", "paid")):
+            return False
+        partner = card.partner_id.commercial_partner_id
+        name = payment.name
+        try:
+            with self.env.cr.savepoint():
+                payment.action_draft()
+                payment.amount = new
+                payment.with_context(distri_caja_no_instant=True).action_post()
+                if payment.state not in ("in_process", "paid") or payment.name != name:
+                    raise UserError("payment %s did not post again with its number" % name)
+                if not card.pay_invoice_id:
+                    card._reconcile_chosen_invoice(payment)
+                    self.env["distri.route"].sudo()._apply_oldest_first(payment, partner)
+                card.write({"amount": new})
+                card.receipt_id.with_context(distri_receipt_matching=True).write(
+                    {"distri_amount": new, "distri_amount_confidence": "manual"})
+        except Exception:
+            _logger.exception("Credited card %s: amount not corrected with income %s",
+                              card.id, income.id)
+            return False
+        note = "Importe corregido con el reporte de Mercado Pago (%s, misma operación): se " \
+               "había acreditado %s y Mercado Pago informa %s. El pago %s quedó en %s." % (
+                   income.name, _money(old), _money(new), name, _money(new))
+        card.message_post(body=note)
+        income.sudo().message_post(body=note)
+        partner.message_post(body=note)
+        payment.message_post(body=note)
+        _logger.info("Credited card %s: payment %s corrected from %s to %s by income %s",
+                     card.id, payment.id, old, new, income.id)
+        return True
 
     def _match_hand_verified(self):
         """After the exact operation (D10), the cascade of the module
