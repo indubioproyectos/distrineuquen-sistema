@@ -144,6 +144,9 @@ class TestDevolucion(RepartoMixin, AccountTestInvoicingCommon):
 
     def test_return_without_invoice_is_left_out_of_the_invoice(self):
         """Delivered without an invoice yet: the invoice skips the returned units."""
+        # the old manual cancel is a 129.60 path (venta_flexible OFF); a
+        # production clone has the flag ON
+        self.env["ir.config_parameter"].sudo().set_param("distri_pedido.venta_flexible", "0")
         order = self._packed()
         # the old manual cancel (129.49 hotfix: only past REABRIR_OK)
         factura = order.distri_factura_auto_id.with_context(**{REABRIR_OK: True})

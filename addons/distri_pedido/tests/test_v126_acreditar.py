@@ -38,6 +38,7 @@ from odoo.addons.distri_pedido.models.acreditar import (
     can_approve, can_credit,
 )
 from odoo.addons.distri_pedido.models.cobros import COLUMNS
+from odoo.addons.distri_pedido.models.factura_directa import DIRECTA_INTERNA
 from odoo.addons.distri_pedido.models.ocr_comprobante import CONFIDENCE_HIGH
 from odoo.addons.distri_pedido.models.reparto_cliente import AR_TZ
 from odoo.addons.distri_pedido.tests.test_reparto import RepartoMixin, _uuid
@@ -133,6 +134,11 @@ class TestV126Acreditar(CreditMixin, RepartoMixin, AccountTestInvoicingCommon):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        # a production copy has pending incomes of its own (same amounts, recent
+        # days): set them aside, so these receipts meet only the tests' incomes
+        cls.env.flush_all()
+        cls.env.cr.execute("UPDATE distri_mp_collection SET state = 'ignored' WHERE state = 'draft'")
+        cls.env.invalidate_all()
         from odoo.addons.distri_pedido.tests.test_ocr import TEST_OWN_ACCOUNT
         cls.env["ir.config_parameter"].sudo().set_param("distri_pedido.cuenta_propia",
                                                         TEST_OWN_ACCOUNT)
@@ -175,7 +181,9 @@ class TestV126Acreditar(CreditMixin, RepartoMixin, AccountTestInvoicingCommon):
                 "name": "mercadería", "quantity": 1, "price_unit": amount,
                 "tax_ids": [Command.clear()]})],
         })
-        invoice.action_post()
+        # not from an order: with distri_pedido.nueva_venta on (production)
+        # only the module's own tools post it (DIRECTA_INTERNA)
+        invoice.with_context(**{DIRECTA_INTERNA: True}).action_post()
         return invoice
 
     def _report(self, *rows):

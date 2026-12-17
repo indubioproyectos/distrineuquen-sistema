@@ -48,6 +48,11 @@ class TestFichas(HttpCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        # a production copy has the new design (ui_v2) and venta_flexible on;
+        # these are the paths with them off
+        params = cls.env["ir.config_parameter"].sudo()
+        params.set_param("distri_pedido.ui_v2", "0")
+        params.set_param("distri_pedido.venta_flexible", "0")
         ensure_company_chart(cls.env)
         company = cls.env.company
         cls.tag = cls.env["res.partner.category"].create({"name": "Cartera F34"})

@@ -6,6 +6,7 @@ from odoo.tests import freeze_time, new_test_user, tagged
 
 from odoo.addons.account.tests.common import AccountTestInvoicingCommon
 from odoo.addons.distri_pedido.models.factura_armado import RESUMEN_ACTIVIDAD
+from odoo.addons.distri_pedido.models.factura_directa import DIRECTA_INTERNA
 from odoo.addons.distri_pedido.models.sale_order import SOCIO_SIN_ASIGNAR
 from odoo.addons.distri_pedido.tests.test_reparto import RepartoMixin, _uuid
 
@@ -18,6 +19,8 @@ class TestFacturaArmado(RepartoMixin, AccountTestInvoicingCommon):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        # a production copy has venta_flexible on; these are the paths with it off
+        cls.env["ir.config_parameter"].sudo().set_param("distri_pedido.venta_flexible", "0")
         (cls.product_a | cls.product_b).write({"invoice_policy": "order"})
         cls.env.user.sudo().write({"group_ids": [
             Command.link(cls.env.ref("distri_pedido.grupo_administracion").id),
@@ -372,7 +375,9 @@ class TestFacturaArmado(RepartoMixin, AccountTestInvoicingCommon):
                 "name": "deuda vieja", "quantity": 1, "price_unit": 500,
                 "tax_ids": [Command.clear()]})],
         })
-        vieja.action_post()
+        # not from an order: with distri_pedido.nueva_venta on (production)
+        # only the module's own tools post it (DIRECTA_INTERNA)
+        vieja.with_context(**{DIRECTA_INTERNA: True}).action_post()
         order = self._armar(self._pedido(), {self.product_b: 5})
         factura = order.distri_factura_auto_id
         self.assertEqual(factura.amount_residual, 1000)

@@ -73,6 +73,10 @@ class TestRearmar(RepartoMixin, AccountTestInvoicingCommon):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        # a production clone has venta_flexible ON; these are the 129.60 paths (flag OFF)
+        cls.env["ir.config_parameter"].sudo().set_param("distri_pedido.venta_flexible", "0")
+        # and «Nueva venta» on: these are the 129.22 paths («Rearmar» asks no reason)
+        cls.env["ir.config_parameter"].sudo().set_param("distri_pedido.nueva_venta", "0")
         (cls.product_a | cls.product_b).write({"invoice_policy": "order"})
         cls.env.user.sudo().write({"group_ids": [
             Command.link(cls.env.ref("distri_pedido.grupo_administracion").id),
@@ -236,6 +240,14 @@ class TestInicioOrden(TransactionCase):
              "Planificación de rutas", "Despacho", "Mi reparto", "Rendiciones y casos",
              "Cobrar", "Caja del día", "Comprobantes", "Cuentas",
              "Historial de cajas", "Cobros", "Novedades", "Capacitación"]
+
+    def setUp(self):
+        super().setUp()
+        # a production copy has «Nueva venta» and the new design (ui_v2) on;
+        # these are the tiles with them off
+        params = self.env["ir.config_parameter"].sudo()
+        params.set_param("distri_pedido.nueva_venta", "0")
+        params.set_param("distri_pedido.ui_v2", "0")
 
     def _user(self, login, groups):
         return new_test_user(

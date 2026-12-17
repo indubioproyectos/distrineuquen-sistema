@@ -533,7 +533,11 @@ class TestV12944Rendiciones(V12944Mixin, AccountTestInvoicingHttpCommon):
                 self.assertEqual(res.status_code, 303, (user.login, url))
                 self.assertIn("/tablero", res.headers["Location"], (user.login, url))
         # a seller sees «Comprobantes pendientes» in the backend too (menu
-        # Cobros), only his portfolio's (record rules) and without «Anular»
+        # Cobros), only his portfolio's (record rules) and without «Anular».
+        # His own portfolio, as every seller in production: without one the
+        # rule lets him see the customers without a tag (a production copy has them)
+        self.seller.sudo().etiqueta_cartera_id = self.env["res.partner.category"].create(
+            {"name": "Cartera V12944"})
         self._login(self.seller)
         html = self.url_open("/rendiciones/comprobantes").text
         self.assertNotIn("data-rd-promise=", html, "none of his portfolio")

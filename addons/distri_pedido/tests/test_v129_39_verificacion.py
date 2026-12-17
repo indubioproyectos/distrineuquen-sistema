@@ -66,6 +66,12 @@ class TestV12939ToConfirm(_ToConfirmBase):
 
 class CrucesMixin:
 
+    def setUp(self):
+        super().setUp()
+        # a production copy has tie proposals of its own: only this test's count
+        self._last_prod_card = self.env["distri.mp.collection"].sudo().search(
+            [], order="id desc", limit=1).id
+
     def _credited_card(self, amount, when, operation=None, partner=None):
         """A receipt credited by Denis (its payment registered), waiting for
         its transfer in the report."""
@@ -83,7 +89,8 @@ class CrucesMixin:
         return self._income(str(self._operation), amount, when=when, **vals)
 
     def _pairs(self):
-        return [(c.id, i.id) for c, i in self.Collection._distri_v2_tie_proposals()]
+        return [(c.id, i.id) for c, i in self.Collection._distri_v2_tie_proposals()
+                if max(c.id, i.id) > self._last_prod_card]
 
 
 @tagged("post_install", "-at_install", "distri_v129_39")

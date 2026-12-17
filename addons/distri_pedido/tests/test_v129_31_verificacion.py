@@ -20,6 +20,8 @@ from odoo.addons.distri_pedido.tests.test_v126_1_subir import UploadMixin
 from odoo.addons.distri_pedido.tests.test_v126_acreditar import CreditMixin, _local, _png, _uuid
 
 GROUP = "distri_pedido.grupo_ingresos_reporte"
+# a queue page big enough for every item of a production copy
+ALL_ROWS = 100000
 
 
 @tagged("post_install", "-at_install", "distri_v129_31")
@@ -35,6 +37,8 @@ class TestV12931Verificacion(UploadMixin, RepartoMixin, AccountTestInvoicingComm
         params.set_param("distri_pedido.cuenta_propia", TEST_OWN_ACCOUNT)
         params.set_param(PARAM_DRIVER_RULE, "")
         params.set_param(vf.PARAM_VERIFICACION, "0")
+        # a production copy has the board for Sistemas only; these tests turn it on themselves
+        params.set_param(vf.PARAM_OWNER_ONLY, "0")
         cls.env.user.sudo().write({"group_ids": [
             Command.link(cls.env.ref("distri_pedido.grupo_administracion").id),
             Command.link(cls.env.ref("distri_pedido.grupo_cobros").id),
@@ -127,7 +131,9 @@ class TestV12931Verificacion(UploadMixin, RepartoMixin, AccountTestInvoicingComm
         return result, self.Message.sudo().browse(result["id"])
 
     def _row_ids(self, key, user=None):
-        return {(r["model"], r["id"]) for r in self.Board._rows(key, user or self.sistemas)}
+        # the whole queue: on a production copy the oldest page is real items
+        return {(r["model"], r["id"]) for r in self.Board._rows(key, user or self.sistemas,
+                                                                limit=ALL_ROWS)}
 
     # ------------------------------------------------------------ rules
 

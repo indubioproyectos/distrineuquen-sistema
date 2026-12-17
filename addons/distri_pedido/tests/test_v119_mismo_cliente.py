@@ -251,6 +251,8 @@ class TestCapacitacionStaffOnly(HttpCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        # a production copy has the new design (ui_v2) on; these are the paths with it off
+        cls.env["ir.config_parameter"].sudo().set_param("distri_pedido.ui_v2", "0")
         # 19.0.1.128.0: a role that opens /cobro
         cls.staff = new_test_user(cls.env, login="staff_v119", name="Staff V119",
                                   groups="base.group_user,distri_pedido.grupo_vendedor")

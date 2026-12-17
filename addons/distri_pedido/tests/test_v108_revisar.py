@@ -28,6 +28,10 @@ class TestRevisarApp(HttpCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        # a production copy has the new design (ui_v2) on; these are the paths with it off
+        cls.env["ir.config_parameter"].sudo().set_param("distri_pedido.ui_v2", "0")
+        # a production copy has «Nueva venta» on; these are the paths with it off
+        cls.env["ir.config_parameter"].sudo().set_param("distri_pedido.nueva_venta", "0")
         # 19.0.1.129.26 (#109): the company's chart and cash journal, also on
         # a fresh test database (a copy of production has them)
         ensure_company_chart(cls.env)
@@ -132,8 +136,10 @@ class TestRevisarApp(HttpCase):
         text = self.url_open("/revisar?ver=todos").text
         for order in (self.rojo, self.amarillo, self.verde, self.web):
             self.assertIn('id="rv-%s"' % order.id, text)
-        self.assertRegex(text, r'class="rv-card rv-card--rojo"[^>]*id="rv-%s"' % self.web.id)
-        self.assertRegex(text, r'class="rv-card rv-card--amarillo"[^>]*id="rv-%s"' % self.rojo.id)
+        # the card's layout classes (dn-col dn-tap) sit between since 2ac6fc5
+        self.assertRegex(text, r'class="rv-card [^"]*rv-card--rojo"[^>]*id="rv-%s"' % self.web.id)
+        self.assertRegex(text,
+                         r'class="rv-card [^"]*rv-card--amarillo"[^>]*id="rv-%s"' % self.rojo.id)
         self.assertIn('<span class="dn-chip dn-chip--warn rv-risk">Cliente nuevo</span>', text)
         self.assertIn('<span class="dn-chip dn-chip--warn rv-risk">Sin compras anteriores</span>',
                       text)

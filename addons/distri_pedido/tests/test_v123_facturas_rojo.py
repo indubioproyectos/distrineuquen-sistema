@@ -13,6 +13,7 @@ from odoo.tests import TransactionCase, tagged
 
 from odoo.addons.account.tests.common import AccountTestInvoicingCommon
 from odoo.addons.distri_pedido.models.estado_cuenta import _memo_refs, mark_owed
+from odoo.addons.distri_pedido.models.factura_directa import DIRECTA_INTERNA
 
 
 def _debit(day, amount, number="", line_id=False):
@@ -163,7 +164,9 @@ class TestStatementRedPasses(AccountTestInvoicingCommon):
                                                  "price_unit": amount,
                                                  "tax_ids": [Command.clear()]})],
         })
-        invoice.action_post()
+        # not from an order: with distri_pedido.nueva_venta on (production)
+        # only the module's own tools post it (DIRECTA_INTERNA)
+        invoice.with_context(**{DIRECTA_INTERNA: True}).action_post()
         return invoice
 
     def test_canaviri_shape(self):

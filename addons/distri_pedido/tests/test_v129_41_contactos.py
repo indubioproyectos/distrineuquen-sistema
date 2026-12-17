@@ -29,6 +29,7 @@ from odoo.addons.account.tests.common import AccountTestInvoicingHttpCommon
 from odoo.addons.distri_pedido.controllers.kit import PARAM_UI_V2, role_nav, screen_parents
 from odoo.addons.distri_pedido.controllers.tablero import staff_tiles
 from odoo.addons.distri_pedido.models import contactos as ct
+from odoo.addons.distri_pedido.models.factura_directa import DIRECTA_INTERNA
 from odoo.addons.distri_pedido.models.verificacion import _partner_url
 
 CSRF_RE = re.compile(r'(?:name="csrf_token" value|name="csrf-token" content)="([^"]+)"')
@@ -39,12 +40,28 @@ class V12941Mixin:
     """The users, customers and helpers of these tests (shared with 129.45)."""
 
     @classmethod
+    def init_invoice(cls, *args, post=False, **kwargs):
+        """A posted invoice not from an order, posted the way the module's own
+        tools do (DIRECTA_INTERNA): on a production copy «Nueva venta» is on and
+        a hand-made invoice is refused (as in test_v129_94_contactos_busqueda)."""
+        move = super().init_invoice(*args, post=False, **kwargs)
+        if post:
+            move.with_context(**{DIRECTA_INTERNA: True}).action_post()
+        return move
+
+    @classmethod
     def setUpClass(cls):
         super().setUpClass()
         cls.env.user.sudo().write({"group_ids": [
             Command.link(cls.env.ref("distri_pedido.grupo_administracion").id)]})
         # price lists are on in production (the customer's list is edited here)
         cls.env["res.config.settings"].create({"group_product_pricelist": True}).execute()
+        # a production copy's default pricelist is of its own company, not of
+        # this test company: the customers here default to one they may use
+        base = cls.env["product.pricelist"].create({"name": "Lista base V141",
+                                                    "company_id": cls.env.company.id})
+        cls.env["ir.default"].set("res.partner", "property_product_pricelist", base.id,
+                                  company_id=cls.env.company.id)
         company = {"company_id": cls.env.company.id,
                    "company_ids": [Command.set(cls.env.company.ids)]}
 

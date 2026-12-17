@@ -27,6 +27,8 @@ class TestRendiciones(RepartoMixin, HttpCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        # a production copy has the new design (ui_v2) on; these are the paths with it off
+        cls.env["ir.config_parameter"].sudo().set_param("distri_pedido.ui_v2", "0")
         cls._setup_reparto()
         cls.admin = _user(cls.env, "admin_rend_v1271", "Admin Rend V1271",
                           "distri_pedido.grupo_administracion")

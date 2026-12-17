@@ -6,6 +6,7 @@ from odoo.exceptions import UserError, ValidationError
 from odoo.tests import HttpCase, new_test_user, tagged
 
 from odoo.addons.account.tests.common import AccountTestInvoicingCommon
+from odoo.addons.distri_pedido.models.factura_directa import DIRECTA_INTERNA
 from odoo.addons.distri_pedido.models.reparto_cliente import (
     receipt_code_hash, strip_town_prefix, town_from_name,
 )
@@ -111,6 +112,8 @@ class TestReparto(RepartoMixin, AccountTestInvoicingCommon):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        # a production copy has venta_flexible on; these are the paths with it off
+        cls.env["ir.config_parameter"].sudo().set_param("distri_pedido.venta_flexible", "0")
         cls.product_a.invoice_policy = "order"
         cls.env.user.sudo().write({"group_ids": [
             Command.link(cls.env.ref("distri_pedido.grupo_administracion").id),
@@ -371,7 +374,9 @@ class TestReparto(RepartoMixin, AccountTestInvoicingCommon):
             "invoice_line_ids": [Command.create({
                 "name": "deuda vieja", "quantity": 1, "price_unit": 500, "tax_ids": [Command.clear()]})],
         })
-        old_invoice.action_post()
+        # not from an order: with distri_pedido.nueva_venta on (production)
+        # only the module's own tools post it (DIRECTA_INTERNA)
+        old_invoice.with_context(**{DIRECTA_INTERNA: True}).action_post()
         invoice = self.order._create_invoices()
         invoice.invoice_date = "2026-09-25"
         invoice.action_post()

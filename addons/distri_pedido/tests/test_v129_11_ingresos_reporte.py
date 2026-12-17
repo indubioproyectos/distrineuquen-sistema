@@ -27,6 +27,8 @@ class TestV12911IngresosReporte(CreditMixin, RepartoMixin, AccountTestInvoicingC
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        # a production copy has venta_flexible on; these are the paths with it off
+        cls.env["ir.config_parameter"].sudo().set_param("distri_pedido.venta_flexible", "0")
         from odoo.addons.distri_pedido.tests.test_ocr import TEST_OWN_ACCOUNT
         params = cls.env["ir.config_parameter"].sudo()
         params.set_param("distri_pedido.cuenta_propia", TEST_OWN_ACCOUNT)

@@ -12,7 +12,7 @@ credits at once (models/deposito_acreditar.py), like «Subir y acreditar».
 Synthetic data only.
 """
 import io
-from datetime import timedelta
+from datetime import datetime, timedelta
 from unittest.mock import patch
 from urllib.parse import unquote_plus
 
@@ -27,6 +27,7 @@ from odoo.addons.distri_pedido.models.deposito_acreditar import (
 from odoo.addons.distri_pedido.models.nueva_venta import PARAM_NUEVA_VENTA
 from odoo.addons.distri_pedido.models.ocr_comprobante import CONFIDENCE_HIGH
 from odoo.addons.distri_pedido.models.remito import numerar_remitos
+from odoo.addons.distri_pedido.models.whatsapp import AR_TZ
 from odoo.addons.distri_pedido.tests.test_reparto import RepartoMixin
 
 FETCH = {"X-Distri-Fetch": "1"}
@@ -79,8 +80,11 @@ class TestDepositoSubirAcreditar(RepartoMixin, AccountTestInvoicingHttpCommon):
 
     def _read_as(self, amount):
         """The reading of every file: `amount` with high confidence."""
+        # the OCR reads the receipt's local (Argentine) time: in UTC, after
+        # 21:00 it was a receipt of tomorrow («posterior a hoy»)
+        now_ar = datetime.now(AR_TZ).replace(tzinfo=None)
         reading = {"amount": amount, "amount_confidence": CONFIDENCE_HIGH,
-                   "date": fields.Datetime.now() - timedelta(minutes=2)}
+                   "date": now_ar - timedelta(minutes=2)}
         Message = type(self.env["distri.whatsapp.message"])
         return patch.object(Message, "_distri_file_reading",
                             lambda msg: ("texto leído", dict(reading)))

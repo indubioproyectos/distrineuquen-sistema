@@ -37,6 +37,8 @@ class TestV12922RepartoEtapa0(CajaMixin, AccountTestInvoicingCommon):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        # a production copy has reparto_v2 on; these are the paths with it off
+        cls.env["ir.config_parameter"].sudo().set_param("distri_pedido.reparto_v2", "0")
         cls.env.user.sudo().write({"group_ids": [
             Command.link(cls.env.ref("distri_pedido.grupo_administracion").id),
             Command.link(cls.env.ref("sales_team.group_sale_manager").id),

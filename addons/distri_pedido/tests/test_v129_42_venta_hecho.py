@@ -32,6 +32,11 @@ class TestV12942VentaHecho(RepartoMixin, AccountTestInvoicingHttpCommon):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        # a production copy has the AgilPedido catalogue and venta_flexible on;
+        # these are the paths with them off
+        params = cls.env["ir.config_parameter"].sudo()
+        params.set_param("distri_pedido.catalogo_agil", "0")
+        params.set_param("distri_pedido.venta_flexible", "0")
         cls.env.user.sudo().write({"group_ids": [
             Command.link(cls.env.ref("distri_pedido.grupo_administracion").id),
             Command.link(cls.env.ref("sales_team.group_sale_manager").id),

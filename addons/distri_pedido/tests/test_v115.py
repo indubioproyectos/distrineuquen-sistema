@@ -166,6 +166,8 @@ class TestV115Caja(CajaMixin, AccountTestInvoicingCommon):
 
     def test_15_invoice_of_an_unpacked_order_asks_first(self):
         from odoo.addons.distri_pedido.models.factura_sin_armar import can_force
+        # «Facturar igual» exists with «Nueva venta» off; a production copy has it on
+        self.env["ir.config_parameter"].sudo().set_param("distri_pedido.nueva_venta", "0")
         user = self.env.user  # administración, sales manager, invoicing
         order = self._order(self.partner, self.product_a)
         order.sudo().write({"distri_armado": "pendiente", "distri_bultos": 0})
@@ -213,6 +215,11 @@ class TestV115Http(PedidoAbiertoMixin, RepartoMixin, HttpCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        # a production copy has «Nueva venta» and the new design (ui_v2) on;
+        # these are the paths with them off
+        params = cls.env["ir.config_parameter"].sudo()
+        params.set_param("distri_pedido.nueva_venta", "0")
+        params.set_param("distri_pedido.ui_v2", "0")
         cls._setup_reparto()
         company = {"company_id": cls.env.company.id,
                    "company_ids": [Command.set(cls.env.company.ids)]}

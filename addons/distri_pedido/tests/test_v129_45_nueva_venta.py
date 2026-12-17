@@ -19,6 +19,12 @@ class TestV12945NuevaVentaHecho(AccountTestInvoicingHttpCommon):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        # a production copy's default pricelist is of its own company, not of
+        # this test company: the customers here default to one they may use
+        base = cls.env["product.pricelist"].create({"name": "Lista base V145",
+                                                    "company_id": cls.env.company.id})
+        cls.env["ir.default"].set("res.partner", "property_product_pricelist", base.id,
+                                  company_id=cls.env.company.id)
         company = {"company_id": cls.env.company.id,
                    "company_ids": [Command.set(cls.env.company.ids)]}
         cls.externo = new_test_user(

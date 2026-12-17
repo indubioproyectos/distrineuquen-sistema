@@ -29,6 +29,7 @@ from odoo.addons.distri_pedido.models.auditoria import (
     DRIVER_CASH_ALERT_SUMMARY, PARAM_DRIVER_CASH_DAYS)
 from odoo.addons.distri_pedido.models.caja_contabilidad import ACCOUNTS, PARAM_JOURNAL
 from odoo.addons.distri_pedido.models.efectivo_a_rendir import DRIVER_CASH_LABEL
+from odoo.addons.distri_pedido.models.factura_directa import DIRECTA_INTERNA
 from odoo.addons.distri_pedido.models.gasto import EXPENSE_ACCOUNTS
 from odoo.addons.distri_pedido.tests.test_caja import CajaMixin
 from odoo.addons.distri_pedido.tests.test_reparto import _uuid
@@ -42,6 +43,8 @@ class TestV1292DriverCash(CajaMixin, AccountTestInvoicingCommon):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        # a production copy has venta_flexible on; these are the paths with it off
+        cls.env["ir.config_parameter"].sudo().set_param("distri_pedido.venta_flexible", "0")
         cls.env.user.sudo().write({"group_ids": [
             Command.link(cls.env.ref("distri_pedido.grupo_administracion").id),
             Command.link(cls.env.ref("sales_team.group_sale_manager").id),
@@ -84,7 +87,9 @@ class TestV1292DriverCash(CajaMixin, AccountTestInvoicingCommon):
                 "name": "deuda vieja", "quantity": 1, "price_unit": amount,
                 "tax_ids": [Command.clear()]})],
         })
-        invoice.action_post()
+        # not from an order: with distri_pedido.nueva_venta on (production)
+        # only the module's own tools post it (DIRECTA_INTERNA)
+        invoice.with_context(**{DIRECTA_INTERNA: True}).action_post()
         return invoice
 
     def _visit_sync(self, route, stop, captured="2026-11-22T15:00:00.000Z", **kw):

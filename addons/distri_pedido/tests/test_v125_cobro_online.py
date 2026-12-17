@@ -22,6 +22,7 @@ from odoo.addons.account.tests.common import AccountTestInvoicingCommon
 from odoo.addons.distri_pedido.models.caja_contabilidad import PARAM_JOURNAL
 from odoo.addons.distri_pedido.models.cobro_efectivo import DuplicateCashError
 from odoo.addons.distri_pedido.models.estado_cuenta import mark_owed
+from odoo.addons.distri_pedido.models.factura_directa import DIRECTA_INTERNA
 from odoo.addons.distri_pedido.models.reparto import DEPOT_JOURNAL_CODE
 from odoo.addons.distri_pedido.models.reparto_cliente import today_ar
 from odoo.addons.distri_pedido.tests.test_caja import CajaMixin
@@ -99,7 +100,9 @@ class _OnlineMixin:
         })
         if name:
             invoice.name = name
-        invoice.action_post()
+        # not from an order: with distri_pedido.nueva_venta on (production)
+        # only the module's own tools post it (DIRECTA_INTERNA)
+        invoice.with_context(**{DIRECTA_INTERNA: True}).action_post()
         return invoice
 
     def _cash(self, user=None):
@@ -203,6 +206,9 @@ class TestV125CobroOnline(_OnlineMixin, AccountTestInvoicingCommon):
         self.assertEqual(lab["owed"], 700.0)
 
     def test_refusals(self):
+        # a production copy has payments of old-system invoices: only new ones count
+        Payment = self.env["account.payment"].sudo()
+        before = Payment.search([("distri_history_invoice_id", "!=", False)])
         online = self._history("0001/2025/07031", 500.0)
         other = self._history("0001/2025/07032", 500.0, partner=self.partner_b)
         invoice = self._lab_invoice(500)
@@ -213,8 +219,8 @@ class TestV125CobroOnline(_OnlineMixin, AccountTestInvoicingCommon):
                                        history_id=online.id)
         with self.assertRaisesRegex(UserError, "supera lo que falta pagar"):
             self._cash().cash_register(self.partner.id, "600", history_id=online.id)
-        self.assertFalse(self.env["account.payment"].sudo().search(
-            [("distri_history_invoice_id", "!=", False)]))
+        self.assertFalse(Payment.search([("distri_history_invoice_id", "!=", False),
+                                         ("id", "not in", before.ids)]))
 
     def test_double_submit_is_asked_per_target(self):
         online = self._history("0001/2025/07041", 1000.0)

@@ -45,6 +45,11 @@ class TestComprobantesV100(HttpCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        # a production copy has pending incomes of its own (same amounts, recent
+        # days): set them aside, so these receipts meet only the tests' incomes
+        cls.env.flush_all()
+        cls.env.cr.execute("UPDATE distri_mp_collection SET state = 'ignored' WHERE state = 'draft'")
+        cls.env.invalidate_all()
         cls.seller = new_test_user(cls.env, login="vendedor_comp_v100", name="Vendedor Comp V100",
                                    groups="base.group_user,distri_pedido.grupo_vendedor")
         cls.other = new_test_user(cls.env, login="otro_comp_v100", name="Otro Comp V100",

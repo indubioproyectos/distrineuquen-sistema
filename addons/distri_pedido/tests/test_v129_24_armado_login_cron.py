@@ -14,9 +14,11 @@ Synthetic data only.
 import re
 from datetime import datetime
 
+from lxml import etree
+
 from odoo.exceptions import AccessDenied
 from odoo.tests import HttpCase, TransactionCase, new_test_user, tagged
-from odoo.tools import convert_file
+from odoo.tools import convert_file, file_open
 
 from odoo.addons.distri_pedido.tests.test_v117_ya_armado import YaArmadoMixin
 
@@ -110,7 +112,14 @@ class TestV12924AuditCron(TransactionCase):
             ("module", "=", "distri_pedido"),
             ("name", "in", ("cron_mp_audit_daily", "cron_mp_sftp_fetch"))])
         self.assertEqual(len(data), 2)
-        self.assertTrue(all(data.mapped("noupdate")), "a new database marks them noupdate")
+        # a new database marks them noupdate: the data file says so (a
+        # production copy keeps the flag its xmlids got before 19.0.1.129.24)
+        with file_open("distri_pedido/data/auditoria_cron.xml", "rb") as f:
+            tree = etree.parse(f)
+        for name in data.mapped("name"):
+            record = tree.find(".//record[@id='%s']" % name)
+            self.assertEqual(record.getparent().get("noupdate"), "1",
+                             "a new database marks them noupdate")
         # like production before 19.0.1.129.24: the xmlids are not noupdate
         data.write({"noupdate": False})
         planned = datetime(2026, 11, 25, 2, 30)

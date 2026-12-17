@@ -82,6 +82,11 @@ class TestV12925ToConfirm(V12925Mixin, AccountTestInvoicingCommon):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        # a production copy has reparto_v2 and verificacion_v2 on;
+        # these are the paths with them off
+        params = cls.env["ir.config_parameter"].sudo()
+        params.set_param("distri_pedido.reparto_v2", "0")
+        params.set_param("distri_pedido.verificacion_v2", "0")
         cls.env.user.sudo().write({"group_ids": [
             Command.link(cls.env.ref("distri_pedido.grupo_administracion").id),
             Command.link(cls.env.ref("sales_team.group_sale_manager").id),
@@ -338,6 +343,8 @@ class TestV12925Reopen(V12925Mixin, HttpCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        # a production copy has the new design (ui_v2) on; these are the paths with it off
+        cls.env["ir.config_parameter"].sudo().set_param("distri_pedido.ui_v2", "0")
         cls._setup_v129_25()
         cls.product = cls.env["product.product"].create({
             "name": "Producto v129.25", "list_price": 100, "type": "consu",

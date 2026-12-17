@@ -67,6 +67,11 @@ class TestV12937Comprobantes(RepartoMixin, AccountTestInvoicingHttpCommon):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        # a production copy has the board for Sistemas only and the new design
+        # (ui_v2) on; these are the paths with them off
+        params = cls.env["ir.config_parameter"].sudo()
+        params.set_param("distri_pedido.verificacion_solo_sistemas", "0")
+        params.set_param("distri_pedido.ui_v2", "0")
         (cls.product_a | cls.product_b).write({"invoice_policy": "order"})
         cls.env.user.sudo().write({"group_ids": [
             Command.link(cls.env.ref("distri_pedido.grupo_administracion").id),

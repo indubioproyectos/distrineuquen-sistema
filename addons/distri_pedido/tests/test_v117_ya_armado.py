@@ -16,6 +16,7 @@ from odoo.addons.account.tests.common import AccountTestInvoicingCommon
 from odoo.addons.distri_pedido.models.bloqueo_factura import REABRIR_OK
 from odoo.addons.distri_pedido.models.factura_armado import RESUMEN_ACTIVIDAD
 from odoo.addons.distri_pedido.models.factura_sin_armar import DIAS_FACTURADOS_SIN_ARMAR
+from odoo.addons.distri_pedido.models.nueva_venta import PARAM_NUEVA_VENTA
 from odoo.addons.distri_pedido.tests.test_reparto import RepartoMixin
 
 
@@ -23,6 +24,11 @@ class YaArmadoMixin(RepartoMixin):
 
     @classmethod
     def _setup_ya_armado(cls):
+        # these are the paths with «Nueva venta» and venta_flexible off
+        # («Facturar igual» exists, «Ya lo armé» asks no reason, the invoice
+        # is cancelled by hand); a production copy has them on
+        cls.env["ir.config_parameter"].sudo().set_param(PARAM_NUEVA_VENTA, "0")
+        cls.env["ir.config_parameter"].sudo().set_param("distri_pedido.venta_flexible", "0")
         if not hasattr(cls, "product_a"):  # HttpCase: no accounting fixtures
             Product = cls.env["product.product"]
             cls.product_a = Product.create({"name": "Producto A V117", "type": "consu",

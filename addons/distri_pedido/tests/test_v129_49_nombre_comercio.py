@@ -37,6 +37,8 @@ class TestNombreYComercio(PedidoAbiertoMixin, HttpCase):
         params = cls.env["ir.config_parameter"].sudo()
         params.set_param("distri_pedido.pedido_limite_sesion_10min", "100")
         params.set_param("distri_pedido.pedido_limite_ip_10min", "100")
+        # only the orders of these tests: a production copy has its own, some without a name
+        cls.last_order_id = cls.env["sale.order"].sudo().search([], order="id desc", limit=1).id
         cls.plantilla = cls.env["product.template"].create({
             "name": "Producto Nombre V149", "list_price": 70000.0, "is_published": True,
             "sale_ok": True, "type": "consu", "taxes_id": [Command.clear()]})
@@ -65,7 +67,8 @@ class TestNombreYComercio(PedidoAbiertoMixin, HttpCase):
         return data
 
     def _order(self, nombre=PERSONA):
-        return self.env["sale.order"].sudo().search([("distri_nombre", "=", nombre)],
+        return self.env["sale.order"].sudo().search([("distri_nombre", "=", nombre),
+                                                     ("id", ">", self.last_order_id)],
                                                     order="id desc", limit=1)
 
     # ------------------------------------------------------------ the form
