@@ -144,6 +144,12 @@ FILES = {
     # 19.0.1.129.102: the autosave of «Nueva venta»'s draft, phone and PC
     # (controllers/borrador_venta.py)
     "borrador_venta.js": ("nueva_venta/borrador_venta.js", "text/javascript; charset=utf-8"),
+    # «Ruta sugerida» phase 2: the route map (controllers/recorrido.py) and
+    # Leaflet 1.9.4, vendored (lib/leaflet/LICENSE)
+    "recorrido.css": ("rutas/recorrido.css", "text/css; charset=utf-8"),
+    "recorrido.js": ("rutas/recorrido.js", "text/javascript; charset=utf-8"),
+    "leaflet.css": ("lib/leaflet/leaflet.css", "text/css; charset=utf-8"),
+    "leaflet.js": ("lib/leaflet/leaflet.js", "text/javascript; charset=utf-8"),
 }
 # served without comments and indentation (budget: < 3 KB gzip); the file
 # on disk keeps its documentation
@@ -248,6 +254,7 @@ SCREEN_PARENTS = {
     "/revisar": (HOME,),
     "/revisar/<id>/asignar": ("/revisar", "/agilpedido", HOME),
     "/rutas": (HOME,),
+    "/rutas/recorrido/<id>": ("/rutas",),
     "/agilpedido": (HOME,),
     "/agilpedido/cargar": ("/agilpedido",),
     "/agilpedido/cargar/<id>": ("/agilpedido",),

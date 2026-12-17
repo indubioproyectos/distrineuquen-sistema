@@ -162,6 +162,8 @@
 
   function summaryHtml(d) {
     var parts = [];
+    // «Ruta sugerida» phase 2: the order administración saved (models/ruta_plan.py)
+    if (d.planned) parts.push('<div class="small rs-plan"><b>Orden armado por administración.</b></div>');
     if (d.stops.length) {
       parts.push('<div class="rs-big">' + h(km(d.km)) + " · " + h(d.minutes_text || (d.minutes + " min")) +
         " de manejo</div>");

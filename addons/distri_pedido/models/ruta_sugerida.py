@@ -175,11 +175,12 @@ def solve(durations, windows, start_min, service_s, penalty_s, budget_s=SOLVE_BU
     return order
 
 
-def osrm_table(base_url, points, timeout):
-    """OSRM /table: (durations s, distances m) between `points` [(lat, lng)].
-    Raises OsrmError on any failure (down, slow, unexpected answer)."""
-    coords = ";".join("%.6f,%.6f" % (lng, lat) for lat, lng in points)
-    url = "%s/table/v1/driving/%s?annotations=duration,distance" % (base_url.rstrip("/"), coords)
+def _coords(points):
+    return ";".join("%.6f,%.6f" % (lng, lat) for lat, lng in points)
+
+
+def _osrm_get(url, timeout):
+    """One OSRM answer (a dict with code "Ok"), or OsrmError."""
     try:
         with urllib.request.urlopen(url, timeout=timeout) as res:
             data = json.loads(res.read().decode("utf-8"))
@@ -189,6 +190,51 @@ def osrm_table(base_url, points, timeout):
         raise OsrmError(str(exc)) from exc
     if not isinstance(data, dict) or data.get("code") != "Ok":
         raise OsrmError("OSRM: %s" % (data.get("code") if isinstance(data, dict) else "?"))
+    return data
+
+
+def osrm_route(base_url, points, timeout):
+    """«Ruta sugerida» phase 2: OSRM /route through `points` [(lat, lng)] in
+    that order: (line [(lat, lng)...] by street, meters, seconds). Raises
+    OsrmError on any failure."""
+    url = "%s/route/v1/driving/%s?overview=full&geometries=geojson&steps=false" % (
+        base_url.rstrip("/"), _coords(points))
+    data = _osrm_get(url, timeout)
+    try:
+        best = data["routes"][0]
+        line = [(round(float(lat), 6), round(float(lng), 6))
+                for lng, lat in best["geometry"]["coordinates"]]
+        return line, float(best["distance"]), float(best["duration"])
+    except (KeyError, IndexError, TypeError, ValueError) as exc:
+        raise OsrmError("OSRM: ruta incompleta") from exc
+
+
+def plan_order(positions, durations):
+    """«Ruta sugerida» phase 2: the visit order (nodes 1..n, as `solve`) of a
+    plan saved by administración. positions[i - 1] is the saved position of
+    node i, or None for a stop added after the plan was saved: those go,
+    one by one, where they add the least driving (cheapest insertion)."""
+    n = len(positions)
+    end = n + 1
+    order = [i for _p, i in sorted((p, i) for i, p in enumerate(positions, 1) if p is not None)]
+    for i in (i for i, p in enumerate(positions, 1) if p is None):
+        path = [0] + order + [end]
+        best_at, best_cost = 0, None
+        for k in range(len(path) - 1):
+            a, b = path[k], path[k + 1]
+            cost = durations[a][i] + durations[i][b] - durations[a][b]
+            if best_cost is None or cost < best_cost - 1e-6:
+                best_at, best_cost = k, cost
+        order.insert(best_at, i)
+    return order
+
+
+def osrm_table(base_url, points, timeout):
+    """OSRM /table: (durations s, distances m) between `points` [(lat, lng)].
+    Raises OsrmError on any failure (down, slow, unexpected answer)."""
+    url = "%s/table/v1/driving/%s?annotations=duration,distance" % (
+        base_url.rstrip("/"), _coords(points))
+    data = _osrm_get(url, timeout)
     durations, distances = data.get("durations"), data.get("distances")
     size = len(points)
     if not (isinstance(durations, list) and isinstance(distances, list)
@@ -375,7 +421,7 @@ class DistriRouteSugerida(models.Model):
         start_min = self._distri_ruta_now()
         result = {"ok": True, "stops": [], "missing": [], "km": 0.0, "minutes": 0, "total_minutes": 0,
                   "closed": 0, "origin": "", "maps_url": "", "start": hhmm(start_min), "back": "",
-                  "service_min": int(round(params["service_s"] / 60)),
+                  "service_min": int(round(params["service_s"] / 60)), "planned": False,
                   "penalty_min": int(round(params["penalty_s"] / 60))}
         result["missing"] = [dict(self._distri_ruta_place_payload(p), missing=True) for p in missing]
         if places:
@@ -389,7 +435,14 @@ class DistriRouteSugerida(models.Model):
             durations = _clean(durations, UNREACHABLE_S)
             distances = _clean(distances, 0.0)
             windows = [[]] + [p["hours"] for p in places] + [[]]
-            order = solve(durations, windows, start_min, params["service_s"], params["penalty_s"])
+            # «Ruta sugerida» phase 2: the order administración saved wins
+            # (models/ruta_plan.py); without one, the solver's
+            positions = self._distri_plan_positions(places)
+            if any(p is not None for p in positions):
+                order = plan_order(positions, durations)
+                result["planned"] = True
+            else:
+                order = solve(durations, windows, start_min, params["service_s"], params["penalty_s"])
             end = len(places) + 1
             _obj, drive, closed = evaluate(order, durations, windows, start_min,
                                            params["service_s"], params["penalty_s"], end)
