@@ -484,7 +484,15 @@ class DistriMpCollectionCredit(models.Model):
         if amount and amount > 0:
             warnings += card._distri_amount_warnings(amount)
         if partner and not partner.distri_generic_partner and amount and amount > 0:
-            warnings += card._distri_bank_twin_warnings(partner, amount)
+            bank_twins = card._distri_bank_twin_warnings(partner, amount)
+            if bank_twins and (driver_auto or not can_approve(user)):
+                # 19.0.1.129.119 (owner, 16/12): a payment registered by hand
+                # in «Banco» that may be this transfer still blocks who is not
+                # an approver (double credit); an approver credits it marked
+                errors += ["%s Lo acreditan administración, gerencia o el admin." % w
+                           for w in bank_twins]
+            else:
+                warnings += bank_twins
             balance = partner.sudo()._distri_statement()["balance"]
             after = balance - amount
             if after < -credit_warning_threshold(self.env) - AMOUNT_TOLERANCE:

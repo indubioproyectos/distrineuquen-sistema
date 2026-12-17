@@ -2982,7 +2982,7 @@ balance. What does not add up no longer stops it:
 
 1. models/acreditar.py `_distri_credit`: the warnings of  
    `_distri_credit_review` (amount not read, doubtful or different from the  
-   typed one, an old date, a possible twin in the report or in «Banco», a  
+   typed one, an old date, a possible twin in the report, a  
    held twin, a customer in doubt, the balance in favor) and the «más viejo  
    que ayer» error of who is not an approver become the card's  
    `credit_mark` (new text column, one reason per line; `Warn` carries the  
@@ -2990,7 +2990,11 @@ balance. What does not add up no longer stops it:
    favor and a payer's CUIT of another customer). Still blocking: the  
    operation already credited or authorized, the same image or receipt  
    already linked or registered, a transfer already in the report, another  
-   destination account, no customer or the generic one, no amount. The  
+   destination account, no customer or the generic one, no amount; and  
+   (owner, 16/12) a payment registered by hand in a non-MP bank journal  
+   that may be the same transfer (`_distri_bank_twin_warnings`) blocks who  
+   is not an approver, the driver's automatic credit included: an approver  
+   credits it marked. The  
    driver's «inmediato» rule credits an amount not read too (the one he  
    gave). The board wizard and «Cobrar» still ask before crediting. The  
    board shows «Marcado para revisar» on the card and the form lists the  

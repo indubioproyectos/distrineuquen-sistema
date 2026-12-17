@@ -125,9 +125,9 @@ class TestV129Auditoria(CreditMixin, RepartoMixin, AccountTestInvoicingCommon):
         domain += [(k, "=", v.id if hasattr(v, "id") else v) for k, v in where.items()]
         return self.Anomaly.sudo().search(domain)
 
-    def _credited(self, amount, operation=None, when=None, partner=None):
+    def _credited(self, amount, operation=None, when=None, partner=None, user=None):
         msg = self._receipt(amount, operation=operation, when=when, partner=partner)
-        self._credit(msg, confirmed=True)
+        self._credit(msg, user=user, confirmed=True)
         return self._card(msg)
 
     def _mp_payment(self, amount, partner=None, day=None):
@@ -289,7 +289,9 @@ class TestV129Auditoria(CreditMixin, RepartoMixin, AccountTestInvoicingCommon):
 
     def test_duplicate_customer_and_amount(self):
         bank = self._bank_payment(44000, day=today_ar() - timedelta(days=1))
-        card = self._credited(44000.5, operation="129000000091")
+        # 19.0.1.129.119 (owner, 16/12): with a hand-registered bank twin
+        # only an approver credits it
+        card = self._credited(44000.5, operation="129000000091", user=self.admin_user)
         self._filler()
         anomaly = self._anomalies("cliente_importe", payment_id=card.payment_id)
         self.assertEqual(anomaly.related_payment_id, bank)

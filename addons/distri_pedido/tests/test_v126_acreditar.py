@@ -358,7 +358,14 @@ class TestV126Acreditar(CreditMixin, RepartoMixin, AccountTestInvoicingCommon):
             "amount": 12345, "journal_id": bank.id, "date": fields.Date.today()})
         manual.action_post()
         msg = self._receipt(12345)
-        _errors, warnings = self._card(msg)._distri_credit_review(self.partner, 12345)
+        # 19.0.1.129.119 (owner, 16/12): blocks who is not an approver; an
+        # approver only gets the warning (credited marked)
+        with self.assertRaisesRegex(UserError, "cargado a mano"):
+            self._credit(msg)
+        self.assertEqual(self._card(msg).state, "draft")
+        errors, warnings = self._card(msg).with_user(self.admin_user)._distri_credit_review(
+            self.partner, 12345)
+        self.assertFalse(errors)
         self.assertTrue(any("cargado a mano" in w for w in warnings))
         # the v124 guard: an income of the report ties to the manual payment
         income = self.Collection.sudo().create({

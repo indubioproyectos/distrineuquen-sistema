@@ -217,6 +217,29 @@ class TestV129119AcreditarSiempre(UploadMixin, RepartoMixin, AccountTestInvoicin
             self._credit(twin)
         self.assertEqual(self._card(twin).state, "draft")
 
+    def test_a_hand_registered_bank_twin_blocks_who_is_not_an_approver(self):
+        """19.0.1.129.119 (owner, 16/12): a payment registered by hand in a
+        bank journal that may be this transfer still blocks (double credit);
+        an approver credits it, marked."""
+        bank = self.company_data["default_journal_bank"]
+        manual = self.env["account.payment"].sudo().create({
+            "payment_type": "inbound", "partner_type": "customer", "partner_id": self.partner.id,
+            "amount": 6600, "journal_id": bank.id, "date": fields.Date.today()})
+        manual.action_post()
+        msg = self._receipt(6600)
+        for user in (self.seller, self.cashier):
+            with self.assertRaisesRegex(UserError, "cargado a mano"):
+                self._credit(msg, user=user)
+        self.assertEqual(self._card(msg).state, "draft")
+        approver = new_test_user(
+            self.env, login="admin_v119_twin", name="Admin V119",
+            groups="base.group_user,distri_pedido.grupo_administracion",
+            company_id=self.env.company.id, company_ids=[Command.set(self.env.company.ids)])
+        self._credit(msg, user=approver)
+        card = self._card(msg)
+        self.assertEqual(card.state, "confirmed")
+        self.assertIn("Puede estar cargado a mano: %s" % manual.name, card.credit_mark)
+
     def test_the_board_wizard_still_asks(self):
         msg = self._receipt(8000, read=0, confidence="none")
         card = self._card(msg)
