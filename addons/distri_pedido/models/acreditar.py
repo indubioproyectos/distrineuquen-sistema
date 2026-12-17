@@ -154,6 +154,8 @@ APPROVE_DENIED = {
     "unknown": "Este comprobante se subió sin cliente («No está en el sistema»): lo asignan y lo "
                "acreditan administración, gerencia o el admin.",
 }
+# 19.0.1.129.119: a date read this long before the arrival is a misreading
+READ_DATE_MAX_BEFORE = timedelta(days=7)
 # 19.0.1.129.119: the review marks written without a warning text
 FAVOR_MARK = "El cliente queda con %s a favor"
 CUIT_MARK = "El CUIT de quien pagó es de otro cliente (%s): se acreditó al elegido"
@@ -317,11 +319,21 @@ class DistriMpCollectionCredit(models.Model):
     # ------------------------------------------------------------ review
 
     def _distri_credit_day(self):
-        """The receipt's day: the date read on it, else when it arrived."""
+        """The receipt's day: the date read on it, else when it arrived.
+        19.0.1.129.119 (owner, 14/12/2026): the date read is not trusted when
+        it is more than READ_DATE_MAX_BEFORE before the arrival or after it,
+        or when the reading was doubtful (the amount not read or read with
+        doubt): the arrival then (Pollomanía read 05/03 for 05/12, Castillo
+        01/12 for 11/12, both uploaded within the minute)."""
         self.ensure_one()
         receipt = self.sudo().receipt_id
-        return local_day(receipt.distri_receipt_date or receipt.timestamp or self.date) \
-            or today_ar()
+        arrived = local_day(receipt.timestamp or self.date)
+        read = local_day(receipt.distri_receipt_date)
+        if read and arrived and (
+                read < arrived - READ_DATE_MAX_BEFORE or read > arrived + timedelta(days=1)
+                or receipt.distri_amount_confidence in (CONFIDENCE_LOW, "none")):
+            read = False
+        return read or arrived or today_ar()
 
     def _distri_credited_pool(self):
         """Credited cards still waiting for their transfer."""
