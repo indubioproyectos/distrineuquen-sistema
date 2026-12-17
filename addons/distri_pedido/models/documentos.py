@@ -243,10 +243,15 @@ class AccountMoveDocumento(models.Model):
         payments = []
         if with_payments and move.payment_state != "invoicing_legacy":
             widget = move.sudo().invoice_payments_widget
+            # 19.0.1.129.121: credit the customer already had says so
+            credito = set(move._distri_partials_saldo_a_favor().ids)
             for pay in (widget and widget["content"]) or ():
                 if pay["is_exchange"] == 0:
-                    payments.append(("%s el %s" % ("Revertido" if pay["is_refund"] else "Pagado",
-                                                   _date(pay["date"])), money(pay["amount"])))
+                    verbo = ("Revertido" if pay["is_refund"]
+                             else "Pagado con saldo a favor" if pay.get("partial_id") in credito
+                             else "Pagado")
+                    payments.append(("%s el %s" % (verbo, _date(pay["date"])),
+                                     money(pay["amount"])))
         due = money(move.amount_residual) if payments else ""
 
         # ------------------------------------------------------- the notes

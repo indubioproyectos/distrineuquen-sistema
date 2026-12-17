@@ -71,6 +71,17 @@ PAYMENT_STATE = {
     "blocked": ("Bloqueada", "neutral"),
     "invoicing_legacy": ("Sistema anterior", "neutral"),
 }
+
+
+def estado_pago(move, default_kind=""):
+    """(label, kind) of a posted invoice's payment state; what applied
+    credit paid says so (19.0.1.129.121, models/saldo_a_favor.py)."""
+    label, kind = PAYMENT_STATE.get(move.payment_state, ("", default_kind))
+    if move.move_type == "out_invoice" and move.payment_state in ("paid", "in_payment", "partial"):
+        label = move._distri_con_saldo_a_favor(label)
+    return label, kind
+
+
 PICKING_STATE = {"draft": "Borrador", "waiting": "Esperando", "confirmed": "Esperando",
                  "assigned": "Listo para salir", "done": "Hecho", "cancel": "Cancelado"}
 RECENT_ORDERS = 10
@@ -450,8 +461,8 @@ class Fichas(http.Controller):
         facturas = [{
             "name": m.name or "Borrador",
             "date": _date(m.invoice_date),
-            "state": (PAYMENT_STATE.get(m.payment_state, ("", ""))
-                      if m.state == "posted" else MOVE_STATE.get(m.state, ("", ""))),
+            "state": (estado_pago(m) if m.state == "posted"
+                      else MOVE_STATE.get(m.state, ("", ""))),
             "type": m._distri_tipo(),  # 19.0.1.129.78
             "total": _money(m.amount_total),
             "saldo": _money(m.amount_residual) if m.state == "posted" else "",
@@ -634,17 +645,21 @@ class Fichas(http.Controller):
         here = "/facturas/%s" % m.id
         commercial = m.partner_id.commercial_partner_id
         if m.state == "posted":
-            estado, estado_kind = PAYMENT_STATE.get(m.payment_state, ("", "neutral"))
+            estado, estado_kind = estado_pago(m, "neutral")
         else:
             estado, estado_kind = MOVE_STATE.get(m.state, ("", "neutral"))
         # 19.0.1.129.73: the lines (and, for gerencia / administración /
         # sistemas, the price-list groups) shared with «Cuentas»
         lines, grupos = lineas_de_factura(m, ve_lista_oculta(request.env.user))
         widget = m.invoice_payments_widget or {}
+        # 19.0.1.129.121: applied credit is no new payment
+        credito = set(m._distri_partials_saldo_a_favor().ids)
         pagos = [{
             "date": _date(p.get("date")),
             "name": p.get("ref") or p.get("name") or "",
-            "journal": p.get("journal_name") or "",
+            "journal": " · ".join(x for x in (
+                "Saldo a favor" if p.get("partial_id") in credito else "",
+                p.get("journal_name") or "") if x),
             "amount": _money(p.get("amount")),
         } for p in (widget.get("content") or []) if isinstance(p, dict)]
         orders = _readable(request.env["sale.order"].browse(

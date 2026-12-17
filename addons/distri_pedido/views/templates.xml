@@ -1221,7 +1221,7 @@
 
     <div class="pagar-tr" t-if="pago and pago['facturado']" id="como-pagar">
       <p class="nota remito" t-if="pago.get('remitos')">Remito <b t-esc="pago['remitos']"/></p>
-      <p class="pagado" t-if="pago['pagado']">Pagado</p>
+      <p class="pagado" t-if="pago['pagado']" t-esc="pago.get('pagado_texto') or 'Pagado'"/>
       <t t-else="">
         <h2>Cómo pagar</h2>
         <p class="nota">Transferí el importe de tu pedido<t t-if="pago['alias']"> al alias de abajo</t>.

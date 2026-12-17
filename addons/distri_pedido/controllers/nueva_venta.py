@@ -1264,4 +1264,10 @@ class NuevaVenta(http.Controller):
             texto = "Confirmada, armada y facturada. Falta registrar la entrega en el depósito."
         if pasos.get("cobrar"):
             texto += " Queda por cobrar %s." % pasos["debe"]
+        # 19.0.1.129.121: credit he already had paid it (models/saldo_a_favor.py)
+        credito = facturas._distri_saldo_a_favor()
+        if credito > 0.005:
+            texto += (" Pagada con saldo a favor."
+                      if credito >= sum(facturas.mapped("amount_total")) - 0.005
+                      else " %s se pagaron con saldo a favor." % _money(credito))
         return "Venta en mostrador", texto, pasos

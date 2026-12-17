@@ -133,10 +133,12 @@ def _pago(order):
     invoiced = sum(invoices.mapped("amount_total_signed"))
     residual = sum(invoices.mapped("amount_residual_signed"))
     states = set(invoices.mapped("payment_state"))
+    # 19.0.1.129.121: what applied credit paid says so (models/saldo_a_favor.py)
     if states <= set(PAGO_PAID) or residual <= 0.005:
-        return ("Pagado", "ok", invoiced, 0.0)
+        return (invoices._distri_con_saldo_a_favor("Pagado", "Pagado"), "ok", invoiced, 0.0)
     if residual < invoiced - 0.005:
-        return ("Pago parcial · falta %s" % _money(residual), "warn", invoiced, residual)
+        return (invoices._distri_con_saldo_a_favor("Pago parcial · falta %s" % _money(residual)),
+                "warn", invoiced, residual)
     return ("A cobrar", "err", invoiced, residual)
 
 
