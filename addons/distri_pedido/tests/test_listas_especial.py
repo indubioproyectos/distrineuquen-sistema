@@ -24,6 +24,7 @@ import re
 from odoo import Command
 from odoo.exceptions import ValidationError
 from odoo.tests import HttpCase, TransactionCase, new_test_user, tagged
+from odoo.tools import float_round
 
 from odoo.addons.distri_pedido.models.listas_distri import (
     CIGARRILLOS, CLAVE_POR_CATEGORIA, ESPECIAL, ESPECIAL_OCULTA, NOMBRE_CATEGORIA,
@@ -189,7 +190,13 @@ class TestListasEspecial(EspecialMixin, TransactionCase):
             self.skipTest("not the production clone")
         self.Listas._sembrar_especial()
         especial = self.listas["especial"]
-        for nombre, precio in ESPERADO_CLON.items():
+        bultos = {u: (b, n) for b, n, nombres in SEMILLA_ESPECIAL for u in nombres}
+        for nombre in ESPERADO_CLON:
+            # ESPERADO_CLON is the clone of 29/11/2026 and production's prices
+            # move: each unit is its bulk's price of today over its units
+            bulto, n = bultos[nombre]
+            precio = float_round(Tmpl.search([("name", "=", bulto)]).list_price / n,
+                                 precision_digits=0)
             self.assertEqual(self._precio(especial, unidades[nombre]), precio, nombre)
         # no customer is moved to Especial
         socios = self.env["res.partner"].with_context(active_test=False).search(

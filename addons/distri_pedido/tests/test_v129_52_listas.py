@@ -28,7 +28,7 @@ from odoo.addons.distri_pedido.controllers.main import (
 from odoo.addons.distri_pedido.controllers.listas import ListasAccesos
 from odoo.addons.distri_pedido.controllers.tablero import staff_tiles
 from odoo.addons.distri_pedido.models.listas_distri import (
-    A_REVISAR, GENERAL, GRUPO_LISTAS, OTRA, MENSAJE_SIN_PERMISO, puede_listas,
+    A_REVISAR, GENERAL, GRUPO_LISTAS, NOMBRES_POR_CLAVE, OTRA, MENSAJE_SIN_PERMISO, puede_listas,
 )
 from odoo.addons.distri_pedido.models.notificaciones import poner_bandeja
 from odoo.addons.distri_pedido.tests.common_pedido import PedidoAbiertoMixin
@@ -54,6 +54,20 @@ class TestV12952Listas(PedidoAbiertoMixin, HttpCase):
         env["website"].search([]).company_id = env.company
         currency = env.company.currency_id.id
         Pl = env["product.pricelist"].with_context(active_test=False)
+        # a production copy already has the structure (keys, names, chains):
+        # set it aside, so these lists are built from the 26/11/2026 ones
+        # (renamed in every language: the lookup searches the user's one)
+        nombres = [n for nombres in NOMBRES_POR_CLAVE.values() for n in nombres]
+        idiomas = {"en_US"} | {code for code, _name in env["res.lang"].get_installed()}
+        aparte = Pl.browse()
+        for idioma in idiomas:
+            aparte |= Pl.with_context(lang=idioma).search(
+                ["|", ("distri_clave", "!=", False), ("name", "in", nombres)])
+        for lista in aparte:
+            lista.distri_clave = False
+            lista.update_field_translations("name", {
+                idioma: "%s (aparte %s)" % (lista.with_context(lang=idioma).name, lista.id)
+                for idioma in idiomas})
         Categ = env["product.category"]
         cls.categ_cig = Categ.search([("name", "=", CATEGORIAS_A_PRESUPUESTAR[0])], limit=1) or \
             Categ.create({"name": CATEGORIAS_A_PRESUPUESTAR[0]})
@@ -468,6 +482,9 @@ class TestV12952Listas(PedidoAbiertoMixin, HttpCase):
                                    "sale_ok": True, "list_price": 8200.0})
         self.assertFalse(suelto.distri_lista_personal)
         Listas = self._listas()
+        # a production copy has «May X - lista 3» products of its own: their
+        # prices go in first, so the count below is this test's cigarette
+        Listas._usar_precio_may("lista3")
         self.assertTrue(Listas._es_may_suelto(suelto))
         self.assertFalse(Listas._es_may_suelto(self.may_l3))
         self.assertFalse(Listas._es_may_suelto(self.farmacia))

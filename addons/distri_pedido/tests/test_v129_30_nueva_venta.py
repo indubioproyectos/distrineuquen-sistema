@@ -46,6 +46,12 @@ class TestV12930NuevaVenta(PedidoAbiertoMixin, RepartoMixin, AccountTestInvoicin
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        # a production copy has «Nueva venta», the new design (ui_v2) and
+        # venta_flexible on: back to a new database, where none of them exists
+        params = cls.env["ir.config_parameter"].sudo()
+        params.set_param(PARAM_NUEVA_VENTA, False)
+        params.set_param("distri_pedido.ui_v2", False)
+        params.set_param("distri_pedido.venta_flexible", False)
         cls.env.user.sudo().write({"group_ids": [
             Command.link(cls.env.ref("distri_pedido.grupo_administracion").id),
             Command.link(cls.env.ref("sales_team.group_sale_manager").id),
@@ -56,9 +62,15 @@ class TestV12930NuevaVenta(PedidoAbiertoMixin, RepartoMixin, AccountTestInvoicin
         # one company, as production: the website (/pedido) sells for it
         cls.env["website"].search([]).company_id = cls.env.company
         Pricelist = cls.env["product.pricelist"]
-        if not Pricelist.search([("name", "=", LISTA_GENERAL)], limit=1):
-            Pricelist.create({"name": LISTA_GENERAL, "company_id": False,
-                              "currency_id": cls.env.company.currency_id.id})
+        general = Pricelist.search([("name", "=", LISTA_GENERAL),
+                                    ("company_id", "in", [cls.env.company.id, False])], limit=1)
+        if not general:
+            general = Pricelist.create({"name": LISTA_GENERAL, "company_id": False,
+                                        "currency_id": cls.env.company.currency_id.id})
+        # a production copy's default pricelist is of its own company, not of
+        # this test company: the customers here default to one they may use
+        cls.env["ir.default"].set("res.partner", "property_product_pricelist", general.id,
+                                  company_id=cls.env.company.id)
         company = {"company_id": cls.env.company.id,
                    "company_ids": [Command.set(cls.env.company.ids)]}
 
