@@ -3061,3 +3061,33 @@ Bajar una parada» buttons, novedades.css uses `--dn-tint` instead of the
 undefined `--dn-plane`, and test_v129_52_listas expects the 129.69 rule  
 (a cigarette without a price in the customer's lists takes General; owner  
 confirmed 16/12). Tests: test_v129_120_encomienda_reparto.
+
+## 19.0.1.129.121
+Nueva venta (PC sheet): on the exit options (Mostrador, Armar, …) the  
+arrows only move the focus and Enter never picks an exit; the space bar,  
+Alt+1…Alt+n or the mouse pick it, and Enter with an exit already chosen  
+moves on. With none chosen it shows how to choose (static/src/nueva_venta/  
+planilla.js; node checks in tests/data/planilla_v129_53.js).
+
+«Pagada con saldo a favor»: a reconciliation made by «Aplicar a cuenta»  
+(`distri.a.cuenta._aplicar`) is flagged  
+`account.partial.reconcile.distri_saldo_a_favor` (models/saldo_a_favor.py),  
+and a sale paid that way reads «Pagada con saldo a favor» instead of  
+«Cobrado» in Mis ventas, /pedidos, /facturas, the invoice printout, the  
+public order page, the mostrador done page, the depot delivery screen and  
+the /rutas chip. migrations/19.0.1.129.121 flags the existing ones (only  
+the flag; amounts and balances untouched). Tests:  
+test_v129_121_saldo_a_favor.
+
+## 19.0.1.129.122
+«Ruta sugerida» phase 2: /rutas/recorrido/<id> (controllers/recorrido.py,  
+models/ruta_plan.py, views/recorrido_app.xml) shows the route on a map  
+(Leaflet 1.9.4 vendored in static/src/lib/leaflet; tile URL in the system  
+parameter `distri_pedido.mapa_teselas_url`, OSM by default) with the visit  
+order. Administración and gerencia can reorder and save it  
+(`distri.route.stop.plan_position`, route `plan_saved_at` /  
+`plan_saved_by_id`; no migration) or drop it; the driver's suggested route  
+(`_distri_suggested_route`) follows the saved order. With no saved order  
+the page compares against the automatic one; real km is an estimate, and  
+doubtful locations show a warning. /rutas: «Ver recorrido» on each route  
+with stops. Tests: test_ruta_sugerida_fase2.
