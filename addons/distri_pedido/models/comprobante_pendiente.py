@@ -458,6 +458,9 @@ class DistriPromisedTransferComprobante(models.Model):
                 "state": promise.state,
                 "kind": promise.kind or "done",
                 "overdue_since": day_label(promise.overdue_since),
+                # 19.0.1.129.119: the app warns when the amount the driver
+                # typed is not the one read on the photo
+                "amount_note": promise._distri_amount_note(),
                 "resolved_by": (promise.resolved_by_label or "").split(" (")[0],
                 "whatsapp": promise._whatsapp_digits(),
                 "claim": self._distri_customer_claim(promises.filtered(
@@ -466,6 +469,18 @@ class DistriPromisedTransferComprobante(models.Model):
                 promise._distri_driver_claim_text(),
             })
         return out
+
+    def _distri_amount_note(self):
+        """«Escribiste $ X y el comprobante dice $ Y: lo revisa
+        administración.» when the receipt of this claim was typed with
+        another amount than the one read (19.0.1.129.119), else ""."""
+        self.ensure_one()
+        receipt = self.sudo().receipt_id
+        typed, read = receipt.distri_amount_typed, receipt.distri_read_amount
+        if not (receipt and typed and read and abs(typed - read) > AMOUNT_TOLERANCE):
+            return ""
+        return "Escribiste %s y el comprobante dice %s: lo revisa administración." % (
+            _money(typed), _money(read))
 
     def _distri_item_line(self, now=None):
         """«Faltan $ 40.000 · Factura 0001-00006281 · entregado ayer»."""

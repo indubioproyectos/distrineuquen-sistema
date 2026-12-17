@@ -61,6 +61,10 @@
   var lastHome = 0, fetchingHome = false;
   var remindOff = "";     // the day «Ahora no» hid the reminder
   var sentPhotos = {};    // stop id -> a receipt photo queued from #reclamar
+  // 19.0.1.129.119 (owner, 14/12/2026): stop id -> the amount the driver
+  // typed for the photo of #reclamar. Never the whole debt: a customer may
+  // pay it in two transfers; empty, the server reads it from the photo
+  var claimAmounts = {};
   var orderTimer = null;
   var waEdit = null;      // 19.0.1.129.33: {stop_id, number} while the customer's WhatsApp is typed
 
@@ -669,7 +673,14 @@
     if (!r.route_id) return "";
     return '<label class="opt teal photo-btn">' + APP.icons.camera + "Sacar foto" +
       '<input type="file" accept="' + RECEIPT_INPUT_ACCEPT + '" data-f5="photo" data-stop="' + r.stop_id +
-      '" data-route="' + r.route_id + '" data-amount="' + (r.amount || 0) + '" hidden></label>';
+      '" data-route="' + r.route_id + '" hidden></label>';
+  }
+  // 19.0.1.129.119: the amount of this photo, typed by the driver or left empty
+  function claimAmountInput(r) {
+    if (!r.route_id) return "";
+    var typed = claimAmounts[r.stop_id];
+    return '<input class="inp money" data-f5="claim-amt" data-stop="' + r.stop_id + '" inputmode="decimal" ' +
+      'placeholder="Importe del comprobante (si no lo sabés, dejalo vacío)" value="' + (typed ? h(money(typed)) : "") + '">';
   }
   function waButton(r) {
     return r.whatsapp ? '<a class="opt second" target="_blank" rel="noopener" href="' +
@@ -693,6 +704,9 @@
       '<div class="split"><b>' + h(r.name) + '</b><b class="' + (done ? "strike" : "") + '">' + money(r.amount) + "</b></div>" +
       '<div class="small"><b>' + h(APP.kindLabel(r.kind) || "") + "</b> · " + h(r.document || r.order) + " · " +
       h(daysAgo(r.delivered_at)) + "</div>" + pill;
+    // 19.0.1.129.119: what the driver typed is not what the photo says
+    if (r.amount_note) out += '<div class="small" style="color:var(--amber-text)">' + h(r.amount_note) + "</div>";
+    if (!done && !queued) out += claimAmountInput(r);
     if (!done) out += '<div class="grid2">' + photoButton(r) + waButton(r) + "</div>";
     return out + "</div>";
   }
@@ -734,7 +748,7 @@
     var file = input.files && input.files[0];
     if (!file) return;
     var stopId = +input.getAttribute("data-stop"), routeId = +input.getAttribute("data-route");
-    var amount = Number(input.getAttribute("data-amount")) || 0;
+    var amount = claimAmounts[stopId] || 0;
     APP.toast("Preparando el comprobante…");
     APP.readReceipt(file).then(function (res) {
       var payload = { photo_uuid: APP.uuid(), stop_id: stopId, visit_uuid: "", transfer_amount: amount,
@@ -1065,6 +1079,7 @@
     }
     var f5 = el.getAttribute && el.getAttribute("data-f5");
     if (f5 && f5.indexOf("nc-") === 0) return ncInput(el, f5);
+    if (f5 === "claim-amt") { claimAmounts[+el.getAttribute("data-stop")] = APP.parseMoney(el.value) || 0; return; }
     if (f !== "cash" && f !== "tamount") return;
     var stop = APP.stopById(location.hash.replace(/^#/, "").split("/")[1]);
     var d = APP.getDraft();

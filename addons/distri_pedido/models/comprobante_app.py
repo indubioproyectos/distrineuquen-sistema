@@ -117,6 +117,11 @@ class WhatsappMessageAppReceipt(models.Model):
             "distri_partner_source": ("Pedido %s · foto del repartidor en la app" % order.name)
             if partner else False,
             "distri_amount": amount or 0.0,
+            # 19.0.1.129.119 (owner, 14/12/2026): what the driver gave is a
+            # typed amount, compared with the reading like a staff upload's
+            # (models/comprobante_subir.py): the read one wins when sure, a
+            # difference is marked when credited
+            "distri_amount_typed": amount or 0.0,
             "distri_is_receipt": True,
             "distri_receipt_state": "pending",
         }
