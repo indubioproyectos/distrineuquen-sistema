@@ -263,4 +263,26 @@ try {
   out.stubDom = String(e && e.stack || e);
 }
 
+// 19.0.1.129.121: Enter and the arrows never choose an exit (a second Enter
+// after the last product chose «A armar» unnoticed); the space bar does
+try {
+  const dom = stubDom("?vista=planilla");
+  const [armar, mostrador] = dom.salidas;
+  const press = (b, o) => b.handlers.keydown.forEach((f) => f(Object.assign(
+    { key: "", code: "", preventDefault() {} }, o)));
+  armar.focus();
+  press(armar, { key: "Enter", code: "Enter" });
+  out.enterOnAnExitChoosesNothing = dom.el("pl-salida").value === "" &&
+    /barra espaciadora/.test(dom.el("pl-salida-ayuda").textContent);
+  press(armar, { key: "ArrowRight", code: "ArrowRight" });
+  out.arrowsOnlyMoveTheFocus = dom.el("pl-salida").value === "" && dom.doc.activeElement === mostrador;
+  press(mostrador, { key: " ", code: "Space" });
+  out.spaceChoosesTheFocusedExit = dom.el("pl-salida").value === "mostrador";
+  press(mostrador, { key: "ArrowLeft", code: "ArrowLeft" });
+  press(armar, { key: "Enter", code: "Enter" });
+  out.enterKeepsTheChosenExit = dom.el("pl-salida").value === "mostrador";
+} catch (e) {
+  out.exitKeys = String(e && e.stack || e);
+}
+
 process.stdout.write(JSON.stringify(out));

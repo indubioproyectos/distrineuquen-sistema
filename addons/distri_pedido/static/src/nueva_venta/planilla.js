@@ -1304,15 +1304,28 @@
   }
   ops.forEach(function (b, k) {
     b.addEventListener('click', function () { elegirSalida(b.dataset.salida, true); });
+    // 19.0.1.129.121 (owner, 16/12): the arrows only move the focus and
+    // Enter never picks an exit. A second Enter after the last product
+    // landed on the first option («A armar») and chose it unnoticed. An exit
+    // is chosen with the space bar, Alt+1..4 or the mouse; Enter only moves
+    // on once one is chosen.
     b.addEventListener('keydown', function (ev) {
       var d = {ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1}[ev.key];
       if (d) {
         ev.preventDefault();
-        elegirSalida(ops[(k + d + ops.length) % ops.length].dataset.salida, true);
-      } else if (ev.key === 'Enter' || ev.key === ' ') {
+        ops[(k + d + ops.length) % ops.length].focus();
+      } else if (ev.key === ' ') {
         ev.preventDefault();
         elegirSalida(b.dataset.salida, false);
         siguienteCampo();
+      } else if (ev.key === 'Enter') {
+        ev.preventDefault();
+        if (salidaActual()) {
+          siguienteCampo();
+        } else {
+          $('pl-salida-ayuda').textContent = 'Elegí cómo sigue: barra espaciadora, Alt+1 a Alt+' +
+            ops.length + ' o el mouse.';
+        }
       }
     });
   });

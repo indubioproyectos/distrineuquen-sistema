@@ -80,8 +80,10 @@ class SaleOrderVentaFlexiblePago(models.Model):
         cobrar = self._distri_editar_comprobante().line_ids.filtered(
             lambda l: l.account_id.account_type == RECEIVABLE)
         creditos = cobrar.matched_credit_ids.sorted("id").credit_move_id
+        # 19.0.1.129.121: applied credit stays «saldo a favor» when put back
+        saldo_a_favor = cobrar.matched_credit_ids.filtered("distri_saldo_a_favor").credit_move_id
         cobrar.remove_move_reconcile()
-        return creditos
+        return creditos.with_context(distri_saldo_a_favor_ids=tuple(saldo_a_favor.ids))
 
     def _distri_editar_imputar(self, creditos):
         """Puts them back: a payment by the rule, this voucher first and its
@@ -97,6 +99,12 @@ class SaleOrderVentaFlexiblePago(models.Model):
                 lambda l: l.account_id.account_type == RECEIVABLE and not l.reconciled)[:1]
             if cobrar and not credito.reconciled:
                 (credito + cobrar).reconcile()
+        saldo_a_favor = creditos.env.context.get("distri_saldo_a_favor_ids")
+        if saldo_a_favor and voucher:
+            voucher.line_ids.filtered(
+                lambda l: l.account_id.account_type == RECEIVABLE).matched_credit_ids.filtered(
+                lambda p: p.credit_move_id.id in saldo_a_favor).write(
+                {"distri_saldo_a_favor": True})
 
     def _distri_editar_cobro_fijo(self):
         """One line per frozen payment of this sale: it was not reopened and

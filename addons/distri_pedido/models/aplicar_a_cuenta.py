@@ -277,16 +277,26 @@ class DistriACuenta(models.AbstractModel):
                 })
                 if any(partial.company_id.mapped("tax_exigibility")):
                     partial._create_tax_cash_basis_moves()
+            # 19.0.1.129.121: «Pagada con saldo a favor» (models/saldo_a_favor.py)
+            debit.matched_credit_ids.filtered(
+                lambda p, c=credit: p.credit_move_id == c).write({"distri_saldo_a_favor": True})
             total += amount
             done.setdefault(debit.move_id, []).append((credit.move_id, amount))
         for invoice, items in done.items():
+            applied = _money(sum(amount for _m, amount in items))
             invoice.with_user(SUPERUSER_ID).message_post(body=Markup(
                 "<b>Saldo a favor aplicado</b>%s: %s del cliente pagan esta factura (%s). "
                 "El saldo de la cuenta no cambia.") % (
                 origen and Markup(" (%s)") % origen or "",
-                _money(sum(amount for _m, amount in items)),
+                applied,
                 Markup(", ").join(Markup("%s %s") % (move.name, _money(amount))
                                   for move, amount in items)))
+            # 19.0.1.129.121: the sale says it too, where staff look first
+            for order in invoice.invoice_line_ids.sale_line_ids.order_id:
+                order.with_user(SUPERUSER_ID).message_post(body=Markup(
+                    "<b>Pagada con saldo a favor</b>: %s de la factura %s se pagaron con saldo "
+                    "a favor que el cliente ya tenía. No es un cobro nuevo de esta venta.") % (
+                    applied, invoice.name))
         return total
 
     # ------------------------------------------------------------ the alert

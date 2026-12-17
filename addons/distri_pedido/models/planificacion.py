@@ -768,6 +768,9 @@ class DistriRoutePlanning(models.Model):
                         "to_confirm", "escalated"):
                     # 19.0.1.129.25
                     text, kind = "Ya estaba pagado · a confirmar", "warn"
+                elif stop.state == "already_paid" and stop.order_id:
+                    # 19.0.1.129.121: paid by credit he already had
+                    text = stop.order_id._distri_con_saldo_a_favor(text, "Ya estaba pagado")
             stops.append({
                 "id": stop.id,
                 "n": index,

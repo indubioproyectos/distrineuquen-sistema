@@ -326,6 +326,8 @@ class Deposito(http.Controller):
         return self._render("distri_pedido.deposito_entrega", {
             "order": order, "mostrador": bool(mostrador), "v": values,
             "saldo": saldo,
+            # 19.0.1.129.121: credit he already had paid it (models/saldo_a_favor.py)
+            "saldo_a_favor": order._distri_saldo_a_favor(),
             "cash_warning": depot_cash_warning(order_amount, saldo, paid, mode,
                                                no_payment=form.get("no_pago") == "1",
                                                transfer=transfer),

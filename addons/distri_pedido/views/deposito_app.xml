@@ -165,6 +165,7 @@
         <h2>Saldo</h2>
         <dl class="dp-kv">
           <dt>Pedido de hoy</dt><dd t-esc="money(v.get('order_amount') or 0)"/>
+          <t t-if="saldo_a_favor"><dt>Pagado con saldo a favor</dt><dd t-esc="money(saldo_a_favor)"/></t>
           <dt>Deuda anterior (no es de este pedido)</dt><dd t-esc="money(v.get('previous_debt') or 0)"/>
         </dl>
         <div class="dp-hr"/>

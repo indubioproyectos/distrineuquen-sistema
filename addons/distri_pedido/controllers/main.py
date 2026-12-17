@@ -608,7 +608,9 @@ class TomaDePedidos(http.Controller):
         saldo = pedido._distri_importe_a_pagar()
         moneda = facturas[:1].currency_id
         if moneda.compare_amounts(saldo, 0) <= 0:
-            return {"facturado": True, "pagado": True}
+            # 19.0.1.129.121: what credit he already had paid says so
+            return {"facturado": True, "pagado": True,
+                    "pagado_texto": pedido._distri_con_saldo_a_favor("Pagado", "Pagado")}
         return {
             "facturado": True,
             "pagado": False,
