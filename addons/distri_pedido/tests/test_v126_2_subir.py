@@ -132,7 +132,8 @@ class TestV1262Subir(UploadMixin, AccountTestInvoicingCommon):
         with self._read_as(9200):
             done = msg.with_user(self.cashier)._distri_upload_complete(self.partner)
         self.assertEqual(done["credit"], "acreditado", done["message"])
-        self.assertEqual(done["message"], "Acreditado: $ 9.200 a Almacén Prueba V1262.")
+        self.assertTrue(done["message"].startswith("Acreditado: $ 9.200 a Almacén Prueba V1262."),
+                        done["message"])
         card = self._card(msg)
         self.assertEqual(card.state, "confirmed")
         self.assertEqual(card.credited_by_id, self.cashier)
@@ -153,14 +154,10 @@ class TestV1262Subir(UploadMixin, AccountTestInvoicingCommon):
         [offer] = self._upload(self.cashier, partner=self.partner, amount=150000, files=[file])
         self.assertEqual(offer["status"], "completar")
         with self._read_as(150000):
-            warned = msg.with_user(self.cashier)._distri_upload_complete(self.partner)
-        self.assertEqual(warned["credit"], "aviso")
-        self.assertIn("El cliente va a quedar con $ 150.000 a favor. ¿Acreditar igual?",
-                      warned["warnings"])
-        self.assertEqual(self._card(msg).state, "draft")
-        done = msg.with_user(self.cashier)._distri_upload_credit_now(
-            self.partner, amount=150000, confirmed=True)
+            done = msg.with_user(self.cashier)._distri_upload_complete(self.partner)
+        # 19.0.1.129.119 (owner, 14/12): credited at once, the warning is a mark
         self.assertEqual(done["credit"], "acreditado", done["message"])
+        self.assertIn("El cliente queda con $ 150.000 a favor", done["message"])
         self.assertEqual(self._card(msg).state, "confirmed")
 
     def test_completion_without_credit_right_only_assigns(self):

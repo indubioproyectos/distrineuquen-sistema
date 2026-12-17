@@ -177,77 +177,63 @@ class TestV129100AcreditarAlSubir(CreditMixin, AccountTestInvoicingHttpCommon):
 
     # ------------------------------------------------------------ GAP 2: the amount
 
-    def test_unreadable_amount_asks_and_stays_pending(self):
-        self._login(self.seller)
-        result = self._unreadable()
-        self.assertEqual(result["credit"], "aviso", result)
-        self.assertEqual(result["confirm_amount"],
-                         "No pude leer el importe del comprobante. ¿Confirmás $ 1.432.750 para "
-                         "Almacén Acreditar V129100?")
-        msg = self._msg(result)
-        self.assertEqual(msg.distri_receipt_state, "pending")
-        self.assertEqual(self._card(msg).state, "draft", "nothing credited silently")
-        self.assertFalse(self._mp_payments())
+    # 19.0.1.129.119 (owner, 14/12/2026, «acreditar siempre»): the amount
+    # question of 19.0.1.129.100 is gone: what does not add up is credited and
+    # marked (the card's credit_mark); the report confirms or corrects it.
 
-    def test_confirming_credits_the_typed_amount(self):
+    def test_unreadable_amount_is_credited_marked(self):
         self._login(self.seller)
         result = self._unreadable()
-        answer = self._post("/comprobantes/%d/acreditar" % result["id"], {
-            "importe": result["amount_text"], "cliente_id": str(result["partner_id"]),
-            "confirmado_importe": "1"})
-        self.assertTrue(answer["credited"], answer)
-        card = self._card(self._msg(result))
+        self.assertEqual(result["credit"], "acreditado", result)
+        self.assertNotIn("confirm_amount", result)
+        msg = self._msg(result)
+        self.assertEqual(msg.distri_receipt_state, "matched")
+        card = self._card(msg)
         self.assertEqual(card.state, "confirmed")
-        self.assertEqual(card.payment_id.amount, 1432750)
-        self.assertEqual(card.credited_by_id, self.seller, "who confirmed")
+        self.assertEqual(card.payment_id.amount, 1432750, "the typed amount")
+        self.assertIn("no se leyó", card.credit_mark)
+
+    def test_marked_credit_keeps_who_and_why(self):
+        self._login(self.seller)
+        result = self._unreadable()
+        card = self._card(self._msg(result))
+        self.assertEqual(card.credited_by_id, self.seller)
         note = " ".join(card.message_ids.mapped("body"))
         self.assertIn("Acreditado por %s" % self.seller.name, note)
-        self.assertIn("No se pudo leer el importe del comprobante", note)
+        self.assertIn("Marcado para revisar", note)
         # the uploader still undoes it the same day
         self.assertEqual(self._msg(result).with_user(self.seller)
                          ._distri_upload_manage_problem(self.seller), "")
 
-    def test_correcting_credits_the_corrected_amount(self):
+    def test_credited_receipt_is_not_credited_again_from_the_page(self):
         self._login(self.seller)
         result = self._unreadable()
         answer = self._post("/comprobantes/%d/acreditar" % result["id"], {
-            "importe": "1.423.750", "cliente_id": str(result["partner_id"]),
+            "importe": "1.423.750", "cliente_id": str(self.partner.id),
             "confirmado_importe": "1"})
-        self.assertTrue(answer["credited"], answer)
+        self.assertFalse(answer["credited"])
         card = self._card(self._msg(result))
-        self.assertEqual(card.payment_id.amount, 1423750)
-        self.assertEqual(self._msg(result).distri_amount, 1423750)
+        self.assertEqual(card.payment_id.amount, 1432750)
 
-    def test_differs_asks_too(self):
+    def test_differs_is_credited_marked(self):
         self._login(self.seller)
         differs = self._upload_one(*self._file(), typed="18500", read=15800)
-        self.assertEqual(differs["confirm_amount"],
-                         "El importe que cargaste ($ 18.500) no es el que leí en el comprobante "
-                         "($ 15.800). ¿Confirmás $ 18.500 para Almacén Acreditar V129100?")
-        # a doubtful reading the uploader typed the same: credited at once
+        self.assertEqual(differs["credit"], "acreditado", differs)
+        self.assertIn("se leyó $ 15.800", self._card(self._msg(differs)).credit_mark)
+        # a doubtful reading the uploader typed the same: credited, nothing to mark
         doubtful = self._upload_one(*self._file(), typed="16200", read=16200,
                                     confidence=CONFIDENCE_LOW)
         self.assertEqual(doubtful["credit"], "acreditado", doubtful)
 
-    def test_other_warnings_still_need_their_own_confirmation(self):
+    def test_every_warning_is_a_mark(self):
         self._login(self.seller)
-        # unreadable and the customer left $ 150.000 in favor: two warnings
+        # unreadable and the customer left $ 150.000 in favor: two marks
         self.env["ir.config_parameter"].sudo().set_param(PARAM_CREDIT_WARNING, "100000")
         result = self._unreadable(typed="150000")
-        self.assertEqual(result["credit"], "aviso")
-        self.assertNotIn("confirm_amount", result, "not only the amount")
-        self.assertTrue(any("a favor" in w for w in result["warnings"]))
-        answer = self._post("/comprobantes/%d/acreditar" % result["id"], {
-            "importe": result["amount_text"], "cliente_id": str(result["partner_id"]),
-            "confirmado_importe": "1"})
-        self.assertFalse(answer["credited"])
-        self.assertTrue(any("a favor" in w for w in answer["warnings"]))
-        self.assertEqual(self._card(self._msg(result)).state, "draft")
-        # «Acreditar igual» confirms them all, as before
-        answer = self._post("/comprobantes/%d/acreditar" % result["id"], {
-            "importe": result["amount_text"], "cliente_id": str(result["partner_id"]),
-            "confirmado": "1"})
-        self.assertTrue(answer["credited"], answer)
+        self.assertEqual(result["credit"], "acreditado", result)
+        mark = self._card(self._msg(result)).credit_mark
+        self.assertIn("a favor", mark)
+        self.assertIn("no se leyó", mark)
 
 
 @tagged("post_install", "-at_install", "distri_v129_100")

@@ -48,9 +48,14 @@ class TestV12939Deposito(_DepotBase):
         promise = self._promise(order)
         self.assertTrue(promise.distri_user_charge, "marked whatever the answer")
         self.assertEqual(promise.state, "fulfilled", "the upload resolved it, as before")
-        before = self._ledger()
-        # administración rejects the file: the item reopens, still marked
+        # 19.0.1.129.119 (owner, 14/12): credited at once; administración
+        # undoes the credit and rejects the file: the item reopens, still marked
         msg = self._receipts(order)
+        card = self.env["distri.mp.collection"].sudo().search([("receipt_id", "=", msg.id),
+                                                               ("kind", "=", "verify")])
+        self.assertEqual(card.state, "confirmed")
+        card.action_undo()
+        before = self._ledger()
         msg.action_distri_dismiss_receipt()
         self.assertIn(promise.state, ("open", "overdue"))
         self.assertTrue(promise.distri_user_charge)

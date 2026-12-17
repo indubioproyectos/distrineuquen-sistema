@@ -207,8 +207,11 @@ class TestV129Auditoria(CreditMixin, RepartoMixin, AccountTestInvoicingCommon):
         other = self._credited(35000, operation="129000000041")
         missing = self._credited(36000, operation="129000000042")
         self._report(("129000000041", fields.Datetime.now() - timedelta(minutes=1), 35500, ""))
-        self.assertEqual(other.audit_state, "diferencia")
-        self.assertTrue(self._anomalies("diferencia", card_id=other))
+        # 19.0.1.129.119 (owner, 14/12): the same operation corrects the
+        # credited amount to the report's: verified, no «diferencia»
+        self.assertEqual(other.audit_state, "verificado")
+        self.assertEqual(other.payment_id.amount, 35500)
+        self.assertFalse(self._anomalies("diferencia", card_id=other))
         self.assertEqual(missing.audit_state, "sin_transferencia")
         anomaly = self._anomalies("sin_transferencia", card_id=missing)
         self.assertEqual(anomaly.credited_by_id, self.seller)

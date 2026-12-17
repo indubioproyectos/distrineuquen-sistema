@@ -452,7 +452,9 @@ class TestV12928RepartoV2(V12928Mixin, AccountTestInvoicingCommon):
         self.assertTrue(all(out["claimsList"].values()), out["claimsList"])
         self.assertTrue(out["blockWording"])
         self.assertTrue(all(out["claims"].values()), out["claims"])
-        self.assertEqual(out["claimPhoto"], {"route": 55, "stop": 501, "amount": 25000})
+        # 19.0.1.129.119 (owner, 14/12): never the whole debt as the
+        # receipt's amount; empty (read from the photo) unless typed
+        self.assertEqual(out["claimPhoto"], {"route": 55, "stop": 501, "amount": 0})
         # 19.0.1.129.82 (owner, 30/11): «Rutas anteriores» in the header of
         # every main screen (flag off and on), «Necesita conexión» offline,
         # not in a visit, nor under «Más opciones», nor in the footer

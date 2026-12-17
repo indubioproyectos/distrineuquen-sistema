@@ -216,7 +216,9 @@ class TestDepositoSubirAcreditar(RepartoMixin, AccountTestInvoicingHttpCommon):
         self.assertTrue(case.message_ids.filtered(
             lambda m: DEPOT_CHARGE_CLOSED % (self.admin.name, order.name) in (m.body or "")))
 
-    def test_warning_stays_pending_with_the_warning(self):
+    def test_warning_is_credited_and_marked(self):
+        """19.0.1.129.119 (owner, 14/12): a warning no longer keeps the
+        receipt pending: credited, marked for review."""
         order, invoice = self._packed_and_invoiced()
         payments = self._payments()
         self.authenticate(self.admin.login, self.admin.login)
@@ -224,14 +226,14 @@ class TestDepositoSubirAcreditar(RepartoMixin, AccountTestInvoicingHttpCommon):
             res = self._deliver(order, [_png()], amount="150380")
         self.assertTrue(res.json()["ok"], res.text)
         text = self._message(res)
-        self.assertIn("Subido, falta confirmar antes de acreditar $ 150.380", text)
-        self.assertIn("¿Acreditar igual?", text)
-        self.assertIn(DEPOT_CONFIRM_HINT, text)
+        self.assertIn("Acreditado: $ 150.380", text)
+        self.assertIn("Queda marcado para revisar", text)
+        self.assertIn("a favor", text)
         msg = self._receipts(order)
-        self.assertEqual(msg.distri_receipt_state, "pending")
-        self.assertEqual(self._card(msg).state, "draft", "still there for «Acreditar igual»")
-        self.assertEqual(self._payments(), payments)
-        self.assertEqual(invoice.amount_residual, 380)
+        self.assertEqual(self._card(msg).state, "confirmed")
+        self.assertIn("a favor", self._card(msg).credit_mark)
+        self.assertEqual(len(self._payments()), len(payments) + 1)
+        self.assertIn(invoice.payment_state, ("paid", "in_payment"))
 
     def test_no_double_credit(self):
         order, invoice = self._packed_and_invoiced()

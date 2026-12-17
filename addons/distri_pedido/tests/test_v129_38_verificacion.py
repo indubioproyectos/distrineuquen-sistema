@@ -235,8 +235,10 @@ class TestV12938Board(BoardMixin, RepartoMixin, AccountTestInvoicingCommon):
         _flag(self.env)
         before = _ledger(self.env)
         _op, amount = self._next()
-        self._upload(self.denis, partner=self.partner, amount=amount, credit=False)
-        self._upload(self.gonzalo, partner=self.partner, amount=amount + 1, credit=False)
+        # 19.0.1.129.119: an upload with a customer is credited at once;
+        # receipts still pending are the case of this list
+        self._receipt(amount, user=self.denis)
+        self._receipt(amount + 1, user=self.gonzalo)
         self._pending_receipt(self.other, 1234.0, timestamp=fields.Datetime.now())
         data = self.Board._distri_v2_uploads(days=1)
         groups = {g["who"]: g for g in data["groups"]}

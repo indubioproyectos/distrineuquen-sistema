@@ -34,7 +34,7 @@ from odoo.tests import HttpCase, new_test_user, tagged
 
 from odoo.addons.account.tests.common import AccountTestInvoicingCommon
 from odoo.addons.distri_pedido.models.acreditar import (
-    CREDIT_NOTICE, CREDIT_REMINDER, PARAM_CREDIT_WARNING, PARAM_DRIVER_RULE, CreditWarning,
+    CREDIT_NOTICE, CREDIT_REMINDER, PARAM_CREDIT_WARNING, PARAM_DRIVER_RULE,
     can_approve, can_credit,
 )
 from odoo.addons.distri_pedido.models.cobros import COLUMNS
@@ -266,28 +266,27 @@ class TestV126Acreditar(CreditMixin, RepartoMixin, AccountTestInvoicingCommon):
 
     def test_credit_balance_warning_and_threshold(self):
         msg = self._receipt(150000)
-        with self.assertRaises(CreditWarning) as caught:
-            self._credit(msg)
-        self.assertIn("El cliente va a quedar con $ 150.000 a favor. ¿Acreditar igual?",
-                      caught.exception.warnings)
-        self.assertEqual(self._card(msg).state, "draft")
-        self._credit(msg, confirmed=True)
-        self.assertEqual(self._card(msg).state, "confirmed", "approved anyway: no cap")
+        _errors, warnings = self._card(msg)._distri_credit_review(self.partner, 150000)
+        self.assertIn("El cliente va a quedar con $ 150.000 a favor. ¿Acreditar igual?", warnings)
+        # 19.0.1.129.119: credited anyway, marked
+        self._credit(msg)
+        self.assertEqual(self._card(msg).state, "confirmed", "no cap")
+        self.assertIn("a favor", self._card(msg).credit_mark)
         self.env["ir.config_parameter"].sudo().set_param(PARAM_CREDIT_WARNING, "500000")
         msg = self._receipt(200000, partner=self.other_partner)
         self._credit(msg)
         self.assertEqual(self._card(msg).state, "confirmed", "under the threshold")
 
     def test_amount_not_read_or_different_needs_confirmation(self):
+        # 19.0.1.129.119: credited, marked «importe a verificar»
         unread = self._receipt(0, read=0)
-        with self.assertRaisesRegex(CreditWarning, "No se pudo leer el importe"):
-            self._credit(unread, amount=4500)
-        self._credit(unread, amount=4500, confirmed=True)
+        self._credit(unread, amount=4500)
         self.assertEqual(self._card(unread).amount, 4500)
         self.assertEqual(unread.distri_amount, 4500)
+        self.assertIn("no se leyó", self._card(unread).credit_mark)
         other = self._receipt(7000)
-        with self.assertRaisesRegex(CreditWarning, "no es el leído"):
-            self._credit(other, amount=7700)
+        self._credit(other, amount=7700)
+        self.assertIn("se leyó $ 7.000", self._card(other).credit_mark)
 
     def test_operation_already_credited_is_refused(self):
         first = self._receipt(9000, operation="126000000011")
@@ -314,14 +313,13 @@ class TestV126Acreditar(CreditMixin, RepartoMixin, AccountTestInvoicingCommon):
             self._credit(msg)
 
     def test_old_receipt_needs_an_approver(self):
+        """19.0.1.129.119 (owner, 14/12): no longer: anyone who credits
+        credits it, marked with its date."""
         msg = self._receipt(9400, when=fields.Datetime.now() - timedelta(days=5))
-        with self.assertRaisesRegex(UserError, "más viejo que ayer"):
-            self._credit(msg, user=self.seller)
-        with self.assertRaisesRegex(CreditWarning, "más viejo que ayer"):
-            self._credit(msg, user=self.admin_user)
-        payment = self._credit(msg, user=self.admin_user, confirmed=True)
+        payment = self._credit(msg, user=self.seller)
         self.assertEqual(payment.date, _local(fields.Datetime.now() - timedelta(days=5)).date(),
                          "dated on the receipt's day")
+        self.assertIn("Comprobante del", self._card(msg).credit_mark)
 
     def test_undo_cancels_the_payment(self):
         msg = self._receipt(9500)
@@ -360,8 +358,8 @@ class TestV126Acreditar(CreditMixin, RepartoMixin, AccountTestInvoicingCommon):
             "amount": 12345, "journal_id": bank.id, "date": fields.Date.today()})
         manual.action_post()
         msg = self._receipt(12345)
-        with self.assertRaisesRegex(CreditWarning, "cargado a mano"):
-            self._credit(msg)
+        _errors, warnings = self._card(msg)._distri_credit_review(self.partner, 12345)
+        self.assertTrue(any("cargado a mano" in w for w in warnings))
         # the v124 guard: an income of the report ties to the manual payment
         income = self.Collection.sudo().create({
             "source_id": "126999000001", "date": fields.Datetime.now(), "amount": 12345,
@@ -447,17 +445,17 @@ class TestV126Acreditar(CreditMixin, RepartoMixin, AccountTestInvoicingCommon):
         self.assertEqual(self._card(second).audit_state, "pendiente")
 
     def test_report_other_amount_goes_to_review(self):
+        """19.0.1.129.119 (owner, 14/12): the same operation with another
+        amount corrects the credited payment to the report's amount."""
         msg = self._receipt(34000, operation="126000000061")
         payment = self._credit(msg)
         self._report(("126000000061", fields.Datetime.now() - timedelta(minutes=4), 34500, ""))
         income = self._income("126000000061")
-        self.assertEqual(income.state, "draft")
-        self.assertEqual(income.column, "review")
-        with self.assertRaises(UserError):
-            income.action_confirm()
+        self.assertEqual(income.state, "confirmed")
+        self.assertEqual(income.payment_id, payment)
+        self.assertEqual(payment.amount, 34500)
         self.assertEqual(self._mp_payments(), payment)
-        # 19.0.1.129.0: the audit marks the other amount «diferencia»
-        self.assertEqual(self._card(msg).audit_state, "diferencia")
+        self.assertEqual(self._card(msg).audit_state, "verificado")
 
     def test_income_already_in_the_report_refuses_crediting(self):
         when = fields.Datetime.now() - timedelta(minutes=30)
@@ -512,12 +510,13 @@ class TestV126Acreditar(CreditMixin, RepartoMixin, AccountTestInvoicingCommon):
         self.assertEqual(card.state, "confirmed")
         self.assertEqual(card.credited_by_id, self.driver)
         self.assertEqual(card.audit_state, "pendiente")
-        # a reading that differs waits in «Para acreditar» for anyone who credits
+        # 19.0.1.129.119: a reading that differs is credited too (the sure
+        # reading), marked «importe a verificar»
         other = self._app_receipt(8100, 8900, partner=self.other_partner)
         card = self._card(other)
-        self.assertEqual(card.state, "draft")
-        self.assertEqual(card.column, "verify")
-        self.assertTrue(card.with_user(self.seller).sudo()._distri_user_can_credit(self.seller))
+        self.assertEqual(card.state, "confirmed")
+        self.assertEqual(card.amount, 8900)
+        self.assertIn("Importe a verificar", card.credit_mark)
 
     def test_driver_rule_rendicion(self):
         self.env["ir.config_parameter"].sudo().set_param(PARAM_DRIVER_RULE, "rendicion")
@@ -600,12 +599,10 @@ class TestV126AcreditarPaginas(CreditMixin, HttpCase):
         csrf = CSRF.search(page.text).group(1)
         data = {"csrf_token": csrf, "importe": "250.000", "cliente_id": str(self.partner.id)}
         res = self.url_open("/comprobantes/%d/acreditar" % msg.id, data=data)
-        self.assertIn("a favor", res.text)
-        self.assertIn("Acreditar igual", res.text)
-        self.assertEqual(self._card(msg).state, "draft")
-        res = self.url_open("/comprobantes/%d/acreditar" % msg.id,
-                            data=dict(data, confirmado="1"))
+        # 19.0.1.129.119: credited at once, the balance in favor is a mark
         self.assertEqual(self._card(msg).state, "confirmed")
+        self.assertIn("a favor", res.text)
+        self.assertIn("a favor", self._card(msg).credit_mark)
 
     def test_tablero_notice(self):
         self.authenticate("admin", "admin")

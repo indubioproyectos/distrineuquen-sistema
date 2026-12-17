@@ -194,7 +194,11 @@ class TestV12937Comprobantes(RepartoMixin, AccountTestInvoicingHttpCommon):
         self.assertEqual(len(msg), 1)
         self.assertEqual(msg.distri_partner_id, self.partner)
         self.assertEqual(msg.distri_forwarded_by_id, self.admin, "staff upload: «Para revisar»")
-        self.assertEqual(msg.distri_receipt_state, "pending")
+        # 19.0.1.129.119 (owner, 14/12): credited at once with the typed
+        # amount, marked when the photo's amount was not read
+        self.assertEqual(msg.distri_receipt_state, "matched")
+        card = self.env["distri.mp.collection"].sudo().search([("receipt_id", "=", msg.id)])
+        self.assertEqual((card.state, card.payment_id.amount), ("confirmed", 380))
         self.assertEqual(msg.distri_amount_typed, 380, "the transfer of the visit, one file")
         self.assertTrue(msg.attachment_id)
         promise = self._promise(order)
@@ -202,7 +206,7 @@ class TestV12937Comprobantes(RepartoMixin, AccountTestInvoicingHttpCommon):
         self.assertEqual(promise.receipt_id, msg)
         # 19.0.1.129.39: marked whatever the answer (a rejected photo expires)
         self.assertTrue(promise.distri_user_charge)
-        self.assertEqual(self._ledger(), before, "nothing credited, no balance moved")
+        self.assertNotEqual(self._ledger(), before, "19.0.1.129.119: credited")
         self.assertFalse(stop.route_id.payment_ids)
 
     def test_depot_delivery_with_several_receipts(self):
@@ -333,7 +337,8 @@ class TestV12937Comprobantes(RepartoMixin, AccountTestInvoicingHttpCommon):
         self.assertEqual(self._receipts(order).distri_amount_typed, 380)
         self.assertFalse(promise.charge_case_id)
         self.assertEqual(self.Promise._distri_user_summary(self.admin), (0, 0.0))
-        self.assertEqual(self._ledger(), before)
+        # 19.0.1.129.119 (owner, 14/12): credited at once, the debt goes down
+        self.assertEqual(self._ledger()[1], before[1] - 380)
 
     def test_late_receipt_closes_the_charge_like_a_drivers(self):
         """reparto_v2's rule: a receipt after the deadline closes the charge,

@@ -136,7 +136,10 @@ class TestV1261Subir(UploadMixin, AccountTestInvoicingCommon):
         [result] = self._upload(self.seller, partner=self.partner, amount=30000)
         msg = self._msg(result)
         self.assertEqual(result["credit"], "acreditado", result["message"])
-        self.assertEqual(result["message"], "Acreditado: $ 30.000 a Almacén Prueba Subir V1261.")
+        # 19.0.1.129.119: no debt, the balance in favor is a review mark
+        self.assertTrue(result["message"].startswith(
+            "Acreditado: $ 30.000 a Almacén Prueba Subir V1261."), result["message"])
+        self.assertIn("a favor", result["message"])
         card = self._card(msg)
         self.assertEqual(card.state, "confirmed")
         self.assertEqual(card.credited_by_id, self.seller)
@@ -147,16 +150,13 @@ class TestV1261Subir(UploadMixin, AccountTestInvoicingCommon):
     def test_big_credit_warning_then_confirm_without_uploading_again(self):
         uploads = self.Message.sudo().search_count([("distri_upload", "=", True)])
         [result] = self._upload(self.seller, partner=self.partner, amount=150000)
-        self.assertEqual(result["credit"], "aviso")
-        self.assertIn("El cliente va a quedar con $ 150.000 a favor. ¿Acreditar igual?",
-                      result["warnings"])
+        # 19.0.1.129.119 (owner, 14/12): credited at once, marked
+        self.assertEqual(result["credit"], "acreditado", result["message"])
+        self.assertIn("El cliente queda con $ 150.000 a favor", result["message"])
         msg = self._msg(result)
         card = self._card(msg)
-        self.assertEqual(card.state, "draft", "uploaded, pending")
-        done = msg.with_user(self.seller)._distri_upload_credit_now(
-            self.partner, amount=150000, confirmed=True)
-        self.assertEqual(done["credit"], "acreditado", done["message"])
         self.assertEqual(card.state, "confirmed")
+        self.assertIn("a favor", card.credit_mark)
         self.assertEqual(self.Message.sudo().search_count([("distri_upload", "=", True)]),
                          uploads + 1, "one upload only")
 
@@ -209,8 +209,9 @@ class TestV1261Subir(UploadMixin, AccountTestInvoicingCommon):
     # ------------------------------------------------------------ cancel
 
     def test_cancel_before_credit(self):
-        [result] = self._upload(self.seller, partner=self.partner, amount=6100, credit=False)
-        msg = self._msg(result)
+        # 19.0.1.129.119: an upload with a customer is credited at once; a
+        # receipt still pending is the case of before
+        msg = self._receipt(6100, user=self.seller)
         attachment = msg.attachment_id
         text = msg.with_user(self.seller)._distri_upload_cancel("Lo subí dos veces")
         self.assertEqual(text, "Comprobante cancelado.")
@@ -303,10 +304,8 @@ class TestV1261Subir(UploadMixin, AccountTestInvoicingCommon):
             self._msg(other).with_user(self.seller)._distri_upload_replace(name, raw)
 
     def test_rotate_rereads(self):
-        [result] = self._upload(self.seller, partner=self.partner, amount=7300, credit=False)
-        msg = self._msg(result)
-        with self._read_as(7000):
-            msg._distri_read_now()
+        # 19.0.1.129.119: a pending upload (a credited one is not turned)
+        msg = self._receipt(7300, user=self.seller, read=7000)
         self.assertEqual(msg.distri_read_amount, 7000)
         before = msg.attachment_id.raw
         with self._read_as(7300):
@@ -372,7 +371,8 @@ class TestV1261SubirPaginas(UploadMixin, HttpCase):
         self.assertEqual(res.status_code, 200, res.text[:300])
         [result] = res.json()["results"]
         self.assertEqual(result["credit"], "acreditado", result["message"])
-        self.assertEqual(result["message"], "Acreditado: $ 12.500 a Almacén Prueba V1261 Web.")
+        self.assertTrue(result["message"].startswith(
+            "Acreditado: $ 12.500 a Almacén Prueba V1261 Web."), result["message"])
         msg = self.env["distri.whatsapp.message"].sudo().browse(result["id"])
         self.assertEqual(self._card(msg).state, "confirmed")
         row = [u for u in res.json()["uploads"] if u["id"] == msg.id][0]
@@ -386,14 +386,11 @@ class TestV1261SubirPaginas(UploadMixin, HttpCase):
                 "csrf_token": csrf, "acreditar": "1", "importes": "260.000",
                 "cliente_id": self.partner.id}, files=[("archivos", (name, raw, "image/png"))])
         [result] = res.json()["results"]
-        self.assertEqual(result["credit"], "aviso")
+        # 19.0.1.129.119: nothing to confirm any more, credited and marked
+        self.assertEqual(result["credit"], "acreditado", result["message"])
         msg = self.env["distri.whatsapp.message"].sudo().browse(result["id"])
-        res = self.url_open("/comprobantes/%d/acreditar" % msg.id, headers=FETCH, data={
-            "csrf_token": csrf, "importe": result["amount_text"],
-            "cliente_id": result["partner_id"], "confirmado": "1"})
-        self.assertEqual(res.status_code, 200, res.text[:300])
-        self.assertTrue(res.json()["credited"], res.json())
         self.assertEqual(self._card(msg).state, "confirmed")
+        self.assertIn("a favor", self._card(msg).credit_mark)
 
     def test_not_in_system_and_cancel_from_the_page(self):
         _page, csrf = self._page()
