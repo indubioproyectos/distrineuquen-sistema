@@ -435,8 +435,12 @@ class Comprobantes(http.Controller):
             return self._credit_answer(msg, parent, credit=form, credit_warnings=exc.warnings)
         except (UserError, AccessError) as exc:
             return self._credit_answer(msg, parent, credit_error=_error_text(exc))
-        return self._credit_answer(msg, parent, credit_done="Acreditado: %s a %s (pago %s)." % (
-            _money(amount), partner.name, payment.name))
+        done = "Acreditado: %s a %s (pago %s)." % (_money(amount), partner.name, payment.name)
+        marks = (request.env["distri.mp.collection"].sudo().browse(card.id).credit_mark or "")
+        if marks:
+            # 19.0.1.129.119: credited anyway, what to review
+            done += " Queda marcado para revisar: %s." % "; ".join(marks.splitlines())
+        return self._credit_answer(msg, parent, credit_done=done)
 
     @http.route("/comprobantes/repetido/<int:attempt_id>/acreditar", type="http", auth="user",
                 methods=["POST"], sitemap=False)
