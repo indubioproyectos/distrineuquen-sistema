@@ -259,6 +259,13 @@ class WhatsappMessageStaffUpload(models.Model):
         may_credit = can_credit(self.env.user)
         for result in results:
             result.setdefault("credit", "")
+            if result["status"] == "repetido" and may_credit:
+                # 19.0.1.129.119: the receipt already there and still pending
+                # is credited from the notice («Acreditar»)
+                offer = self.browse(result["id"])._distri_duplicate_offer(
+                    result.get("attempt_id"), partner)
+                if offer:
+                    result["credit_offer"] = offer
             if result["status"] != "nuevo":
                 continue
             msg = self.browse(result["id"])
@@ -323,6 +330,60 @@ class WhatsappMessageStaffUpload(models.Model):
             return {"credit": "acreditado", "marks": marks,
                     "message": CREDITED_MARKED % (_money(amount), partner.name, "; ".join(marks))}
         return {"credit": "acreditado", "message": CREDITED % (_money(amount), partner.name)}
+
+    def _distri_duplicate_offer(self, attempt_id, partner=None):
+        """19.0.1.129.119 (owner, 14/12/2026): «Ya estaba cargado» of a
+        receipt still pending that `self.env.user` may credit: {url, amount,
+        amount_text, partner_name} of the «Acreditar» button, else None. The
+        url names the refused attempt (`distri.receipt.upload.attempt`) of
+        this user: holding the same file is what lets him credit it."""
+        self.ensure_one()
+        user = self.env.user
+        msg = self.sudo()
+        if not (attempt_id and can_credit(user) and msg._distri_credit_card(user)):
+            return None
+        target = msg.distri_partner_id.commercial_partner_id or (
+            partner.commercial_partner_id if partner else partner)
+        amount = msg._distri_duplicate_amount(attempt_id)
+        return {
+            "url": "/comprobantes/repetido/%d/acreditar" % attempt_id,
+            "amount": amount,
+            "amount_text": ("%.2f" % amount).replace(".", ",") if amount else "",
+            "partner_id": target.id if target else "",
+            "partner_name": target.name if target else "",
+        }
+
+    def _distri_duplicate_amount(self, attempt_id=None):
+        """The amount of a pending receipt credited from the duplicate
+        notice: typed, else read with confidence, else the receipt's, else
+        what was typed on the refused attempt."""
+        msg = self.sudo()
+        read = msg.distri_read_amount if msg.distri_amount_confidence == CONFIDENCE_HIGH else 0
+        amount = msg.distri_amount_typed or read or msg.distri_amount
+        if not amount and attempt_id:
+            amount = self.env["distri.receipt.upload.attempt"].sudo().browse(
+                attempt_id).exists().amount_typed
+        return amount or 0.0
+
+    def _distri_duplicate_credit(self, attempt, partner=None, amount=None):
+        """«Acreditar» on the duplicate notice: `attempt` is the refused
+        upload of the same file by `self.env.user`. Credits the pending
+        receipt like the upload does (`_distri_upload_credit_now`). Returns
+        its result."""
+        self.ensure_one()
+        user = self.env.user
+        attempt = attempt.sudo()
+        if not attempt or attempt.user_id != user or attempt.message_id != self.sudo():
+            raise UserError("Ese aviso no es tuyo: subí el comprobante de nuevo.")
+        if not can_credit(user):
+            raise UserError(NO_CREDIT_RIGHT)
+        msg = self.sudo()
+        target = msg.distri_partner_id.commercial_partner_id or (
+            partner.commercial_partner_id if partner else self.env["res.partner"])
+        if not target:
+            raise UserError(CUSTOMER_MISSING)
+        amount = amount or msg._distri_duplicate_amount(attempt.id)
+        return self._distri_upload_credit_now(target, amount=amount or None)
 
     # ------------------------------------------------------------ manage an upload
 

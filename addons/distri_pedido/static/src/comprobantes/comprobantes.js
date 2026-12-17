@@ -702,7 +702,8 @@
         if (repeated.length && v101) { parts.push('No se cargó de nuevo: queda en la lista para que lo revises'); }
         if (bad.length) { parts.push(bad.map(function (x) { return x.name + ': ' + x.message; }).join(' · ')); }
         if (v126) { paintResults(results); }
-        DN.toast(parts.join('. ') + '.', bad.length || (repeated.length && !fresh && !own) ? 'err' : 'ok');
+        // 19.0.1.129.119: «ya estaba cargado» is a notice (amber), not an error
+        DN.toast(parts.join('. ') + '.', bad.length ? 'err' : (repeated.length && !fresh && !own) ? 'warn' : 'ok');
         files.forEach(function (item) { if (item.url) { URL.revokeObjectURL(item.url); } });
         files = [];
         sugs = [];
@@ -788,7 +789,7 @@
         if (seen) { parts.push(seen === 1 ? '1 ya estaba cargado' : seen + ' ya estaban cargados'); }
         if (bad.length) { parts.push(bad.length === 1 ? '1 con problemas: ' + bad[0].name : bad.length + ' con problemas'); }
         paintResults(all.filter(function (x) { return x.status !== 'falla'; }));
-        DN.toast((parts.join('. ') || 'Nada subido') + '.', bad.length || !fresh ? 'err' : 'ok');
+        DN.toast((parts.join('. ') || 'Nada subido') + '.', bad.length || !(fresh || seen) ? 'err' : !fresh ? 'warn' : 'ok');
         // what got an answer leaves the list; a failed request stays to try again
         files = files.filter(function (item) {
           var keep = item.state === 'error' && !item.problem && batch.indexOf(item) !== -1 &&
@@ -875,10 +876,19 @@
         DN.fail(e);
       });
     }
+    // 19.0.1.129.119: «Ya estaba cargado» of a receipt still pending: «Acreditar»
+    function duplicateBlock(r) {
+      var o = r.credit_offer;
+      var what = (o.amount ? money(o.amount) : '') + (o.partner_name ? ' a ' + o.partner_name : '');
+      return '<div class="comp-r__confirm comp-r__dup"><p class="comp-muted">Sigue pendiente: podés acreditarlo ahora.</p>' +
+        '<button type="button" class="dn-btn" data-comp-dup="' + DN.h(o.url) + '" data-importe="' + DN.h(o.amount_text || '') +
+        '" data-cliente="' + DN.h(String(o.partner_id || '')) + '">Acreditar' + (what ? ' ' + DN.h(what) : '') + '</button></div>';
+    }
     function paintResults(results) {
       if (!resultsBox) { return; }
       resultsBox.innerHTML = results.map(function (r) {
         var confirm = '';
+        if (r.status === 'repetido' && r.credit_offer) { confirm = duplicateBlock(r); }
         if (r.credit === 'aviso' && r.confirm_amount) {
           confirm = askBlock(r);
         } else if (r.credit === 'aviso') {
@@ -918,6 +928,22 @@
           }
           input.setAttribute('aria-invalid', 'false');
           creditAsked(ask, input.value.trim(), ev.target.closest('[data-comp-fix-go]'));
+          return;
+        }
+        var dup = ev.target.closest('[data-comp-dup]');
+        if (dup) {
+          ev.preventDefault();
+          dup.disabled = true;
+          DN.api(dup.getAttribute('data-comp-dup'), {body: {
+            csrf_token: DN.$('[name=csrf_token]', form).value, importe: dup.getAttribute('data-importe'),
+            cliente_id: dup.getAttribute('data-cliente')}}).then(function (r) {
+            var li = dup.closest('li');
+            li.querySelector('[data-comp-msg]').textContent = r.message || '';
+            li.className = 'comp-r comp-r--repetido comp-r--c-' + (r.credited ? 'acreditado' : 'pendiente');
+            dup.closest('.comp-r__dup').remove();
+            DN.toast(r.message || 'Listo.', r.credited ? 'ok' : 'err');
+            if (r.uploads) { paintUploads(r.uploads, r.attempts); }
+          }, function (e) { dup.disabled = false; DN.fail(e); });
           return;
         }
         var btn = ev.target.closest('[data-comp-confirm]');

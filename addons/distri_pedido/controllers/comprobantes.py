@@ -438,6 +438,37 @@ class Comprobantes(http.Controller):
         return self._credit_answer(msg, parent, credit_done="Acreditado: %s a %s (pago %s)." % (
             _money(amount), partner.name, payment.name))
 
+    @http.route("/comprobantes/repetido/<int:attempt_id>/acreditar", type="http", auth="user",
+                methods=["POST"], sitemap=False)
+    def credit_duplicate(self, attempt_id, cliente_id="", importe="", **kw):
+        """19.0.1.129.119 (owner, 14/12/2026): «Acreditar» on the amber
+        «Ya estaba cargado» notice. Only the user whose upload of the same
+        file was refused (his attempt) credits the receipt still pending."""
+        user = self._check()
+        attempt = request.env["distri.receipt.upload.attempt"].sudo().browse(attempt_id).exists()
+        if not attempt or attempt.user_id != user or not attempt.message_id:
+            raise NotFound()
+        msg = request.env["distri.whatsapp.message"].browse(attempt.message_id.id)
+        try:
+            amount = request.env["distri.cash.collection"]._cash_amount(importe) \
+                if str(importe or "").strip() else None
+            with request.env.cr.savepoint():
+                result = msg._distri_duplicate_credit(attempt, partner=self._partner(cliente_id),
+                                                      amount=amount)
+        except (UserError, AccessError) as exc:
+            result = {"credit": "pendiente", "message": _error_text(exc)}
+        credited = result.get("credit") == "acreditado"
+        if not self._by_fetch():
+            if msg.sudo()._distri_upload_visible_to(user):
+                return self._view_page(msg.sudo(), "/comprobantes", **(
+                    {"credit_done": result["message"]} if credited
+                    else {"credit_error": result.get("message") or ""}))
+            return self._render({"results": [dict(result, name=attempt.file_name or "",
+                                                  status="repetido", id=msg.id)]})
+        uploads, attempts = self._today(user)
+        return self._json({"ok": True, "credited": credited, "message": result.get("message", ""),
+                           "uploads": uploads, "attempts": attempts})
+
     def _credit_answer(self, msg, parent, **values):
         """«Ver comprobante» again, or JSON for the upload page's «Acreditar
         igual» (19.0.1.126.1)."""

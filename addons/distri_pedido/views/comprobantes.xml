@@ -252,6 +252,15 @@
         </form>
         <a t-if="r.get('supplier_url')" class="dn-btn comp-r__complete" t-att-href="r['supplier_url']"
            data-dn="down" t-esc="r['supplier_hint']"/>
+        <!-- 19.0.1.129.119: «Ya estaba cargado» of a pending receipt: «Acreditar» -->
+        <form t-if="r['status'] == 'repetido' and r.get('credit_offer')" class="comp-r__confirm comp-r__dup"
+              method="post" t-att-action="r['credit_offer']['url']">
+          <input type="hidden" name="csrf_token" t-att-value="csrf_token"/>
+          <input type="hidden" name="importe" t-att-value="r['credit_offer']['amount_text']"/>
+          <input type="hidden" name="cliente_id" t-att-value="r['credit_offer']['partner_id']"/>
+          <p class="comp-muted">Sigue pendiente: podés acreditarlo ahora.</p>
+          <button type="submit" class="dn-btn">Acreditar</button>
+        </form>
         <a t-if="r['status'] == 'completar'" class="dn-btn comp-r__complete"
            t-att-href="r['url'] + ('?cliente_id=%s' % r['partner_id'] if r.get('partner_id') else '')"
            data-dn="down">Completar y acreditar</a>

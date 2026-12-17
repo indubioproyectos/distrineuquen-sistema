@@ -54,7 +54,11 @@
 .comp-results{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
 .comp-r{padding:10px 12px;border-radius:var(--dn-r);background:var(--dn-card);border:1px solid var(--dn-line)}
 .comp-r--nuevo{border-color:var(--dn-green-text)}
-.comp-r--repetido,.comp-r--error{border-color:var(--dn-red-text);color:var(--dn-red-text)}
+.comp-r--error{border-color:var(--dn-red-text);color:var(--dn-red-text)}
+/* 19.0.1.129.119: «Ya estaba cargado» is a notice, amber, with «Acreditar» when pending */
+.comp-r--repetido{border-color:var(--dn-amber-text)}
+.comp-r--repetido.comp-r--c-acreditado{border-color:var(--dn-green-text)}
+#dn-toast.warn{background:var(--dn-amber-text)}
 
 .comp-list{list-style:none;margin:0;padding:0;background:var(--dn-card);border:1px solid var(--dn-line);border-radius:var(--dn-r)}
 .comp-list:empty{display:none}
