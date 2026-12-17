@@ -2972,3 +2972,57 @@ The map shows only Neuquén capital, where the assignment works (owner,
 15/12/2026): rutas-mapa-neuquen.jpg 1400 px (244 KB), rutas-mapa-neuquen-grande.jpg
 2000 px (544 KB), bigger labels for the phone; the legend drops the other
 cities, which keep their own Thursday / Friday routes.
+
+## 19.0.1.129.119
+
+19.0.1.129.119 (owner, 14/12/2026, «acreditar siempre»; informe  
+proyectos/comprobantes-sin-acreditar-2026-12-14, tasks 1–8): every  
+transfer receipt the staff uploads is credited at once and lowers the  
+balance. What does not add up no longer stops it:
+
+1. models/acreditar.py `_distri_credit`: the warnings of  
+   `_distri_credit_review` (amount not read, doubtful or different from the  
+   typed one, an old date, a possible twin in the report or in «Banco», a  
+   held twin, a customer in doubt, the balance in favor) and the «más viejo  
+   que ayer» error of who is not an approver become the card's  
+   `credit_mark` (new text column, one reason per line; `Warn` carries the  
+   short reason of each warning, `_distri_credit_marks` adds any balance in  
+   favor and a payer's CUIT of another customer). Still blocking: the  
+   operation already credited or authorized, the same image or receipt  
+   already linked or registered, a transfer already in the report, another  
+   destination account, no customer or the generic one, no amount. The  
+   driver's «inmediato» rule credits an amount not read too (the one he  
+   gave). The board wizard and «Cobrar» still ask before crediting. The  
+   board shows «Marcado para revisar» on the card and the form lists the  
+   reasons; «Auditoría de cobros › Acreditados con marca»  
+   (views/acreditar_siempre.xml) lists the marked ones not verified  
+   against the report. ingresos_reporte.py no longer keeps an old receipt  
+   for an approver.
+2. models/subir_v126_1.py `_distri_staff_upload`: whoever may credit  
+   credits what he uploads with a customer, without the page's  
+   «acreditar=1» (a shared photo stayed «subido» on 14/12).
+3. models/acreditar.py `_distri_forwarded_sure` / `_load_rows`: after a  
+   report, a pending «Revisar» income of a staff photo confirms itself when  
+   the receipt has the same operation number, the same amount and customer,  
+   and the payer's CUIT already paid that customer; every guard of a  
+   person's confirmation applies.
+4. `_distri_credit_day`: a date read more than 7 days before the arrival  
+   (or after it), or with a doubtful reading, gives way to the arrival.
+5. static/src/reparto/app5.js «Sacar foto» of «Mis comprobantes a  
+   reclamar» no longer sends the whole debt as the receipt amount: the  
+   driver may type it (empty: read from the photo). models/comprobante_app.py  
+   keeps the driver's amount as `distri_amount_typed`; the claim rows say  
+   when the photo reads another amount (`_distri_amount_note`).
+6. `_tie_hand_verified` / `_distri_fix_credited_amount`: the report's  
+   amount corrects a credited receipt of the same operation (the same  
+   payment posted again with its number, card and receipt amounts, notes);  
+   auditoria.py counts it «verificado».
+7. `_propose`: the customer chosen by who uploaded the receipt wins over  
+   the report's proposal (CUIT, payment link); the income gets a  
+   `conflict_note` and waits in «Revisar».
+8. «Ya estaba cargado» is amber and, for a receipt still pending, offers  
+   «Acreditar» (/comprobantes/repetido/<attempt>/acreditar, only for the  
+   user whose upload of the same file was refused).
+
+New column `credit_mark` (no migration: empty for what was credited  
+before). Tests: test_v129_119_acreditar_siempre.
