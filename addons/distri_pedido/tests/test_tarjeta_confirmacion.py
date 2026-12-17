@@ -13,12 +13,23 @@ from odoo.tools import mute_logger
 
 from odoo.addons.account.tests.common import AccountTestInvoicingCommon
 from odoo.addons.distri_pedido.models.estado_cuenta import _money
+from odoo.addons.distri_pedido.models.factura_directa import DIRECTA_INTERNA
 
 WHEN = datetime(2026, 10, 20, 13, 40)
 
 
 @tagged("post_install", "-at_install", "distri_tarjeta")
 class TestTarjetaConfirmacion(AccountTestInvoicingCommon):
+
+    @classmethod
+    def init_invoice(cls, *args, post=False, **kwargs):
+        """A posted invoice not from an order, posted the way the module's own
+        tools do (DIRECTA_INTERNA): on a production copy «Nueva venta» is on and
+        a hand-made invoice is refused (as in test_v129_94_contactos_busqueda)."""
+        move = super().init_invoice(*args, post=False, **kwargs)
+        if post:
+            move.with_context(**{DIRECTA_INTERNA: True}).action_post()
+        return move
 
     @classmethod
     def setUpClass(cls):

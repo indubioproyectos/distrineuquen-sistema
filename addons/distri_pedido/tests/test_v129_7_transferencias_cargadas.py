@@ -26,6 +26,7 @@ from odoo.tools.safe_eval import safe_eval
 
 from odoo.addons.account.tests.common import AccountTestInvoicingCommon
 from odoo.addons.distri_pedido.models.acreditar import PARAM_DRIVER_RULE
+from odoo.addons.distri_pedido.models.factura_directa import DIRECTA_INTERNA
 from odoo.addons.distri_pedido.models.reparto_cliente import today_ar
 from odoo.addons.distri_pedido.tests.test_reparto import RepartoMixin
 from odoo.addons.distri_pedido.tests.test_v126_acreditar import CreditMixin, _local
@@ -193,7 +194,9 @@ class TestV1297TransferenciasCargadas(CreditMixin, RepartoMixin, AccountTestInvo
                 "name": "mercadería", "quantity": 1, "price_unit": amount,
                 "tax_ids": [Command.clear()]})],
         })
-        invoice.action_post()
+        # not from an order: with distri_pedido.nueva_venta on (production)
+        # only the module's own tools post it (DIRECTA_INTERNA)
+        invoice.with_context(**{DIRECTA_INTERNA: True}).action_post()
         return invoice
 
     # ------------------------------------------------------------ ordering

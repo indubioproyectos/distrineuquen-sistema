@@ -6,6 +6,7 @@ from odoo.tests import new_test_user, tagged
 
 from odoo.addons.account.tests.common import AccountTestInvoicingCommon
 from odoo.addons.distri_pedido.models import semaforo
+from odoo.addons.distri_pedido.models.factura_directa import DIRECTA_INTERNA
 from odoo.addons.distri_pedido.models.revisar import PARAM_ALERTA_ROJOS, RESUMEN_ALERTA
 from odoo.addons.distri_pedido.models.sale_order import SOCIO_SIN_ASIGNAR
 from odoo.addons.distri_pedido.tests.test_reparto import RepartoMixin, _uuid
@@ -169,7 +170,9 @@ class TestRevisar(RepartoMixin, AccountTestInvoicingCommon):
                 "product_id": self.product_a.id, "quantity": 1, "price_unit": 300.0,
                 "tax_ids": [Command.clear()]})],
         })
-        factura.action_post()
+        # not from an order: with distri_pedido.nueva_venta on (production)
+        # only the module's own tools post it (DIRECTA_INTERNA)
+        factura.with_context(**{DIRECTA_INTERNA: True}).action_post()
         self.assertEqual(self._pedido(cliente, precio=50.0).distri_semaforo, "verde")
         self.assertEqual(self._pedido(cliente, precio=70.0).distri_semaforo_motivos,
                          "Importe alto")

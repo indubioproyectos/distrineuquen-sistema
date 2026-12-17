@@ -14,6 +14,7 @@ from odoo.tests import new_test_user, tagged
 
 from odoo.addons.account.tests.common import AccountTestInvoicingCommon
 from odoo.addons.distri_pedido.models.cobros import read_report
+from odoo.addons.distri_pedido.models.factura_directa import DIRECTA_INTERNA
 from odoo.addons.distri_pedido.models.puesta_al_dia import EXPORT_HEADERS, parse_chat
 from odoo.addons.distri_pedido.tests import receipt_images
 from odoo.addons.distri_pedido.tests.test_reparto import RepartoMixin
@@ -207,7 +208,9 @@ class TestPuestaAlDia(RepartoMixin, AccountTestInvoicingCommon):
             "invoice_line_ids": [Command.create({"name": "mercadería", "quantity": 1,
                                                  "price_unit": 8000,
                                                  "tax_ids": [Command.clear()]})]})
-        invoice.action_post()
+        # not from an order: with distri_pedido.nueva_venta on (production)
+        # only the module's own tools post it (DIRECTA_INTERNA)
+        invoice.with_context(**{DIRECTA_INTERNA: True}).action_post()
         self._import([_tech("900000000301", "2026-10-01T10:00:00.000-03:00", 8000,
                             cuit="20999000011"),
                       _tech("900000000302", "2026-10-01T11:00:00.000-03:00", 3000)])

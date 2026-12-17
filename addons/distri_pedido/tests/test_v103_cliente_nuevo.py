@@ -13,6 +13,7 @@ from odoo.addons.distri_pedido.models.cliente_provisorio import (
     PROVISIONAL_LABEL, NewCustomerMatches,
 )
 from odoo.addons.distri_pedido.models.cobro_efectivo import DuplicateCashError, OverDebtWarning
+from odoo.addons.distri_pedido.models.factura_directa import DIRECTA_INTERNA
 from odoo.addons.distri_pedido.tests.test_caja import CajaMixin
 
 CSRF = re.compile(r'name="csrf_token" value="([^"]+)"')
@@ -46,7 +47,9 @@ class TestClienteNuevoModelo(AccountTestInvoicingCommon):
             "invoice_line_ids": [Command.create({"name": "deuda", "quantity": 1,
                                                  "price_unit": amount,
                                                  "tax_ids": [Command.clear()]})]})
-        invoice.action_post()
+        # not from an order: with distri_pedido.nueva_venta on (production)
+        # only the module's own tools post it (DIRECTA_INTERNA)
+        invoice.with_context(**{DIRECTA_INTERNA: True}).action_post()
         return invoice
 
     def _new(self, name="Kiosco Recien Llegado", phone="299 000-4103", amount="300", **kw):

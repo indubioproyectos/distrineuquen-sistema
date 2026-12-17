@@ -34,6 +34,7 @@ from odoo.addons.distri_pedido.models.cobrar_wizard import (
     PARAM_ADMIN_CASHIER_KEEPS_BANK, native_pay_restricted,
 )
 from odoo.addons.distri_pedido.models.cobro_efectivo import OverDebtWarning
+from odoo.addons.distri_pedido.models.factura_directa import DIRECTA_INTERNA
 from odoo.addons.distri_pedido.models.gasto import EXPENSE_ACCOUNTS
 from odoo.addons.distri_pedido.models.ocr_comprobante import (
     CONFIDENCE_HIGH, PARAM_OCR_SECONDS, ocr_deadline, ocr_gave_up, ocr_seconds,
@@ -131,7 +132,9 @@ class TestV128Cobrar(CobrarMixin, CajaMixin, AccountTestInvoicingCommon):
             "invoice_line_ids": [Command.create({"name": "mercadería", "quantity": 1,
                                                  "price_unit": amount,
                                                  "tax_ids": [Command.clear()]})]})
-        invoice.action_post()
+        # not from an order: with distri_pedido.nueva_venta on (production)
+        # only the module's own tools post it (DIRECTA_INTERNA)
+        invoice.with_context(**{DIRECTA_INTERNA: True}).action_post()
         return invoice
 
     def _history(self, number, amount):

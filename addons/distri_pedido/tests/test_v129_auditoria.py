@@ -35,6 +35,7 @@ from odoo.addons.account.tests.common import AccountTestInvoicingCommon
 from odoo.addons.distri_pedido.models.acreditar import PARAM_DRIVER_RULE
 from odoo.addons.distri_pedido.models.auditoria import ALERT_SUMMARY, DAILY_SUMMARY
 from odoo.addons.distri_pedido.models.cobros import PARAM_FOLDER
+from odoo.addons.distri_pedido.models.factura_directa import DIRECTA_INTERNA
 from odoo.addons.distri_pedido.models.reparto_cliente import today_ar
 from odoo.addons.distri_pedido.tests.test_reparto import RepartoMixin
 from odoo.addons.distri_pedido.tests.test_v126_acreditar import CreditMixin, _local, _png
@@ -91,7 +92,9 @@ class TestV129Auditoria(CreditMixin, RepartoMixin, AccountTestInvoicingCommon):
                 "name": "mercadería", "quantity": 1, "price_unit": amount,
                 "tax_ids": [Command.clear()]})],
         })
-        invoice.action_post()
+        # not from an order: with distri_pedido.nueva_venta on (production)
+        # only the module's own tools post it (DIRECTA_INTERNA)
+        invoice.with_context(**{DIRECTA_INTERNA: True}).action_post()
         return invoice
 
     def _csv(self, *rows):

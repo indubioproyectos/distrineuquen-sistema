@@ -23,6 +23,7 @@ from odoo.tests import HttpCase, new_test_user, tagged
 
 from odoo.addons.account.tests.common import AccountTestInvoicingCommon
 from odoo.addons.distri_pedido.controllers import tablero
+from odoo.addons.distri_pedido.models.factura_directa import DIRECTA_INTERNA
 from odoo.addons.distri_pedido.models.paquete_v127 import invoice_suggestions
 from odoo.addons.distri_pedido.tests.test_reparto import RepartoMixin
 
@@ -275,7 +276,9 @@ class TestInvoiceNumberSuggestion(AccountTestInvoicingCommon):
             "invoice_line_ids": [Command.create({"name": "mercadería", "quantity": 1,
                                                  "price_unit": 1000,
                                                  "tax_ids": [Command.clear()]})]})
-        invoice.action_post()
+        # not from an order: with distri_pedido.nueva_venta on (production)
+        # only the module's own tools post it (DIRECTA_INTERNA)
+        invoice.with_context(**{DIRECTA_INTERNA: True}).action_post()
         # our numbering «0001/2026/NNNNN» (the test company's journal has another code)
         self.env.cr.execute("UPDATE account_move SET name = %s WHERE id = %s", (number, invoice.id))
         invoice.invalidate_recordset(["name"])

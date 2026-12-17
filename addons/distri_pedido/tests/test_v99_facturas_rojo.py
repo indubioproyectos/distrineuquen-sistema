@@ -15,6 +15,7 @@ from odoo.tests import TransactionCase, new_test_user, tagged
 
 from odoo.addons.account.tests.common import AccountTestInvoicingCommon
 from odoo.addons.distri_pedido.models.estado_cuenta import mark_owed_fifo
+from odoo.addons.distri_pedido.models.factura_directa import DIRECTA_INTERNA
 
 
 def _row(debit=0.0, credit=0.0):
@@ -173,7 +174,9 @@ class TestStatementRedOdoo(AccountTestInvoicingCommon):
             "invoice_line_ids": [Command.create({"name": "mercadería", "quantity": 1,
                                                  "price_unit": 1000, "tax_ids": [Command.clear()]})],
         })
-        invoice.action_post()
+        # not from an order: with distri_pedido.nueva_venta on (production)
+        # only the module's own tools post it (DIRECTA_INTERNA)
+        invoice.with_context(**{DIRECTA_INTERNA: True}).action_post()
         rows = partner._distri_statement_rows()
         red = {r["number"]: r["owed"] for r in rows if r["owed"]}
         self.assertEqual(red, {invoice.name: 800.0})

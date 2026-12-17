@@ -10,6 +10,7 @@ from odoo.tests import HttpCase, new_test_user, tagged
 
 from odoo.addons.account.tests.common import AccountTestInvoicingCommon
 from odoo.addons.distri_pedido.models.cobro_efectivo import DuplicateCashError, RouteCashWarning
+from odoo.addons.distri_pedido.models.factura_directa import DIRECTA_INTERNA
 from odoo.addons.distri_pedido.models.reparto import DEPOT_JOURNAL_CODE
 from odoo.addons.distri_pedido.models.reparto_cliente import today_ar
 from odoo.addons.distri_pedido.tests.test_reparto import RepartoMixin
@@ -38,7 +39,9 @@ class TestCobroEfectivo(AccountTestInvoicingCommon):
                 "name": "deuda", "quantity": 1, "price_unit": amount,
                 "tax_ids": [Command.clear()]})],
         })
-        invoice.action_post()
+        # not from an order: with distri_pedido.nueva_venta on (production)
+        # only the module's own tools post it (DIRECTA_INTERNA)
+        invoice.with_context(**{DIRECTA_INTERNA: True}).action_post()
         return invoice
 
     def _cash(self, user=None):
@@ -306,7 +309,9 @@ class TestCobroEfectivoRutas(RepartoMixin, AccountTestInvoicingCommon):
             "move_type": "out_invoice", "partner_id": self.partner.id,
             "invoice_date": "2026-01-10", "invoice_line_ids": [Command.create({
                 "name": "deuda", "quantity": 1, "price_unit": 300, "tax_ids": [Command.clear()]})]})
-        old.action_post()
+        # not from an order: with distri_pedido.nueva_venta on (production)
+        # only the module's own tools post it (DIRECTA_INTERNA)
+        old.with_context(**{DIRECTA_INTERNA: True}).action_post()
         order, invoice = self._invoiced_order()
         route = self._route(order, on_road=True)
         self._cash().cash_register(self.partner.id, 300, invoice_id=old.id)
