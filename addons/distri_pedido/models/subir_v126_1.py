@@ -83,6 +83,8 @@ NO_CREDIT_RIGHT = ("Subido, pendiente: no se acreditó (tu usuario no acredita c
                    "acredita administración).")
 UPLOADED = "Subido. Lo revisa administración."
 CREDITED = "Acreditado: %s a %s."
+# 19.0.1.129.119 (owner, 14/12/2026): credited anyway, the reasons to review
+CREDITED_MARKED = "Acreditado: %s a %s. Queda marcado para revisar: %s."
 NOT_CREDITED = "Subido, pendiente: no se acreditó. %s"
 # what a new reading recomputes (replace or turn the photo)
 READING_RESET = {
@@ -312,6 +314,11 @@ class WhatsappMessageStaffUpload(models.Model):
         except UserError as exc:
             return {"credit": "pendiente",
                     "message": NOT_CREDITED % (exc.args[0] if exc.args else str(exc))}
+        card = Collection.sudo().browse(card.id)
+        marks = (card.credit_mark or "").splitlines()
+        if marks:
+            return {"credit": "acreditado", "marks": marks,
+                    "message": CREDITED_MARKED % (_money(amount), partner.name, "; ".join(marks))}
         return {"credit": "acreditado", "message": CREDITED % (_money(amount), partner.name)}
 
     # ------------------------------------------------------------ manage an upload

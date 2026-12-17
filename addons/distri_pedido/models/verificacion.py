@@ -524,9 +524,9 @@ class DistriMpCollectionCreditVerificacion(models.Model):
             twin_paid = bool(twin) and bool(self.sudo().search_count([
                 ("kind", "=", "verify"), ("receipt_id", "=", twin.id),
                 ("state", "in", ("confirmed", "authorized"))], limit=1))
-            if driver_auto:
-                errors.append(TWIN_CREDIT_WARNING % local_when(receipt.distri_twin_of_id.timestamp))
-            elif twin_paid and not can_approve(self.env.user):
+            # 19.0.1.129.119 (owner, 14/12): a held twin whose twin is not
+            # paid is credited and marked, also by the driver's own rule
+            if twin_paid and not can_approve(self.env.user):
                 errors.append(TWIN_CREDITED_ERROR % local_when(twin.timestamp))
             else:
                 warnings.append(TWIN_CREDIT_WARNING % local_when(

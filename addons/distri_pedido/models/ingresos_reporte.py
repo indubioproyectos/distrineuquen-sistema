@@ -59,13 +59,12 @@ import psycopg2
 from odoo import api, fields, models
 from odoo.exceptions import AccessError, UserError
 
-from .acreditar import can_approve, can_credit
+from .acreditar import can_credit
 from .cobros import (
-    AMOUNT_TOLERANCE, RECEIPT_TIME_CLOSE, can_authorize_money, digits, local_day, own_account,
+    AMOUNT_TOLERANCE, RECEIPT_TIME_CLOSE, can_authorize_money, digits, own_account,
 )
 from .ocr_comprobante import CONFIDENCE_HIGH
 from .reparto import _money
-from .reparto_cliente import today_ar
 
 _logger = logging.getLogger(__name__)
 
@@ -361,10 +360,8 @@ class WhatsappMessageUploadConfirm(models.Model):
             return Collection
         if msg._distri_other_account(own_account(self.env)):
             return Collection
-        # a receipt older than yesterday: the approvers, as when crediting
-        day = local_day(msg.distri_receipt_date or msg.timestamp)
-        if day and (today_ar() - day).days > 1 and not can_approve(user):
-            return Collection
+        # 19.0.1.129.119 (owner, 14/12/2026): an old receipt no longer waits
+        # for an approver (crediting marks it instead, models/acreditar.py)
         read = msg.distri_read_amount if msg.distri_amount_confidence == CONFIDENCE_HIGH else 0
         known = amount or msg.distri_amount_typed or read or msg.distri_amount
         if known and abs(known - income.amount) > AMOUNT_TOLERANCE:

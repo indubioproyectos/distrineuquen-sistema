@@ -75,6 +75,20 @@ guard (`_bank_twin_payments`) looks only at manual payments outside the
 confirmation runs: the two never tie the same income.
 
 The audit of every credited receipt against the report is v129 (owner, 22/11/2026).
+
+19.0.1.129.119 (owner, 14/12/2026, «acreditar siempre»): every receipt the
+staff uploads is credited at once and lowers the balance. What does not add
+up no longer stops it: the warnings above (an old date, an amount not read
+or doubtful, a twin to check, a customer left in favor...) and the
+«older than yesterday» error of who is not an approver become the card's
+`credit_mark`, a review mark with its reasons, shown on the board and
+listed in «Acreditados con marca» (sin verificar contra el reporte). Only the
+errors that keep a payment from being registered twice or for what is not
+ours still stop it: the operation already credited or authorized, the same
+image or receipt already linked or registered, a transfer already in the
+report, another destination account, no customer or the generic one, no
+amount. The board wizard and «Cobrar» still show the warnings before
+crediting (a person is there); the marks are written the same.
 """
 import logging
 from datetime import timedelta
@@ -140,6 +154,9 @@ APPROVE_DENIED = {
     "unknown": "Este comprobante se subió sin cliente («No está en el sistema»): lo asignan y lo "
                "acreditan administración, gerencia o el admin.",
 }
+# 19.0.1.129.119: the review marks written without a warning text
+FAVOR_MARK = "El cliente queda con %s a favor"
+CUIT_MARK = "El CUIT de quien pagó es de otro cliente (%s): se acreditó al elegido"
 TIE_NOTE = "Puede ser el comprobante acreditado %s (%s): vinculalo o, si es otro pago, " \
            "confirmalo como otro pago."
 # 19.0.1.129.0: «same customer and amount (±$1) within ±2 days»
@@ -202,6 +219,21 @@ class CreditWarning(UserError):
         self.warnings = list(warnings)
 
 
+class Warn(str):
+    """19.0.1.129.119: a warning of `_distri_credit_review` that carries the
+    short reason it leaves as the card's review mark (`mark`). A plain str
+    warning added by another module is its own mark."""
+
+    def __new__(cls, text, mark=None):
+        obj = super().__new__(cls, text)
+        obj.mark = mark or text
+        return obj
+
+
+def mark_of(warning):
+    return getattr(warning, "mark", None) or str(warning)
+
+
 class DistriMpCollectionCredit(models.Model):
     _inherit = "distri.mp.collection"
 
@@ -220,6 +252,12 @@ class DistriMpCollectionCredit(models.Model):
     credited_label = fields.Char(string="Acreditación", compute="_compute_credit_flags")
     credited_candidate_count = fields.Integer(
         string="Acreditados posibles", compute="_compute_credited_candidate_count")
+    # 19.0.1.129.119 (owner, 14/12/2026): credited anyway, to review later
+    credit_mark = fields.Text(
+        string="Marcado para revisar", readonly=True, copy=False,
+        help="Se acreditó igual, pero algo no cerraba al acreditarlo (fecha vieja, importe a "
+             "verificar, cliente en duda, cliente a favor...). Cada línea es un motivo. El "
+             "reporte de Mercado Pago lo confirma o lo corrige.")
 
     # ------------------------------------------------------------ flags
 
@@ -361,8 +399,10 @@ class DistriMpCollectionCredit(models.Model):
                 receipt.distri_receipt_state, receipt.distri_receipt_state or "")
             return ["El comprobante está «%s»: no se acredita." % state], []
         if card.conflict_note:
-            errors.append("%s: una persona decide de qué cliente es antes de acreditarlo." % (
-                card.conflict_note))
+            # 19.0.1.129.119 (owner, 14/12): credited to the chosen customer, marked
+            warnings.append(Warn(
+                "%s: revisá de qué cliente es antes de acreditarlo." % card.conflict_note,
+                "Cliente en duda: %s" % card.conflict_note))
         partner = partner.commercial_partner_id if partner else partner
         if not partner:
             errors.append("Elegí el cliente.")
@@ -407,23 +447,28 @@ class DistriMpCollectionCredit(models.Model):
                         "ya está registrada" if income.state == "confirmed"
                         else "trabajala desde esa tarjeta"))
             for income in maybe[:1]:
-                warnings.append(
+                warnings.append(Warn(
                     "El reporte de Mercado Pago ya trae una transferencia de %s de este cliente "
                     "ese día (%s, %s): puede ser la misma." % (
                         _money(income.amount), income.name,
-                        dict(income._fields["state"].selection).get(income.state)))
+                        dict(income._fields["state"].selection).get(income.state)),
+                    "Puede ser la transferencia %s del reporte (mismo cliente, importe y día)"
+                    % income.name))
         day = card._distri_credit_day()
         today = today_ar()
         if day < today - timedelta(days=1):
-            if can_approve(user):
-                warnings.append("El comprobante es del %s, más viejo que ayer." % (
-                    day.strftime("%d/%m/%Y")))
-            else:
-                errors.append("El comprobante es del %s, más viejo que ayer: lo acreditan "
-                              "administración, gerencia o el admin." % day.strftime("%d/%m/%Y"))
+            # 19.0.1.129.119 (owner, 14/12): never an error any more, for
+            # anyone who credits: credited and marked
+            arrived = local_day(receipt.timestamp or card.date) or today
+            warnings.append(Warn(
+                "El comprobante es del %s, más viejo que ayer." % day.strftime("%d/%m/%Y"),
+                "Comprobante del %s, subido el %s" % (day.strftime("%d/%m"),
+                                                     arrived.strftime("%d/%m"))))
         elif day > today:
-            warnings.append("La fecha leída en el comprobante (%s) es posterior a hoy." % (
-                day.strftime("%d/%m/%Y")))
+            warnings.append(Warn(
+                "La fecha leída en el comprobante (%s) es posterior a hoy." % (
+                    day.strftime("%d/%m/%Y")),
+                "Fecha leída posterior a hoy (%s)" % day.strftime("%d/%m")))
         if amount and amount > 0:
             warnings += card._distri_amount_warnings(amount)
         if partner and not partner.distri_generic_partner and amount and amount > 0:
@@ -431,9 +476,36 @@ class DistriMpCollectionCredit(models.Model):
             balance = partner.sudo()._distri_statement()["balance"]
             after = balance - amount
             if after < -credit_warning_threshold(self.env) - AMOUNT_TOLERANCE:
-                warnings.append("El cliente va a quedar con %s a favor. ¿Acreditar igual?" % (
-                    _money(-after)))
+                warnings.append(Warn(
+                    "El cliente va a quedar con %s a favor. ¿Acreditar igual?" % _money(-after),
+                    FAVOR_MARK % _money(-after)))
         return errors, warnings
+
+    def _distri_credit_marks(self, partner, amount, warnings):
+        """19.0.1.129.119: the review marks of crediting `amount` to
+        `partner`: one per warning (its short reason), plus what is marked
+        without being asked: any balance left in favor (the question is only
+        above PARAM_CREDIT_WARNING) and a payer's CUIT known for another
+        customer (the uploader's choice wins, marked)."""
+        self.ensure_one()
+        marks = []
+        for warning in warnings:
+            mark = mark_of(warning)
+            if mark not in marks:
+                marks.append(mark)
+        card = self.sudo()
+        partner = partner.commercial_partner_id.sudo()
+        balance = partner._distri_statement()["balance"]
+        after = balance - amount
+        favor = FAVOR_MARK % _money(-after)
+        if after < -AMOUNT_TOLERANCE and favor not in marks:
+            marks.append(favor)
+        cuit = card.payer_cuit or card.receipt_id.distri_payer_cuit
+        if cuit:
+            by_cuit = self.env["res.partner"].sudo()._distri_partners_by_cuit(cuit)
+            if by_cuit and partner not in by_cuit:
+                marks.append(CUIT_MARK % ", ".join(by_cuit[:3].mapped("name")))
+        return marks
 
     def _distri_amount_issue(self, amount):
         """(kind, read, typed) of «cargado contra leído» for `amount`: kind
@@ -459,17 +531,23 @@ class DistriMpCollectionCredit(models.Model):
         different from the one read or typed is confirmed by the person."""
         kind, read, typed = self._distri_amount_issue(amount)
         if kind == "unread":
-            return ["No se pudo leer el importe del comprobante: confirmá que %s es el "
-                    "importe que figura." % _money(amount)]
+            return [Warn("No se pudo leer el importe del comprobante: confirmá que %s es el "
+                         "importe que figura." % _money(amount),
+                         "Importe a verificar: no se leyó del comprobante (se acreditó %s)" % (
+                             _money(amount)))]
         if kind == "differs":
-            return ["El importe a acreditar (%s) no es el leído en el comprobante (%s): "
-                    "confirmalo mirando la foto." % (_money(amount), _money(read))]
+            return [Warn("El importe a acreditar (%s) no es el leído en el comprobante (%s): "
+                         "confirmalo mirando la foto." % (_money(amount), _money(read)),
+                         "Importe a verificar: se acreditó %s y se leyó %s" % (
+                             _money(amount), _money(read)))]
         if kind == "doubtful":
-            return ["El importe leído (%s) es dudoso: confirmalo mirando la foto." % (
-                _money(read))]
+            return [Warn("El importe leído (%s) es dudoso: confirmalo mirando la foto." % (
+                _money(read)), "Importe a verificar: lectura dudosa (%s)" % _money(read))]
         if kind == "typed":
-            return ["Quien subió el comprobante cargó %s y se acredita %s: confirmalo "
-                    "mirando la foto." % (_money(typed), _money(amount))]
+            return [Warn("Quien subió el comprobante cargó %s y se acredita %s: confirmalo "
+                         "mirando la foto." % (_money(typed), _money(amount)),
+                         "Importe a verificar: cargado %s, se acreditó %s" % (
+                             _money(typed), _money(amount)))]
         return []
 
     def _distri_amount_question(self, amount, partner):
@@ -509,9 +587,11 @@ class DistriMpCollectionCredit(models.Model):
         if payments:
             payments -= self.with_context(active_test=False).sudo().search(
                 [("payment_id", "in", payments.ids)]).payment_id
-        return ["Ya hay un pago cargado a mano en %s por %s (%s del %s): puede ser esta misma "
-                "transferencia." % (p.journal_id.name, _money(p.amount), p.name,
-                                    p.date.strftime("%d/%m/%Y")) for p in payments[:2]]
+        return [Warn("Ya hay un pago cargado a mano en %s por %s (%s del %s): puede ser esta "
+                     "misma transferencia." % (p.journal_id.name, _money(p.amount), p.name,
+                                               p.date.strftime("%d/%m/%Y")),
+                     "Puede estar cargado a mano: %s en %s" % (p.name, p.journal_id.name))
+                for p in payments[:2]]
 
     # ------------------------------------------------------------ credit
 
@@ -527,10 +607,11 @@ class DistriMpCollectionCredit(models.Model):
     def _distri_credit(self, partner, amount, confirmed=False, driver_auto=False,
                        confirmed_amount=False):
         """Credits this «verify» card (see the module docstring). Raises
-        UserError on an error and CreditWarning when warnings were not
-        confirmed. `confirmed_amount` (19.0.1.129.100, «Sí, acreditar» /
-        «Corregir importe» of the upload screen) confirms only the amount
-        warnings: any other one still raises. Returns the payment."""
+        UserError on an error. 19.0.1.129.119 (owner, 14/12/2026): the
+        warnings never stop it any more, they are the card's `credit_mark`
+        («acreditar siempre»); `confirmed` / `confirmed_amount` only say a
+        person already saw them (the screens that still ask: the board
+        wizard, «Cobrar»). Returns the payment."""
         self.ensure_one()
         # one crediting at a time per card, and per operation number
         self.env.cr.execute("SELECT id FROM distri_mp_collection WHERE id = %s FOR UPDATE",
@@ -542,16 +623,10 @@ class DistriMpCollectionCredit(models.Model):
             self.env.cr.execute("SELECT pg_advisory_xact_lock(hashtext(%s))",
                                 ["distri_credit_op:%s" % operation])
         errors, warnings = self._distri_credit_review(partner, amount, driver_auto=driver_auto)
-        if driver_auto and warnings:
-            # nothing that needs a person is credited by itself
-            errors = errors + warnings
         if errors:
             raise UserError("\n".join(errors))
-        if warnings and not confirmed:
-            amount_only = confirmed_amount and set(warnings) <= set(
-                card._distri_amount_warnings(amount))
-            if not amount_only:
-                raise CreditWarning(warnings)
+        # 19.0.1.129.119: what does not add up is credited and marked
+        marks = card._distri_credit_marks(partner, amount, warnings)
         user = self.env.user
         receipt = card.receipt_id
         partner = partner.commercial_partner_id.sudo()
@@ -600,6 +675,7 @@ class DistriMpCollectionCredit(models.Model):
             "credited_by_id": user.id,
             "credited_at": now,
             "audit_state": "pendiente",
+            "credit_mark": "\n".join(marks) or False,
             "fulfilled_promise_ids": [(6, 0, promises.ids)],
             "report_review": False,
         })
@@ -614,7 +690,7 @@ class DistriMpCollectionCredit(models.Model):
         text = "Acreditado por %s: pago %s de %s a %s (%s).%s" % (
             user.name, payment.name, _money(amount), partner.name,
             card.pay_invoice_label or "a cuenta",
-            (" Advertencias confirmadas: %s" % " ".join(warnings)) if warnings else "")
+            (" Marcado para revisar: %s." % "; ".join(marks)) if marks else "")
         card.message_post(body=text)
         partner.message_post(body=Markup("Comprobante acreditado: <b>%s</b> por %s (%s).") % (
             _money(amount), user.name, card.name))
@@ -631,7 +707,8 @@ class DistriMpCollectionCredit(models.Model):
             lambda c: c.kind == "verify" and c.state == "confirmed" and c.credited_at)
         result = super().action_undo()
         for card in credited.filtered(lambda c: c.state == "draft"):
-            card.write({"credited_by_id": False, "credited_at": False, "audit_state": False})
+            card.write({"credited_by_id": False, "credited_at": False, "audit_state": False,
+                        "credit_mark": False})
         return result
 
     # ------------------------------------------------------------ report matching
@@ -970,9 +1047,10 @@ class WhatsappMessageCredit(models.Model):
 
     def _distri_auto_credit_driver(self):
         """The driver's receipt credits by itself once read, in his name,
-        when nothing needs a person (no error, no warning): «inmediato»
-        with the amount of the receipt, «coincide» only when the amount he
-        typed is the one read with high confidence."""
+        when no error stops it: «inmediato» with the amount of the receipt
+        (19.0.1.129.119: what would have needed a person is the card's review
+        mark), «coincide» only when the amount he typed is the one read with
+        high confidence."""
         self.ensure_one()
         msg = self.sudo()
         card = msg._distri_verify_card()
@@ -981,11 +1059,13 @@ class WhatsappMessageCredit(models.Model):
         typed = stop.transfer_amount if stop and stop.transfer == "yes" and \
             stop.transfer_amount > 0 else msg.distri_amount
         read = msg.distri_read_amount
-        if not (card and card.state == "draft" and driver and card.partner_id and read):
-            return False
         amount = msg.distri_amount
+        # 19.0.1.129.119 (owner, 14/12): an amount not read is credited too
+        # (the one the driver gave), marked; without any amount it waits
+        if not (card and card.state == "draft" and driver and card.partner_id and amount):
+            return False
         if driver_rule(self.env) == "coincide":
-            if not (typed and msg.distri_amount_confidence == CONFIDENCE_HIGH
+            if not (typed and read and msg.distri_amount_confidence == CONFIDENCE_HIGH
                     and abs(read - typed) <= AMOUNT_TOLERANCE):
                 return False
             amount = read
@@ -1052,12 +1132,16 @@ class DistriMpCredit(models.TransientModel):
             wizard.warnings_text = "\n".join(warnings) or False
 
     def action_apply(self):
+        """A person is here: the warnings are asked before crediting
+        (19.0.1.129.119: `_distri_credit` itself no longer asks; they stay
+        as the card's review mark)."""
         self.ensure_one()
-        try:
-            self.collection_id._distri_credit(self.partner_id, self.amount, confirmed=self.confirm)
-        except CreditWarning as exc:
+        _errors, warnings = self.collection_id._distri_credit_review(
+            self.partner_id, self.amount)
+        if warnings and not self.confirm:
             raise UserError("Revisá las advertencias y marcá «%s»:\n%s" % (
-                self._fields["confirm"].string, "\n".join(exc.warnings))) from None
+                self._fields["confirm"].string, "\n".join(warnings)))
+        self.collection_id._distri_credit(self.partner_id, self.amount, confirmed=self.confirm)
         return {"type": "ir.actions.act_window_close"}
 
 

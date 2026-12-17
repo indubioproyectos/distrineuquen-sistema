@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+  <!-- 19.0.1.129.119 (owner, 14/12/2026, «acreditar siempre»): every uploaded
+       receipt is credited at once; what did not add up is the card's review
+       mark (credit_mark, models/acreditar.py). The board shows it on the card
+       and administración lists the ones still not verified against the
+       Mercado Pago report, each with its reasons. -->
+
+  <record id="view_mp_collection_kanban_credit_mark" model="ir.ui.view">
+    <field name="name">distri.mp.collection.kanban.credit.mark</field>
+    <field name="model">distri.mp.collection</field>
+    <field name="inherit_id" ref="view_mp_collection_kanban"/>
+    <field name="arch" type="xml">
+      <xpath expr="//field[@name='credited_label']" position="after">
+        <field name="credit_mark"/>
+      </xpath>
+      <xpath expr="//span[@t-if=&quot;col == 'credited'&quot;]" position="after">
+        <span t-if="record.credit_mark.raw_value" class="o_distri_badge o_distri_badge_warn"
+              t-att-title="record.credit_mark.raw_value">
+          <i class="fa fa-flag" aria-hidden="true"/> Marcado para revisar
+        </span>
+      </xpath>
+    </field>
+  </record>
+
+  <record id="view_mp_collection_form_credit_mark" model="ir.ui.view">
+    <field name="name">distri.mp.collection.form.credit.mark</field>
+    <field name="model">distri.mp.collection</field>
+    <field name="inherit_id" ref="view_mp_collection_form"/>
+    <field name="arch" type="xml">
+      <xpath expr="//div[field[@name='credited_label']]" position="after">
+        <div class="alert alert-warning" role="status" invisible="not credit_mark">
+          <b>Acreditado y marcado para revisar.</b> Se acreditó igual; revisá:
+          <field name="credit_mark" readonly="1" nolabel="1"/>
+        </div>
+      </xpath>
+    </field>
+  </record>
+
+  <record id="view_mp_collection_search_credit_mark" model="ir.ui.view">
+    <field name="name">distri.mp.collection.search.credit.mark</field>
+    <field name="model">distri.mp.collection</field>
+    <field name="inherit_id" ref="view_mp_collection_search"/>
+    <field name="arch" type="xml">
+      <xpath expr="//filter[@name='credited_pending']" position="after">
+        <filter name="credited_marked" string="Acreditados con marca, sin verificar contra el reporte"
+                domain="[('kind', '=', 'verify'), ('credited_at', '!=', False),
+                         ('credit_mark', '!=', False), ('audit_state', '=', 'pendiente')]"/>
+      </xpath>
+    </field>
+  </record>
+
+  <record id="view_mp_collection_list_credit_mark" model="ir.ui.view">
+    <field name="name">distri.mp.collection.list.credit.mark</field>
+    <field name="model">distri.mp.collection</field>
+    <field name="priority">40</field>
+    <field name="arch" type="xml">
+      <list string="Acreditados con marca" create="0" edit="0" delete="0"
+            default_order="credited_at desc, id desc">
+        <field name="credited_at"/>
+        <field name="credited_by_id"/>
+        <field name="partner_id"/>
+        <field name="amount" sum="Total"/>
+        <field name="currency_id" column_invisible="1"/>
+        <field name="operation" optional="show"/>
+        <field name="credit_mark" string="Motivo"/>
+        <field name="audit_state" widget="badge" decoration-warning="audit_state == 'pendiente'"
+               decoration-success="audit_state == 'verificado'"/>
+        <field name="payment_id" optional="hide"/>
+      </list>
+    </field>
+  </record>
+
+  <record id="action_mp_credited_marked" model="ir.actions.act_window">
+    <field name="name">Acreditados con marca</field>
+    <field name="res_model">distri.mp.collection</field>
+    <field name="view_mode">list,form</field>
+    <field name="view_ids" eval="[(5, 0, 0),
+        (0, 0, {'view_mode': 'list', 'view_id': ref('view_mp_collection_list_credit_mark')}),
+        (0, 0, {'view_mode': 'form', 'view_id': ref('view_mp_collection_form')})]"/>
+    <field name="search_view_id" ref="view_mp_collection_search"/>
+    <field name="domain">[('kind', '=', 'verify'), ('credited_at', '!=', False), ('credit_mark', '!=', False)]</field>
+    <field name="context">{'search_default_credited_marked': 1}</field>
+    <field name="help" type="html">
+      <p class="o_view_nocontent_smiling_face">Ningún comprobante acreditado con marca</p>
+      <p>Los comprobantes que se acreditaron al subirlos aunque algo no cerraba (fecha vieja,
+         importe a verificar, cliente en duda, cliente a favor...), con el motivo de cada uno.
+         Salen del filtro cuando el reporte de Mercado Pago los verifica.</p>
+    </field>
+  </record>
+
+  <menuitem id="menu_cobros_acreditados_con_marca" name="Acreditados con marca"
+            parent="menu_cobros_auditoria" action="action_mp_credited_marked" sequence="25"
+            groups="distri_pedido.grupo_administracion,distri_pedido.grupo_cobros,base.group_system"/>
+</odoo>

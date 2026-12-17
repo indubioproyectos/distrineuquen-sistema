@@ -19,6 +19,7 @@
              "views/auditoria.xml", "data/auditoria_cron.xml",
              "views/efectivo_a_rendir.xml", "views/marca.xml", "data/marca.xml",
              "views/enviar_empresa.xml", "views/transferencias_cargadas.xml",
+             "views/acreditar_siempre.xml",
              "views/mis_ventas_app.xml", "data/ventas_todas.xml",
              "views/factura_anulada.xml", "data/chat_import_cron.xml",
              "views/nueva_venta_app.xml", "views/verificacion.xml",
