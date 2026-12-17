@@ -199,7 +199,10 @@ class TestDiseno3b(RepartoMixin, HttpCase):
         self.assertNotIn("<form", main, "read-only")
         self.assertNotIn("<input", main, "read-only")
         self.assertNotIn("<button", main, "read-only")
-        self.assertIn("1 suspendido<", text)
+        # this test's suspended user, plus those a production copy has
+        off = len([r for r in team_rows(self.env) if not r["active"]])
+        self.assertGreaterEqual(off, 1)
+        self.assertIn("1 suspendido<" if off == 1 else "%s suspendidos<" % off, text)
         rows = {r["id"]: r for r in team_rows(self.env)}
         self.assertNotIn(self.env.ref("base.user_root").id, rows)
         self.assertNotIn(self.cliente.id, rows)

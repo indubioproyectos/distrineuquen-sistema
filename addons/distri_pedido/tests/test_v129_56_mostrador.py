@@ -254,8 +254,15 @@ class TestV12956Mostrador(PlanillaCase):
             "action": "ir.actions.act_window,%s" % self.env.ref(
                 "sale.action_quotations_with_onboarding").id,
             "group_ids": [Command.link(self.env.ref("sales_team.group_sale_salesman").id)]})
-        self.env["ir.model.data"].create({"module": "distri_tema", "name": "menu_presupuestos_raiz",
-                                          "model": "ir.ui.menu", "res_id": app.id})
+        xmlid = {"module": "distri_tema", "name": "menu_presupuestos_raiz", "model": "ir.ui.menu"}
+        data = self.env["ir.model.data"].search([("module", "=", "distri_tema"),
+                                                 ("name", "=", "menu_presupuestos_raiz")])
+        if data:
+            # a production copy has distri_tema: its app is this one here
+            data.res_id = app.id
+            self.env.registry.clear_cache()
+        else:
+            self.env["ir.model.data"].create(dict(xmlid, res_id=app.id))
         ref = self.env.ref
         cotizaciones = ref("sale.menu_sale_quotations").id
         pedidos = ref("sale.menu_sale_order").id

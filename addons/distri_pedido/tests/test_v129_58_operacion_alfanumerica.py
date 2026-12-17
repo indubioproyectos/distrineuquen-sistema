@@ -28,8 +28,9 @@ from odoo.addons.distri_pedido.models.cobros import digits, operation_close, ope
 from odoo.addons.distri_pedido.tests.test_reparto import RepartoMixin
 from odoo.addons.distri_pedido.tests.test_v126_acreditar import CreditMixin
 
-ORD_A = "ORD6LEN8MZRK3KZPNM1Y30"
-ORD_B = "ORD6LEN8M3YVEYVONM1Y30"
+# the codes of 27/11 with other letters: a production copy has those two
+ORD_A = "ORD6TES8MZRK3KZPQA1Y30"
+ORD_B = "ORD6TES8M3YVEYVOQA1Y30"
 
 
 @tagged("post_install", "-at_install", "distri_v129_58")
@@ -39,7 +40,7 @@ class TestOperationKey(AccountTestInvoicingCommon):
         self.assertEqual(digits(ORD_A), digits(ORD_B), "the bug: both collapse to 683130")
         self.assertEqual(operation_key(ORD_A), ORD_A)
         self.assertNotEqual(operation_key(ORD_A), operation_key(ORD_B))
-        self.assertEqual(operation_key(" ord6len8-mzrk3kzp nm1y30 "), ORD_A)
+        self.assertEqual(operation_key(" ord6tes8-mzrk3kzp qa1y30 "), ORD_A)
         self.assertEqual(operation_key("0026a02d-2405-4db6-821e-3bcdbed65d56"),
                          "0026A02D24054DB6821E3BCDBED65D56")
 
@@ -57,7 +58,7 @@ class TestOperationKey(AccountTestInvoicingCommon):
         # one character away: another transfer, no OCR slip for bank codes
         self.assertFalse(operation_close(ORD_A, ORD_A[:-1] + "1"))
         self.assertTrue(operation_close(ORD_A, ORD_A.lower()))
-        self.assertTrue(operation_close(ORD_A, "ORD-6LEN8MZRK3KZPNM1Y30"))
+        self.assertTrue(operation_close(ORD_A, "ORD-6TES8MZRK3KZPQA1Y30"))
         # Mercado Pago ids: unchanged
         self.assertTrue(operation_close("126000000011", "126000000011"))
         self.assertTrue(operation_close("126000000011", "126000000019"))
@@ -117,7 +118,7 @@ class TestAlphanumericOperationCredit(CreditMixin, RepartoMixin, AccountTestInvo
         copy = self._receipt(61000, operation=ORD_A)
         self.assertEqual(copy.distri_receipt_state, "duplicate")
         # the same code read another way (lowercase, a dash): still a copy
-        other_way = self._receipt(61000, operation="ord6len8-mzrk3kzpnm1y30")
+        other_way = self._receipt(61000, operation="ord6tes8-mzrk3kzpqa1y30")
         self.assertEqual(self._card(other_way).operation, ORD_A)
         with self.assertRaisesRegex(UserError, "La operación %s ya se acreditó" % ORD_A):
             self._credit(other_way)

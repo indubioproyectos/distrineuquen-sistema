@@ -168,7 +168,8 @@ class TestV12943Cuentas(HttpCase):
         self.assertEqual(data["min_age"], 0)
         self.assertEqual(data["total_rows"], data["counts"]["all"])
         self.authenticate(self.admin_u.login, self.admin_u.login)
-        res = self.url_open("/cuentas/api/list?limit=%d" % LIST_MAX)
+        # these customers (a production copy has a page of bigger debts first)
+        res = self.url_open("/cuentas/api/list?limit=%d&q=cu43" % LIST_MAX)
         self.assertEqual(res.status_code, 200)
         listed = {r["id"]: r["state"] for r in res.json()["data"]["rows"]}
         # the settled customers come in the same list, unasked
@@ -264,7 +265,9 @@ class TestV12943Cuentas(HttpCase):
         app = self._app(self.admin_u)
 
         def names(**kw):
-            return [r["name"] for r in self._mine(app.app_list(limit=LIST_MAX, **kw)["rows"])]
+            # every page: a production copy fills the first ones
+            return [r["name"] for r in self._mine(
+                self._all_rows(self.admin_u, limit=LIST_MAX, **kw)[0])]
 
         self.assertEqual(names(state="credit"), ["CU43 A FAVOR CHICO", "CU43 A FAVOR GRANDE"])
         self.assertEqual(names(state="zero"), ["CU43 AL DIA"])
@@ -280,7 +283,8 @@ class TestV12943Cuentas(HttpCase):
         self.assertLess(oldest.index("CU43 PRIMERO"), oldest.index("CU43 TERCERO"))
         self.assertGreater(oldest.index("CU43 AL DIA"), oldest.index("CU43 TERCERO"),
                            "no red row: last")
-        zone = next(r["zone"] for r in app.app_list(limit=LIST_MAX)["rows"] if r["id"] == self.p1.id)
+        zone = next(r["zone"] for r in self._all_rows(self.admin_u, limit=LIST_MAX)[0]
+                    if r["id"] == self.p1.id)
         self.assertTrue(zone, "the city gives the zone")
         self.assertIn(zone, app.app_list(limit=1, with_zones=True)["zones"])
         self.assertIsNone(app.app_list(limit=1)["zones"], "the zones only when asked")

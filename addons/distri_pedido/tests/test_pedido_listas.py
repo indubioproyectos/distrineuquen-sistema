@@ -192,6 +192,8 @@ class TestPedidoListas(PedidoAbiertoMixin, HttpCase):
         only with the invitation link; noindex. 19.0.1.104.0: without the
         code /revendedor is the public «¿Sos distribuidora?» page of the
         website, with no signup link and nothing in the session."""
+        # a production copy has the Google provider enabled: this is the page without it
+        self.env.ref("auth_oauth.provider_google").enabled = False
         html = self._pedido_html()
         self._assert_publica(html)
         self.assertNotIn("Soy revendedor", html)
