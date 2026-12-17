@@ -226,6 +226,10 @@ class NuevaVentaPlanilla(http.Controller):
         # receipt is pending): «Cobrar» offers only what is really left
         en_camino = sum(o.distri_stop_ids.filtered(
             lambda s: s.route_id.kind == "depot" and s.transfer == "yes").mapped("transfer_amount"))
+        # 19.0.1.129.119 (owner, 14/12): the receipt is credited on upload;
+        # what it paid is no longer «on its way» (never paid and pending at
+        # once): only what the invoice still owes can be
+        en_camino = min(en_camino, debe)
         debe = round(max(debe - en_camino, 0.0), 2)
         cobrar = None
         if debe > 0.005 and can_collect(user):
