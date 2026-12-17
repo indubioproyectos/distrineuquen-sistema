@@ -919,6 +919,69 @@ class DistriMpCollectionCredit(models.Model):
         self.sudo().write(values)
         self.message_post(body=TIE_NOTE % (names, _money(self.amount)))
 
+    def _distri_forwarded_sure(self):
+        """A pending income in «Revisar» only because its receipt was
+        forwarded or uploaded by the staff (`_compute_column`), that is
+        sure: the receipt tied to it has the same operation number and the
+        same amount, its customer is the income's, and the payer's CUIT
+        already paid this same customer (confirmed incomes). Anything else
+        stays for a person."""
+        self.ensure_one()
+        rec = self.sudo()
+        receipt = rec.receipt_id
+        partner = rec.partner_id.commercial_partner_id
+        if not (rec.kind == "income" and rec.state == "draft" and receipt and partner
+                and rec.column == "review" and receipt.distri_forwarded_by_id):
+            return False
+        if rec.proposal in ("manual", "verified", "authorized", "credited") \
+                or rec.conflict_note or rec.reversal or rec.bank_twin_payment_id \
+                or rec.authorized_conflict or partner.distri_generic_partner:
+            return False
+        if receipt.distri_partner_id.commercial_partner_id != partner:
+            return False
+        operation = digits(receipt.distri_operation)
+        numbers = {digits(n) for n in (rec.source_id, rec.bank_transfer_id) if n}
+        if not (operation and operation in numbers):
+            return False
+        if abs((receipt.distri_amount or 0.0) - rec.amount) > AMOUNT_TOLERANCE:
+            return False
+        cuit = digits(rec.payer_cuit)
+        if not cuit:
+            return False
+        if self.env["distri.mp.wholesale.rule"].sudo().search_count(
+                [("cuit", "=", rec.payer_cuit), ("active", "=", True)], limit=1):
+            return False
+        history = self.sudo().search([
+            ("kind", "=", "income"), ("state", "=", "confirmed"), ("id", "!=", rec.id),
+            ("payer_cuit", "=", rec.payer_cuit), ("partner_id", "child_of", partner.id)],
+            limit=1)
+        return bool(history)
+
+    def _distri_auto_confirm_forwarded(self):
+        """Confirms the sure ones of `_distri_forwarded_sure` with every
+        check of a person's confirmation (`_confirm_todo`: never a second
+        payment for a credited receipt nor a hand-registered bank twin). One
+        that a check refuses stays in «Revisar»."""
+        confirmed = self.browse()
+        for rec in self.filtered(lambda c: c.kind == "income" and c.state == "draft"):
+            if not rec._distri_forwarded_sure():
+                continue
+            try:
+                with self.env.cr.savepoint():
+                    todo = rec.sudo()._confirm_todo()
+                    for income in todo:
+                        income._confirm_one()
+            except UserError as exc:
+                _logger.info("Income %s not confirmed by itself: %s", rec.id, exc)
+                continue
+            rec.message_post(body="Confirmado solo: el comprobante subido por %s tiene el mismo "
+                                  "número de operación y el mismo importe, y el CUIT de quien "
+                                  "pagó ya le pagó antes a %s." % (
+                                      rec.sudo().receipt_id.distri_forwarded_by_id.name or "",
+                                      rec.partner_id.commercial_partner_id.name))
+            confirmed |= rec
+        return confirmed
+
     def _confirm_todo(self):
         """Never a second payment for a credited receipt: an income that may
         be one waits until a person ties it or says it is another payment."""
@@ -1078,6 +1141,27 @@ class WhatsappMessageCredit(models.Model):
             _logger.info("Driver receipt %s not credited by itself: %s", msg.id, exc)
             return False
         return True
+
+
+class DistriMpReportAutoConfirm(models.Model):
+    _inherit = "distri.mp.report"
+
+    def _load_rows(self, rows):
+        """19.0.1.129.119 (owner, 14/12/2026): after a report, the pending
+        «Revisar» incomes of a staff photo that are sure confirm themselves
+        (`_distri_forwarded_sure`); the rest waits for a person."""
+        result = super()._load_rows(rows)
+        Collection = self.env["distri.mp.collection"].sudo()
+        incomes = Collection.search([
+            ("kind", "=", "income"), ("state", "=", "draft"), ("receipt_id", "!=", False),
+            ("receipt_id.distri_forwarded_by_id", "!=", False),
+            ("company_id", "=", self.company_id.id)])
+        confirmed = incomes._distri_auto_confirm_forwarded()
+        if confirmed:
+            self.summary = "%s\nConfirmados solos (comprobante del personal con el mismo número de " \
+                           "operación, importe y un CUIT que ya le pagó al cliente): %s." % (
+                               self.summary or "", len(confirmed))
+        return result
 
 
 class DistriMpCredit(models.TransientModel):
