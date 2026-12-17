@@ -199,6 +199,8 @@
           <span t-if="c['departed']">Salió <t t-esc="c['departed']"/></span>
         </div>
         <div class="rt-prints">
+          <!-- «Ruta sugerida» phase 2: the route map and its visit order -->
+          <a t-if="c['stops']" class="rt-btn rt-btn--ghost rt-btn--sm" t-att-href="'/rutas/recorrido/%s' % c['id']" data-dn="down">Ver recorrido</a>
           <a class="rt-btn rt-btn--ghost rt-btn--sm" t-att-href="c['sheet_url']" target="_blank" rel="noopener">Imprimir hoja de ruta</a>
           <a class="rt-btn rt-btn--ghost rt-btn--sm" t-att-href="c['remitos_url']" target="_blank" rel="noopener">Imprimir remitos</a>
         </div>
