@@ -108,8 +108,10 @@ class TestV12924VoidDriverCash(VoidAssertsMixin, CajaMixin, AccountTestInvoicing
         self._assert_not_last(first, self._live(other_stop))
         name = first.move_id.name
         # the old way (delete the draft entry) is refused to the driver
+        # Odoo's own message, in English (a production copy speaks Spanish)
         with self.assertRaisesRegex(UserError, "not the last one in the chain"):
-            first.move_id.with_user(self.driver)._unlink_forbid_parts_of_chain()
+            first.move_id.with_user(self.driver).with_context(
+                lang="en_US")._unlink_forbid_parts_of_chain()
         self.assertEqual(invoice.amount_residual, 400)
         # voided as the driver (a corrected visit: the app's sync runs it
         # sudo as the driver), never an account manager

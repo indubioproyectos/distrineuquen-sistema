@@ -117,8 +117,12 @@ class TestV129107Documentos(TransactionCase):
         invoice = self._invoice(order)
         self.assertEqual(invoice._get_name_invoice_report(), INVOICE_TEMPLATE)
         text = self._invoice_html(invoice)
+        # the CUITs, formatted (30-71234567-1) when the partner's identification
+        # is a CUIT, as on a production copy (l10n_ar_formatted_vat)
+        self.assertRegex(text, r"30-?71234567-?1")
+        self.assertRegex(text, r"20-?12345678-?6")
         for piece in ("FACTURA", invoice.name, "Fecha 03/12/2026", "Emisor", "Cliente",
-                      "CUIT", "30712345671", "Kiosco Documentos 107", "20123456786",
+                      "CUIT", "Kiosco Documentos 107",
                       "Fecha de emisión", "Origen", order.name, "% IVA",
                       "Agua Documentos 107", "Bebidas sin gas", "Entregar por la tarde",
                       "Total", "$ 463"):

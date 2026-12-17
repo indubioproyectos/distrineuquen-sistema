@@ -214,10 +214,13 @@ class TestRevisarSinVentana(RevisarDatos, TransactionCase):
                              "the compute agrees with the search")
             self.assertEqual(antiguedad(sabado.date_order), "hace 2 días")
             self.assertEqual(antiguedad(datetime(2026, 12, 6, 13, 0)), "", "yesterday")
-        # handled: confirming or cancelling takes it off the queue
-        sabado.action_confirm()
-        mes_pasado.action_cancel()
+        # handled: confirming or cancelling takes it off the queue. Confirming
+        # dates the order, so confirm on that Monday and look on Wednesday (on
+        # the real clock the confirmed order counted as «today's»)
         with freeze_time("2026-12-07 15:00:00"):
+            sabado.action_confirm()
+            mes_pasado.action_cancel()
+        with freeze_time("2026-12-09 15:00:00"):
             self.assertFalse(self._listed(todos))
 
     def test_badge_counts_what_the_tab_lists(self):
