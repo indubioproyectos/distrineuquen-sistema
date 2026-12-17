@@ -313,7 +313,9 @@ class TestV12952Listas(PedidoAbiertoMixin, HttpCase):
         self.assertEqual(fila["may_lista3"]["precio"], P_MAY_PRODUCTO_L3)
         self.assertIsNone(fila["lista2"])
         self.assertNotIn(self.may_l3.id, [f["id"] for f in Listas._grilla()["filas"]])
-        self.assertEqual(Listas._usar_precio_may("lista3"), 1)
+        # only this test's cigarette: a production copy has «May X - lista 3»
+        # products of its own
+        self.assertEqual(Listas._usar_precio_may("lista3", {self.cig.id}), 1)
         self.assertEqual(self._precio(self.lista3, self.cig), P_MAY_PRODUCTO_L3)
         with self.assertRaises(UserError):
             Listas._usar_precio_may("lista2")
