@@ -384,6 +384,9 @@
         <t t-foreach="entrega" t-as="d"><dt t-esc="d[0]"/><dd t-esc="d[1]"/></t>
       </dl>
       <t t-if="ubicacion" t-call="distri_pedido.ubicacion_fila"><t t-set="ub" t-value="ubicacion"/></t>
+      <!-- 19.0.1.129.123: the Google Maps link pasted on the contact form -->
+      <p t-if="enlace_mapa and enlace_mapa['aviso']" class="dp-warn" data-fi-enlace-aviso="">Ubicación tomada de una búsqueda por dirección en Google: conviene verificarla.</p>
+      <p t-if="enlace_mapa and enlace_mapa['url']" class="dp-meta"><a class="dn-link" t-att-href="enlace_mapa['url']" target="_blank" rel="noopener" data-fi-enlace-mapa="">Abrir enlace de Google Maps</a></p>
       <a t-if="editar_url" class="dn-btn dn-btn--outline" t-att-href="editar_url" data-dn="down" data-fi-editar="">
         <t t-call="distri_pedido.dn_icon"><t t-set="i" t-value="'doc'"/></t>Editar<t t-if="editar_parcial"> WhatsApp y domicilio</t></a>
     </section>

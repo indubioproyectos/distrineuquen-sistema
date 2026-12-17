@@ -28,11 +28,16 @@ The writers go through `distri.ubicacion._distri_set()`:
   «Guardar como ubicación del cliente» and contact form: confirmed (alta);
 - the seller's GPS in «Nueva venta» and the pin the customer sends from the
   order link: «A confirmar» (media), only when there is no location yet;
+- 19.0.1.129.123: the «Enlace de Google Maps» of the contact form
+  (models/enlace_mapa.py reads it): confirmed (alta), fuente «enlace_google»;
+  `distri_maps_link_kind` remembers whether Google found the place by its
+  address, which the customer card flags while the location still comes
+  from that link;
 - the one-time import of the location map (`_distri_import_rows`,
   scripts/ubicaciones/importar_clientes.py), idempotent.
 """
 import math
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from odoo import api, fields, models
 
@@ -63,6 +68,8 @@ RANGO = {"a_elegir": 0, "baja": 1, "media": 2, "alta": 3}
 AUTO_DISTANCE_M = 50
 AUTO_ACCURACY_M = 30
 DELIVERED = ("delivered_code", "delivered_no_code")
+# 19.0.1.129.123: the location taken from the contact's Google Maps link
+FUENTE_ENLACE = "enlace_google"
 # partner types that are a place of their own (a shop): they never borrow
 # the location of the customer above them
 OWN_PLACE_TYPES = ("delivery", "other")
@@ -119,7 +126,7 @@ class DistriUbicacion(models.Model):
                               store=True, index=True)
     fuente = fields.Char(string="Fuente", tracking=True,
                          help="De dónde salió el punto: importacion:<fuente del mapa>, visita, "
-                              "chofer, administracion, nueva_venta, cliente.")
+                              "chofer, administracion, enlace_google, nueva_venta, cliente.")
     fecha = fields.Datetime(string="Última actualización", default=fields.Datetime.now)
     user_id = fields.Many2one("res.users", string="Quién", ondelete="set null")
     map_url = fields.Char(string="Ver en el mapa", compute="_compute_urls")
@@ -224,6 +231,11 @@ class ResPartnerUbicacion(models.Model):
     _inherit = "res.partner"
 
     distri_ubicacion_ids = fields.One2many("distri.ubicacion", "partner_id", string="Ubicación")
+    # 19.0.1.129.123: the Google Maps link the office pasted on the contact form
+    distri_maps_link = fields.Char(string="Enlace de Google Maps", copy=False)
+    distri_maps_link_kind = fields.Selection(
+        [("pin", "Punto exacto"), ("direccion", "Búsqueda por dirección")],
+        string="Tipo de enlace", copy=False)
 
     def _distri_place(self):
         """The contact that owns the place: itself, or the customer above a
@@ -291,6 +303,20 @@ class ResPartnerUbicacion(models.Model):
         loc = self._distri_location()
         return {"estado": loc["estado"], "rotulo": loc["rotulo"], "map_url": loc["map_url"],
                 "nav_url": loc["nav_url"], "search_url": loc["search_url"]}
+
+    def _distri_maps_link_card(self):
+        """19.0.1.129.123: what the customer card shows of the pasted link:
+        `url` («Abrir enlace de Google Maps», only a Google link) and `aviso`
+        (the location still comes from a link Google found by address)."""
+        from .enlace_mapa import KIND_DIRECCION, is_google_host, is_short_link, link_url
+        self.ensure_one()
+        partner = self.sudo()
+        url = link_url(partner.distri_maps_link) if partner.distri_maps_link else ""
+        if url and not (is_google_host(urlsplit(url).hostname) or is_short_link(url)):
+            url = ""
+        aviso = partner.distri_maps_link_kind == KIND_DIRECCION and \
+            partner._distri_location()["fuente"] == FUENTE_ENLACE
+        return {"url": url, "aviso": aviso}
 
     def _distri_has_location(self):
         """Overrides models/datos_entrega.py: through the resolver."""

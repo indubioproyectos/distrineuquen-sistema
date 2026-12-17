@@ -828,6 +828,9 @@ class Fichas(http.Controller):
             # 19.0.1.129.105: one row «Ubicación confirmada · Ver en el mapa ·
             # Cómo llegar» from the one resolver (models/ubicacion.py)
             "ubicacion": p._distri_location_card(),
+            # 19.0.1.129.123: «Abrir enlace de Google Maps» and the notice of
+            # a location Google found by address
+            "enlace_mapa": p._distri_maps_link_card(),
             "archivado": not p.active,
             "provisorio": provisorio,
             "ok": HECHO_CONTACTO.get(hecho, ""),

@@ -232,3 +232,4 @@ from . import test_v129_119_acreditar_siempre
 from . import test_v129_120_encomienda_reparto
 from . import test_v129_121_saldo_a_favor
 from . import test_ruta_sugerida_fase2
+from . import test_v129_123_enlace_ubicacion

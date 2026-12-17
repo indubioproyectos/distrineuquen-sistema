@@ -48,7 +48,9 @@ from odoo.http import request
 from odoo.tools import plaintext2html
 
 from ..models import contactos as ct
+from ..models.enlace_mapa import MAX_LENGTH, EnlaceError, leer_enlace
 from ..models.reparto import _money
+from ..models.ubicacion import FUENTE_ENLACE
 from .fichas import _home, ficha_url
 from .kit import kit_context, page_nav, ui_v2_on
 
@@ -373,6 +375,7 @@ class Contactos(http.Controller):
             # 19.0.1.129.105: the point of the one resolver (models/ubicacion.py)
             "lat": ("%.6f" % loc["lat"]) if loc["has_point"] else "",
             "lng": ("%.6f" % loc["lng"]) if loc["has_point"] else "",
+            "enlace_mapa": p.distri_maps_link or "",
             "dias": [d for d in (p.distri_delivery_days or "").split(",") if d],
             "horarios": p.distri_delivery_hours or "",
             "nota_reparto": p.distri_driver_note or "",
@@ -530,8 +533,23 @@ class Contactos(http.Controller):
         # (models/ubicacion.py), confirmed by the office; the contact's own
         # fields are only cleared, never written
         lat, lng = valores.pop("partner_latitude", 0.0), valores.pop("partner_longitude", 0.0)
-        if self._guardar_ubicacion(p, lat, lng):
-            cambios.append("Ubicación")
+        # 19.0.1.129.123: a new «Enlace de Google Maps» is read before anything
+        # is written (a refusal leaves the contact as it was) and wins over
+        # the latitude / longitude of the same save
+        enlace = self._leer_enlace(p, form)
+        if enlace:
+            texto, elat, elng, kind = enlace
+            request.env["distri.ubicacion"]._distri_set(
+                p, elat, elng, "alta", FUENTE_ENLACE, user=request.env.user)
+            p.write({"distri_maps_link": texto, "distri_maps_link_kind": kind})
+            cambios.append("Ubicación (enlace de Google)")
+        else:
+            if enlace is False:
+                # the link was emptied: the location it gave stays
+                p.write({"distri_maps_link": False, "distri_maps_link_kind": False})
+                cambios.append("Enlace de Google Maps")
+            if self._guardar_ubicacion(p, lat, lng):
+                cambios.append("Ubicación")
         for key in list(valores):
             current = p[key]
             new = valores[key]
@@ -558,6 +576,23 @@ class Contactos(http.Controller):
             if entrega is not None and self._guardar_entrega(partner, entrega):
                 cambios.append("Dirección de entrega")
         return sorted(set(cambios))
+
+    @staticmethod
+    def _leer_enlace(p, form):
+        """19.0.1.129.123: the form's «Enlace de Google Maps». (text, lat,
+        lng, kind) when it is new or changed; False when it was emptied;
+        None when it is as it was. UserError when its point cannot be read."""
+        texto = (form.get("enlace_mapa") or "").strip()[:MAX_LENGTH]
+        actual = (p.distri_maps_link or "").strip()
+        if texto == actual:
+            return None
+        if not texto:
+            return False
+        try:
+            lat, lng, kind = leer_enlace(texto)
+        except EnlaceError as exc:
+            raise UserError(exc.args[0]) from None
+        return texto, lat, lng, kind
 
     @staticmethod
     def _guardar_ubicacion(p, lat, lng):

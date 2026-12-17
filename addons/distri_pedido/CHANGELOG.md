@@ -3091,3 +3091,22 @@ order. Administración and gerencia can reorder and save it
 the page compares against the automatic one; real km is an estimate, and  
 doubtful locations show a warning. /rutas: «Ver recorrido» on each route  
 with stops. Tests: test_ruta_sugerida_fase2.
+
+## 19.0.1.129.123
+«Enlace de Google Maps» on the customer's contact form (Contactos →  
+Editar, «Ubicación y entrega»): paste the shop's Google Maps link (full  
+URL, maps.app.goo.gl / goo.gl/maps short link, or «lat, lng» text) and, on  
+save, the location is taken from it, confirmed, with fuente  
+`enlace_google` (chatter: «Ubicación (enlace de Google)»). The link wins  
+over Latitud / Longitud typed in the same save; emptying it keeps the  
+location. models/enlace_mapa.py reads the point (the place's `!3d…!4d…`  
+first, the `@lat,lng` map centre last); short links are opened without  
+following redirects, https only, only Google's hosts, 3 hops of 5 s at  
+most. Points outside the delivery area, unreadable links and short links  
+that cannot be opened are refused with a form error and nothing is saved.  
+The customer card shows «Abrir enlace de Google Maps» and, when Google  
+found the place by its address and the location still comes from that  
+link, «Ubicación tomada de una búsqueda por dirección en Google: conviene  
+verificarla.» New columns `res.partner.distri_maps_link`,  
+`distri_maps_link_kind` (no migration). Same permissions as the form's  
+coordinates. Tests: test_v129_123_enlace_ubicacion.
