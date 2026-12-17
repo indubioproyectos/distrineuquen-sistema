@@ -18,6 +18,7 @@ import json
 import os
 import shutil
 import subprocess
+from datetime import timedelta
 from unittest import SkipTest
 
 from odoo import Command
@@ -26,6 +27,7 @@ from odoo.tests import new_test_user, tagged
 
 from odoo.addons.distri_pedido.models.entradas_viejas import (
     MENUS_OCULTOS, PARAM_OCULTAR, exento, hidden_root_ids)
+from odoo.addons.distri_pedido.tests.test_v126_acreditar import _local
 from odoo.addons.distri_pedido.tests.test_v129_53_planilla import PlanillaCase, _png
 
 
@@ -108,16 +110,38 @@ class TestV12956Mostrador(PlanillaCase):
                              transferencia="yes", importe_transf="10500", comprobante="subir")
         self.assertTrue(res.json()["ok"], res.text)
         self.assertIn("omprobante", res.json()["message"])
+        # 19.0.1.129.119 (owner, 14/12): the receipt is credited on upload,
+        # once, marked when something does not add up
         v = self._venta(order)
         self.assertTrue(v["entregado"])
-        self.assertEqual(v["residual"], total, "a receipt never credits by itself")
-        self.assertEqual(v["en_camino"], total)
-        self.assertIsNone(v["cobrar"], "the transfer on its way is not collected twice")
+        self.assertEqual(v["residual"], 0)
+        self.assertEqual(v["en_camino"], 0, "paid, not also a transfer on its way")
+        self.assertIsNone(v["cobrar"], "nothing left to collect")
         msgs = self.env["distri.whatsapp.message"].sudo().search(
             [("distri_order_ref", "=", order.name), ("distri_upload", "=", True)])
         self.assertEqual(len(msgs), 1)
-        self.assertEqual(msgs.distri_receipt_state, "pending")
-        self.assertEqual(self._assert_only_this_sale(snap, order), total)
+        self.assertEqual(msgs.distri_receipt_state, "matched")
+        Collection = self.env["distri.mp.collection"].sudo()
+        card = Collection.search([("kind", "=", "verify"), ("receipt_id", "=", msgs.id)])
+        self.assertEqual(len(card), 1)
+        self.assertEqual((card.state, card.payment_id.amount), ("confirmed", total))
+        self.assertNotIn("a favor", card.credit_mark or "")
+        self.assertEqual(self._assert_only_this_sale(snap, order), 0, "no balance in favor")
+        # the report brings that transfer later: tied to the credit, never
+        # paid twice
+        payments = self.env["account.payment"].sudo().search_count(
+            [("partner_id", "child_of", self.cliente.id)])
+        when = (card.credited_at - timedelta(minutes=10)).replace(tzinfo=None)
+        local = _local(when).strftime("%Y-%m-%dT%H:%M:%S.000-03:00")
+        report = ("TRANSACTION_DATE;SOURCE_ID;PAYMENT_METHOD_TYPE;TRANSACTION_TYPE;"
+                  "TRANSACTION_AMOUNT;PAYER_NAME;PAYMENT_METHOD;PAYER_ID_TYPE;PAYER_ID_NUMBER\n"
+                  "%s;129560000001;bank_transfer;SETTLEMENT;%.2f;;cvu;;\n" % (local, total))
+        self.env["distri.mp.report"]._import_file("v12956-mostrador.csv", report.encode())
+        income = Collection.search([("source_id", "=", "129560000001")])
+        self.assertEqual(income.payment_id, card.payment_id)
+        self.assertEqual(self.env["account.payment"].sudo().search_count(
+            [("partner_id", "child_of", self.cliente.id)]), payments, "no second payment")
+        self.assertEqual(self._assert_only_this_sale(snap, order), 0)
 
     def test_counter_sale_on_account_then_cobrar(self):
         self._flags()
