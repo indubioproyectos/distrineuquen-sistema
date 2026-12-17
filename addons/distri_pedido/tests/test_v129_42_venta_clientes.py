@@ -46,6 +46,8 @@ class TestV12942VentaClientes(HttpCase):
 
     def test_page_starts_without_a_list(self):
         self.env["ir.config_parameter"].sudo().set_param(PARAM_NUEVA_VENTA, "1")
+        # a production copy has the new design (ui_v2) on; this is the page with it off
+        self.env["ir.config_parameter"].sudo().set_param("distri_pedido.ui_v2", "0")
         admin = new_test_user(self.env, login="admin_v142v", name="Admin V142v",
                               groups="base.group_user,distri_pedido.grupo_administracion",
                               company_id=self.env.company.id,

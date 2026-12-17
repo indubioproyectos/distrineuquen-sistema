@@ -17,6 +17,8 @@ class TestArmadoApp(HttpCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        # a production copy has the new design (ui_v2) on; these are the paths with it off
+        cls.env["ir.config_parameter"].sudo().set_param("distri_pedido.ui_v2", "0")
         company = cls.env.company
         groups = "base.group_user,distri_pedido.grupo_armador"
         cls.packer = new_test_user(cls.env, login="armador_kit", name="Armador Kit", groups=groups,

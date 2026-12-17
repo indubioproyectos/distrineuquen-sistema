@@ -438,6 +438,8 @@ class TestVendedorBloqueadoInicio(HttpCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        # a production copy has «Nueva venta» on; these are the paths with it off
+        cls.env["ir.config_parameter"].sudo().set_param("distri_pedido.nueva_venta", "0")
         cls.env["ir.config_parameter"].sudo().set_param(
             "distri_pedido.vendedor_solo_cuentas", "1")
         company = cls.env.company

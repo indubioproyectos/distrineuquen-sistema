@@ -34,6 +34,11 @@ class TestV120Inicio(HttpCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        # a production copy has «Nueva venta» and the new design (ui_v2) on;
+        # these are the paths with them off
+        params = cls.env["ir.config_parameter"].sudo()
+        params.set_param("distri_pedido.nueva_venta", "0")
+        params.set_param("distri_pedido.ui_v2", "0")
         env = cls.env
         cls.env["ir.config_parameter"].sudo().set_param(LOCK, "1")
         cls.packer = _user(env, "facu_v120", "distri_pedido.grupo_armador")

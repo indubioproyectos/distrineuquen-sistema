@@ -92,6 +92,8 @@ class TestV129591RemitoReparto(RepartoMixin, HttpCase):
 
     def test_order_card_offers_the_remito_to_who_may_print_it(self):
         self.env["ir.config_parameter"].sudo().set_param(PARAM_UI_V2, "1")
+        # a production copy has venta_flexible on; this is the order card with it off
+        self.env["ir.config_parameter"].sudo().set_param("distri_pedido.venta_flexible", "0")
         url = "/report/pdf/distri_pedido.remito_pedido_documento/%s" % self.order.id
         self.authenticate(self.admin.login, self.admin.login)
         page = self.url_open("/pedidos/%s" % self.order.id)

@@ -21,6 +21,7 @@ from odoo.addons.account.tests.common import AccountTestInvoicingCommon
 from odoo.addons.distri_pedido.models.comprobante_pendiente import (
     PARAM_RED, claim_text, document_of, red_rule_on, relative_when,
 )
+from odoo.addons.distri_pedido.models.factura_directa import DIRECTA_INTERNA
 from odoo.addons.distri_pedido.models.reparto import STOP_STATES, TRANSFER
 from odoo.addons.distri_pedido.tests.test_cobros import _fixture
 from odoo.addons.distri_pedido.tests.test_reparto import RepartoMixin
@@ -40,6 +41,8 @@ class TestComprobantes(RepartoMixin, AccountTestInvoicingCommon):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        # a production copy has reparto_v2 on; these are the paths with it off
+        cls.env["ir.config_parameter"].sudo().set_param("distri_pedido.reparto_v2", "0")
         cls.env.user.sudo().write({"group_ids": [
             # 19.0.1.129.11: confirming a report income needs grupo_ingresos_reporte
             Command.link(cls.env.ref("distri_pedido.grupo_ingresos_reporte").id),
@@ -96,7 +99,9 @@ class TestComprobantes(RepartoMixin, AccountTestInvoicingCommon):
                 "name": "mercadería", "quantity": 1, "price_unit": amount,
                 "tax_ids": [Command.clear()]})],
         })
-        invoice.action_post()
+        # not from an order: with distri_pedido.nueva_venta on (production)
+        # only the module's own tools post it (DIRECTA_INTERNA)
+        invoice.with_context(**{DIRECTA_INTERNA: True}).action_post()
         return invoice
 
     # ---------------------------------------- rule 1: claim on the spot

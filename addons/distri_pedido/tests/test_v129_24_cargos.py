@@ -39,6 +39,8 @@ class TestV12924Cargos(RepartoMixin, AccountTestInvoicingCommon):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        # a production copy has reparto_v2 on; these are the paths with it off
+        cls.env["ir.config_parameter"].sudo().set_param("distri_pedido.reparto_v2", "0")
         cls.env.user.sudo().write({"group_ids": [
             Command.link(cls.env.ref("distri_pedido.grupo_ingresos_reporte").id),
             Command.link(cls.env.ref("distri_pedido.grupo_administracion").id),
@@ -143,5 +145,7 @@ class TestV12924Cargos(RepartoMixin, AccountTestInvoicingCommon):
         self.assertEqual(late.charge_case_id.state, "open")
         # idempotent: only the one left to administración is listed again
         again = self.Promise._distri_close_settled_charges(apply=True)
+        # a production copy has charges left to administración of its own
+        again = [r for r in again if r["case_id"] in cases.ids]
         self.assertEqual([r["case_id"] for r in again], [late.charge_case_id.id])
         self.assertFalse(again[0]["close"])

@@ -25,6 +25,7 @@ from odoo.addons.distri_pedido.models.cobros import (
     TWO_CUSTOMERS, local_when, operation_close, own_account, parse_amount_ar,
     parse_mp_datetime, parse_operation, read_report, receipt_caption_amount,
 )
+from odoo.addons.distri_pedido.models.factura_directa import DIRECTA_INTERNA
 from odoo.addons.distri_pedido.models.ocr_comprobante import parse_receipt
 from odoo.addons.distri_pedido.tests.test_reparto import RepartoMixin
 
@@ -42,6 +43,8 @@ class TestCobros(RepartoMixin, AccountTestInvoicingCommon):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        # a production copy has verificacion_v2 on; these are the paths with it off
+        cls.env["ir.config_parameter"].sudo().set_param("distri_pedido.verificacion_v2", "0")
         # fictitious own account: the real one is a lab parameter, never in the code
         from odoo.addons.distri_pedido.tests.test_ocr import TEST_OWN_ACCOUNT
         cls.env["ir.config_parameter"].sudo().set_param("distri_pedido.cuenta_propia",
@@ -72,7 +75,9 @@ class TestCobros(RepartoMixin, AccountTestInvoicingCommon):
                 "name": "mercadería", "quantity": 1, "price_unit": amount,
                 "tax_ids": [Command.clear()]})],
         })
-        invoice.action_post()
+        # not from an order: with distri_pedido.nueva_venta on (production)
+        # only the module's own tools post it (DIRECTA_INTERNA)
+        invoice.with_context(**{DIRECTA_INTERNA: True}).action_post()
         return invoice
 
     def _import(self, name):

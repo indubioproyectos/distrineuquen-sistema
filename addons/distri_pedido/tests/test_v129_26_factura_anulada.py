@@ -21,6 +21,9 @@ class TestFacturaAnulada(RepartoMixin, AccountTestInvoicingCommon):
         super().setUpClass()
         # a production clone has venta_flexible ON; these are the 129.60 paths (flag OFF)
         cls.env["ir.config_parameter"].sudo().set_param("distri_pedido.venta_flexible", "0")
+        # and «Nueva venta» on: these are the 129.35 paths («Facturar igual»,
+        # «Rearmar» without a reason)
+        cls.env["ir.config_parameter"].sudo().set_param("distri_pedido.nueva_venta", "0")
         (cls.product_a | cls.product_b).write({"invoice_policy": "order"})
         cls.env.user.sudo().write({"group_ids": [
             Command.link(cls.env.ref("distri_pedido.grupo_administracion").id),

@@ -119,6 +119,11 @@ class TestNavegacion(HttpCase):
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        # a production copy has the new design (ui_v2) and «Nueva venta» on:
+        # back to a new database, where neither parameter exists
+        params = cls.env["ir.config_parameter"].sudo()
+        params.set_param(PARAM_UI_V2, False)
+        params.set_param("distri_pedido.nueva_venta", False)
         company = {"company_id": cls.env.company.id,
                    "company_ids": [Command.set(cls.env.company.ids)]}
 

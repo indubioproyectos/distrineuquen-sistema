@@ -47,6 +47,8 @@ class TestCapacitacion(HttpCase):
 
     def setUp(self):
         super().setUp()
+        # a production copy has the new design (ui_v2) on; these are the paths with it off
+        self.env["ir.config_parameter"].sudo().set_param("distri_pedido.ui_v2", "0")
         # 19.0.1.119.0: /proyecto is for the staff
         staff = new_test_user(self.env, login="staff_capacitacion", groups="base.group_user")
         self.authenticate(staff.login, staff.login)

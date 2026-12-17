@@ -8,14 +8,27 @@ from odoo.exceptions import AccessError, UserError
 from odoo.tests import new_test_user, tagged
 
 from odoo.addons.account.tests.common import AccountTestInvoicingCommon
+from odoo.addons.distri_pedido.models.factura_directa import DIRECTA_INTERNA
 
 
 @tagged("post_install", "-at_install", "distri_revision_cliente")
 class TestRevisionCliente(AccountTestInvoicingCommon):
 
     @classmethod
+    def init_invoice(cls, *args, post=False, **kwargs):
+        """A posted invoice not from an order, posted the way the module's own
+        tools do (DIRECTA_INTERNA): on a production copy «Nueva venta» is on and
+        a hand-made invoice is refused (as in test_v129_94_contactos_busqueda)."""
+        move = super().init_invoice(*args, post=False, **kwargs)
+        if post:
+            move.with_context(**{DIRECTA_INTERNA: True}).action_post()
+        return move
+
+    @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        # a production clone has venta_flexible ON; these are the 129.60 paths (flag OFF)
+        cls.env["ir.config_parameter"].sudo().set_param("distri_pedido.venta_flexible", "0")
         cls.env.user.sudo().write({"group_ids": [
             # 19.0.1.129.11: confirming a report income needs grupo_ingresos_reporte
             Command.link(cls.env.ref("distri_pedido.grupo_ingresos_reporte").id),
