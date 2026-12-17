@@ -229,7 +229,12 @@ class WhatsappMessageStaffUpload(models.Model):
                              credit=False, via="pantalla", amounts=None, rotations=None):
         """The staff upload of 19.0.1.126.1 (see the module docstring). Each
         result of `_distri_upload_receipts` gains «credit»: «acreditado»,
-        «aviso» (warnings to confirm), «pendiente», «asignacion» or ""."""
+        «aviso» (warnings to confirm), «pendiente», «asignacion» or "".
+        19.0.1.129.119 (owner, 14/12/2026): `credit` («acreditar=1» of the
+        page) is no longer needed: whoever may credit credits what he
+        uploads with a customer. A photo shared with «Compartir con Distri»
+        was left «subido» without the flag (Patricio, 14/12); the flag is
+        kept in the signature for the old pages."""
         partner = partner.commercial_partner_id if partner else self.env["res.partner"]
         sender_note = " ".join(str(sender_note or "").split())[:SENDER_NOTE_MAX]
         # what was refused before keeps its message (no file, a wrong amount)
@@ -259,8 +264,6 @@ class WhatsappMessageStaffUpload(models.Model):
             msg = self.browse(result["id"])
             if unknown:
                 result.update(credit="asignacion", message=PENDING_ASSIGNMENT)
-            elif not credit:
-                result["message"] = UPLOADED
             elif not may_credit:
                 result.update(credit="pendiente", message=NO_CREDIT_RIGHT)
             else:
