@@ -137,6 +137,18 @@ label.dn-btn{user-select:none}
 .tl--falta .tl__cant{color:var(--dn-amber-text)}
 .tl:active{background:var(--dn-tint)}
 .trad__tot{margin:10px 12px 0;font-size:15px;font-weight:700;color:var(--dn-muted)}
+/* 19.0.1.129.124: a line sold as packs of closed boxes, shown in boxes
+   (models/bultos_por_unidad.py): the boxes with «BULTOS» under them and the
+   chip «2 packs de 10 · así figura en la factura» under the name */
+.tl__cant--bul{display:flex;flex-direction:column;align-items:flex-end;align-self:flex-start}
+.tl__q{display:block}
+.tl__bul,.ren__bul{display:block;font-size:13px;font-weight:800;line-height:1.1;letter-spacing:.5px;color:var(--dn-navy)}
+.ren__cant small.ren__bul{color:var(--dn-navy)}
+.tl__pack,.ren__pack{display:block;width:fit-content;margin:4px 0 2px;padding:2px 8px;border-radius:6px;
+  background:var(--dn-info-bg);color:var(--dn-navy-2);font-size:14px;font-weight:700;line-height:1.4}
+.ren__pack{margin:0}
+.tl--listo .tl__bul{color:var(--dn-muted)}
+.tl--falta .tl__bul{color:var(--dn-amber-text)}
 .arm-agregar-d{padding:0}
 .arm-agregar-d>summary{min-height:52px;display:flex;align-items:center;padding:0 16px;font-weight:700;color:var(--dn-primary);cursor:pointer}
 .arm-agregar-d>form{padding:0 12px 12px}

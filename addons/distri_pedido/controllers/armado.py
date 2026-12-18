@@ -12,6 +12,7 @@ from odoo.exceptions import UserError
 from odoo.http import request
 
 from ..models.armado import MAX_BULTOS
+from ..models.bultos_por_unidad import BULTOS_ENTEROS, bultos_a_packs
 from ..models.marca import marca_publica
 from ..models.res_users import ARMADO_ORDENES, ARMADO_VISTAS
 from .kit import kit_context, staff_nav, ui_v2_on
@@ -383,10 +384,15 @@ class Armado(http.Controller):
         vista = request.env.user.distri_armado_vista or "tradicional"
         template = ("distri_pedido.armado_pedido_trad" if vista == "tradicional"
                     else "distri_pedido.armado_pedido")
+        # 19.0.1.129.124: lines sold as packs of closed boxes count in boxes
+        # under the «Tradicional» list («1 producto · 20 bultos»)
+        packs = renglones.filtered(lambda l: l._distri_bultos_factor() > 1)
         return self._render(template, self._base(
             pedido=pedido,
             secciones=secciones,
             unidades=sum(renglones.mapped("distri_pedida")),
+            unidades_sueltas=sum((renglones - packs).mapped("distri_pedida")),
+            bultos_pack=sum(l.distri_pedida * l._distri_bultos_factor() for l in packs),
             unidad_rara=self._unidad_rara,
             tope_hay=TOPE_BOTONES_HAY,
             renglones=renglones,
@@ -560,6 +566,14 @@ class Armado(http.Controller):
                 faltante = 0.0
             if not math.isfinite(faltante) or faltante <= 0:
                 return self._rechazo(pedido, "Poné cuántas unidades faltan.", 422)
+            # 19.0.1.129.124: a line sold as packs of N boxes is counted in
+            # boxes on the screen: whole packs only, stored in packs
+            factor = linea._distri_bultos_factor()
+            if factor > 1:
+                packs = bultos_a_packs(faltante, factor, linea.distri_pedida)
+                if packs is None:
+                    return self._rechazo(pedido, BULTOS_ENTEROS % factor, 422)
+                faltante = packs
         try:
             pedido.distri_marcar(linea, faltante)
         except UserError as exc:
@@ -761,6 +775,9 @@ class Armado(http.Controller):
         for linea in lineas:
             fila = por_producto.setdefault((linea.product_id, linea.product_uom_id), {
                 "producto": linea.product_id,
+                # 19.0.1.129.124: packs of closed boxes are shown in boxes
+                "nombre": linea._distri_nombre_armado(),
+                "factor": linea._distri_bultos_factor(),
                 "unidad": linea.product_uom_id.name or "",
                 "total": 0.0,
                 "pedidos": [],

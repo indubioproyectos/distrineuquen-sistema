@@ -58,7 +58,7 @@
                 <span t-if="res['nota']" class="arm-ped__nota"><t t-esc="res['nota']"/></span>
                 <span t-if="res['comentario']" class="arm-ped__com">Cliente: <t t-esc="res['comentario']"/></span>
                 <span t-if="res['renglones']" class="arm-ped__mini">
-                  <t t-foreach="res['renglones']" t-as="l"><span><b class="dn-num" t-esc="cant(l.distri_pedida)"/> <t t-esc="l.product_id.name"/></span></t>
+                  <t t-foreach="res['renglones']" t-as="l"><t t-set="n" t-value="l._distri_bultos_factor()"/><span><b class="dn-num" t-esc="cant(l.distri_pedida * n)"/> <t t-if="n &gt; 1">bultos </t><t t-esc="l._distri_nombre_armado()"/></span></t>
                 </span>
                 <span class="arm-chips">
                   <span t-att-class="'dn-chip dn-chip--%s' % {'pendiente': 'warn', 'en_armado': 'info'}.get(p.distri_armado, 'ok')">
@@ -227,7 +227,7 @@
   <template id="armado_renglon" name="Armado: renglón">
     <t t-set="faltante" t-value="l.distri_faltante"/>
     <t t-set="estado" t-value="'falta' if faltante else ('listo' if l.distri_listo else 'pend')"/>
-    <t t-set="unidad" t-value="l.product_uom_id.name if l.product_uom_id.relative_factor &gt; 1 else ''"/>
+    <t t-set="unidad" t-value="l.product_uom_id.name if l.product_uom_id.relative_factor &gt; 1 else ''"/><t t-set="n" t-value="l._distri_bultos_factor()"/>
     <t t-set="cabeza">
       <span class="ren__mark" aria-hidden="true">
         <span t-if="estado == 'falta'" class="dn-chip dn-chip--warn">Falta</span>
@@ -237,19 +237,19 @@
       <img t-if="puede_tocar" class="ren__foto" loading="lazy" width="56" height="56" alt=""
            t-att-src="foto(l.product_id)"/>
       <span class="ren__nom">
-        <span class="ren__prod"><t t-esc="l.product_id.name"/></span>
+        <span class="ren__prod"><t t-esc="l._distri_nombre_armado()"/></span><span t-if="n &gt; 1" class="ren__pack"><t t-esc="cant(l.distri_pedida)"/> <t t-esc="'pack' if l.distri_pedida == 1 else 'packs'"/> de <t t-esc="n"/> · así figura en la factura</span>
         <span t-if="l.distri_por_telefono" class="dn-chip">Agregado por teléfono</span>
-        <span class="ren__res" t-if="faltante">Faltan <t t-esc="cant(faltante)"/> · se entregan <t t-esc="cant(l.product_uom_qty)"/></span>
+        <span class="ren__res" t-if="faltante">Faltan <t t-esc="cant(faltante * n)"/> · se entregan <t t-esc="cant(l.product_uom_qty * n)"/></span>
         <span class="dn-sr"><t t-if="estado == 'listo'">Listo.</t><t t-elif="estado == 'falta'">Con faltante.</t><t t-else="">Para armar.</t></span>
       </span>
       <span class="ren__cant dn-num">
-        <t t-if="faltante"><t t-esc="cant(l.product_uom_qty)"/> <small>de <t t-esc="cant(l.distri_pedida)"/></small></t>
-        <t t-else=""><b t-esc="cant(l.distri_pedida)"/></t>
-        <small t-if="unidad" class="ren__uni" t-esc="unidad"/>
+        <t t-if="faltante"><t t-esc="cant(l.product_uom_qty * n)"/> <small>de <t t-esc="cant(l.distri_pedida * n)"/></small></t>
+        <t t-else=""><b t-esc="cant(l.distri_pedida * n)"/></t>
+        <small t-if="unidad" class="ren__uni" t-esc="unidad"/><small t-if="n &gt; 1" class="ren__uni ren__bul">BULTOS</small>
       </span>
     </t>
     <details t-if="puede_tocar" t-att-id="'r%s' % l.id" t-att-class="'ren ren--%s' % estado"
-             t-att-data-estado="estado" t-att-data-pedida="cant(l.distri_pedida)"
+             t-att-data-estado="estado" t-att-data-pedida="cant(l.distri_pedida)" t-att-data-factor="n if n &gt; 1 else None"
              t-att-open="'open' if actual and actual == l else None">
       <summary class="ren__top"><t t-out="cabeza"/></summary>
       <div class="ren__body">
@@ -259,7 +259,7 @@
             <input type="hidden" name="csrf_token" t-att-value="csrf_token"/>
             <input type="hidden" name="linea_id" t-att-value="l.id"/>
             <button t-if="estado == 'pend'" type="submit" name="accion" value="listo" class="dn-btn dn-btn--lg">
-              Listo, <t t-esc="cant(l.distri_pedida)"/></button>
+              Listo, <t t-esc="cant(l.distri_pedida * n)"/></button>
             <button t-else="" type="submit" name="accion" value="deshacer" class="dn-btn dn-btn--lg dn-btn--ghost">
               Volver a revisar</button>
           </form>
@@ -279,9 +279,11 @@
           <input type="hidden" name="csrf_token" t-att-value="csrf_token"/>
           <input type="hidden" name="linea_id" t-att-value="l.id"/>
           <div class="dn-field">
-            <label t-att-for="'c%s' % l.id">¿Cuántas faltan?</label>
+            <label t-att-for="'c%s' % l.id"><t t-if="n &gt; 1">¿Cuántos bultos faltan?</t><t t-else="">¿Cuántas faltan?</t></label>
             <div class="dn-row">
-              <input class="dn-input dn-input--big" t-att-id="'c%s' % l.id" type="number" name="faltan"
+              <input t-if="n &gt; 1" class="dn-input dn-input--big" t-att-id="'c%s' % l.id" type="number" name="faltan"
+                     t-att-min="n" t-att-step="n" inputmode="numeric" t-att-max="cant(l.distri_pedida * n)"
+                     t-att-value="cant(faltante * n) if faltante else ''"/><input t-else="" class="dn-input dn-input--big" t-att-id="'c%s' % l.id" type="number" name="faltan"
                      min="1" step="1" inputmode="numeric"
                      t-att-max="cant(l.distri_pedida)"
                      t-att-value="cant(faltante) if faltante else ''"/>
@@ -289,7 +291,7 @@
             </div>
           </div>
           <button type="submit" name="accion" value="todas" class="dn-btn dn-btn--warn" formnovalidate="formnovalidate">
-            Faltan todas (<t t-esc="cant(l.distri_pedida)"/>)</button>
+            Faltan todas (<t t-esc="cant(l.distri_pedida * n)"/>)</button>
         </form>
       </div>
     </details>
@@ -545,20 +547,20 @@
   <template id="armado_linea_trad" name="Armado: renglón tradicional">
     <t t-set="faltante" t-value="l.distri_faltante"/>
     <t t-set="estado" t-value="'falta' if faltante else ('listo' if l.distri_listo else 'pend')"/>
-    <t t-set="rara" t-value="unidad_rara(l)"/>
+    <t t-set="rara" t-value="unidad_rara(l)"/><t t-set="n" t-value="l._distri_bultos_factor()"/>
     <li t-att-id="'t%s' % l.id" t-att-class="'tl tl--%s' % estado" t-att-data-id="l.id" t-att-data-estado="estado"
         t-att-data-pedida="cant(l.distri_pedida)" t-att-data-hay="cant(l.product_uom_qty)"
-        t-att-data-nombre="l.product_id.name" t-att-data-foto="foto(l.product_id)">
+        t-att-data-nombre="l._distri_nombre_armado()" t-att-data-foto="foto(l.product_id)" t-att-data-factor="n if n &gt; 1 else None">
       <form method="post" t-att-action="'/armado/pedido/%s/listo' % pedido.id" class="tl__f">
         <input type="hidden" name="csrf_token" t-att-value="csrf_token"/>
         <input type="hidden" name="linea_id" t-att-value="l.id"/>
         <button type="submit" name="accion" t-att-value="'deshacer' if estado == 'listo' else 'listo'" class="tl__b"
                 t-att-disabled="None if puede_tocar and estado != 'falta' else 'disabled'">
-          <span class="tl__cant dn-num"><t t-if="faltante"><t t-esc="cant(l.product_uom_qty)"/>/<t t-esc="cant(l.distri_pedida)"/></t><t t-else="" t-esc="cant(l.distri_pedida)"/></span>
-          <span class="tl__nom"><t t-esc="l.product_id.name"/>
+          <span t-att-class="'tl__cant dn-num tl__cant--bul' if n &gt; 1 else 'tl__cant dn-num'"><t t-if="n &gt; 1"><span class="tl__q"><t t-if="faltante"><t t-esc="cant(l.product_uom_qty * n)"/>/<t t-esc="cant(l.distri_pedida * n)"/></t><t t-else="" t-esc="cant(l.distri_pedida * n)"/></span><small class="tl__bul">BULTOS</small></t><t t-elif="faltante"><t t-esc="cant(l.product_uom_qty)"/>/<t t-esc="cant(l.distri_pedida)"/></t><t t-else="" t-esc="cant(l.distri_pedida)"/></span>
+          <span class="tl__nom"><t t-esc="l._distri_nombre_armado()"/><span t-if="n &gt; 1" class="tl__pack"><t t-esc="cant(l.distri_pedida)"/> <t t-esc="'pack' if l.distri_pedida == 1 else 'packs'"/> de <t t-esc="n"/> · así figura en la factura</span>
             <span t-if="rara" class="tl__uni" t-esc="rara"/>
             <span t-if="l.distri_por_telefono" class="tl__tel">por teléfono</span>
-            <span t-if="faltante" class="tl__falta">FALTAN <t t-esc="cant(faltante)"/></span>
+            <span t-if="faltante" class="tl__falta">FALTAN <t t-esc="cant(faltante * n)"/></span>
           </span>
           <span class="tl__tick" aria-hidden="true"><t t-call="distri_pedido.dn_icon"><t t-set="i" t-value="'check'"/></t></span>
           <span class="dn-sr"><t t-if="estado == 'listo'">Tildado.</t><t t-elif="estado == 'falta'">Con faltante.</t></span>
@@ -600,7 +602,7 @@
       </t>
       <div class="dn-empty" t-if="not renglones"><p>El pedido no tiene productos.</p></div>
       <p class="trad__tot" t-if="renglones"><span class="dn-num" t-esc="total"/> <t t-esc="'producto' if total == 1 else 'productos'"/>
-        · <span class="dn-num" t-esc="cant(unidades)"/> unidades<span class="js-progreso"/></p>
+        <t t-if="bultos_pack"><t t-if="unidades_sueltas">· <span class="dn-num" t-esc="cant(unidades_sueltas)"/> unidades </t>· <span class="dn-num" t-esc="cant(bultos_pack)"/> bultos</t><t t-else="">· <span class="dn-num" t-esc="cant(unidades)"/> unidades</t><span class="js-progreso"/></p>
       <p class="arm-hint" t-if="puede_tocar">Tocá un renglón para tacharlo. Mantenelo apretado (o deslizalo
         a la izquierda) si falta algo. Lo que no tocás se entrega completo.</p>
     </div>
@@ -721,16 +723,16 @@
       <t t-foreach="filas" t-as="f">
         <div class="ren ren--falta arm-falt">
           <div class="ren__top">
-            <span class="ren__nom"><span class="ren__prod"><t t-esc="f['producto'].name"/></span>
+            <span class="ren__nom"><span class="ren__prod"><t t-esc="f['nombre']"/></span>
               <span class="ren__res">
                 <t t-foreach="f['pedidos']" t-as="x">
                   <t t-esc="x['pedido'].name"/> <t t-esc="x['pedido']._distri_nombre_cliente()"/>
-                  (<t t-esc="cant(x['faltan'])"/>)<t t-if="not x_last">, </t>
+                  (<t t-esc="cant(x['faltan'] * f['factor'])"/>)<t t-if="not x_last">, </t>
                 </t>
               </span>
             </span>
-            <span class="ren__cant dn-num"><b t-esc="cant(f['total'])"/>
-              <small t-if="f['unidad']" class="ren__uni" t-esc="f['unidad']"/></span>
+            <span class="ren__cant dn-num"><b t-esc="cant(f['total'] * f['factor'])"/>
+              <small t-if="f['factor'] &gt; 1" class="ren__uni">BULTOS</small><small t-elif="f['unidad']" class="ren__uni" t-esc="f['unidad']"/></span>
           </div>
         </div>
       </t>

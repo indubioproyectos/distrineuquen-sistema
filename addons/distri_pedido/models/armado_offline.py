@@ -20,6 +20,7 @@ from odoo import api, fields, models
 from odoo.exceptions import UserError
 
 from .armado import MAX_BULTOS
+from .bultos_por_unidad import BULTOS_ENTEROS, bultos_a_packs
 
 _logger = logging.getLogger(__name__)
 
@@ -127,17 +128,46 @@ class SaleOrder(models.Model):
                 self.distri_marcar(linea, 0.0)
             self.distri_marcar_listo(linea, listo)
             return linea, 1.0 if listo else 0.0
-        try:
-            hay = float(ev.get("valor"))
-        except (TypeError, ValueError):
-            hay = -1.0
         pedida = linea.distri_pedida
+        factor = linea._distri_bultos_factor()
+        if factor > 1:
+            hay = self._distri_hay_en_packs(ev, factor, pedida)
+        else:
+            try:
+                hay = float(ev.get("valor"))
+            except (TypeError, ValueError):
+                hay = -1.0
         if not math.isfinite(hay) or hay < 0 or hay > pedida + 1e-6:
+            if factor > 1:
+                raise UserError("Poné cuántos bultos hay: de 0 a %s." % (
+                    "{:g}".format(pedida * factor)))
             raise UserError("Poné cuántas hay: de 0 a %s." % ("{:g}".format(pedida)))
         self.distri_marcar(linea, pedida - hay)
         # «están todas» is a checked line; a shortage is not a tick
         self.distri_marcar_listo(linea, hay >= pedida - 1e-6)
         return linea, hay
+
+    def _distri_hay_en_packs(self, ev, factor, pedida):
+        """19.0.1.129.124: «¿Cuántos bultos hay?» on a line sold as packs of
+        `factor` closed boxes. The phone sends the boxes counted (`bultos`)
+        and the packs (`valor`); the boxes win and must be whole packs. An
+        event without `bultos` (queued by an older page) must be whole packs.
+        Returns the packs; UserError otherwise."""
+        if ev.get("bultos") is not None:
+            packs = bultos_a_packs(ev.get("bultos"), factor, pedida)
+        else:
+            packs = bultos_a_packs(self._distri_numero(ev.get("valor")) * factor,
+                                   factor, pedida)
+        if packs is None:
+            raise UserError(BULTOS_ENTEROS % factor)
+        return packs
+
+    @staticmethod
+    def _distri_numero(valor):
+        try:
+            return float(valor)
+        except (TypeError, ValueError):
+            return float("nan")
 
     @staticmethod
     def _distri_entero(valor):

@@ -540,7 +540,9 @@ class SaleOrder(models.Model):
         renglones = self._distri_renglones_a_armar()
 
         def por_nombre(linea):
-            return clave_natural(linea.product_id.name or linea.name)
+            # 19.0.1.129.124: a pack of boxes sorts by the name the packer
+            # sees («Heineken …», not «10 bultos Heineken …»)
+            return clave_natural(linea._distri_nombre_armado() or linea.name)
 
         if orden != "secciones":
             return [{"nombre": "", "renglones": renglones.sorted(por_nombre)}]

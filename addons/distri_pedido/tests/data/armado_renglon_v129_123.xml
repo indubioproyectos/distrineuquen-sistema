@@ -1,0 +1,75 @@
+<!-- 19.0.1.129.123's distri_pedido.armado_renglon, verbatim: tests/test_v129_124_bultos_por_unidad.py renders it next to the current one and a line of 1 box per unit must come out byte for byte the same. -->
+<t t-name="distri_pedido.test_v129_123_armado_renglon">
+
+    <t t-set="faltante" t-value="l.distri_faltante"/>
+    <t t-set="estado" t-value="'falta' if faltante else ('listo' if l.distri_listo else 'pend')"/>
+    <t t-set="unidad" t-value="l.product_uom_id.name if l.product_uom_id.relative_factor &gt; 1 else ''"/>
+    <t t-set="cabeza">
+      <span class="ren__mark" aria-hidden="true">
+        <span t-if="estado == 'falta'" class="dn-chip dn-chip--warn">Falta</span>
+        <span t-elif="estado == 'listo'" class="ren__tick"><t t-call="distri_pedido.dn_icon"><t t-set="i" t-value="'check'"/></t></span>
+        <span t-else="" class="ren__circle"/>
+      </span>
+      <img t-if="puede_tocar" class="ren__foto" loading="lazy" width="56" height="56" alt=""
+           t-att-src="foto(l.product_id)"/>
+      <span class="ren__nom">
+        <span class="ren__prod"><t t-esc="l.product_id.name"/></span>
+        <span t-if="l.distri_por_telefono" class="dn-chip">Agregado por teléfono</span>
+        <span class="ren__res" t-if="faltante">Faltan <t t-esc="cant(faltante)"/> · se entregan <t t-esc="cant(l.product_uom_qty)"/></span>
+        <span class="dn-sr"><t t-if="estado == 'listo'">Listo.</t><t t-elif="estado == 'falta'">Con faltante.</t><t t-else="">Para armar.</t></span>
+      </span>
+      <span class="ren__cant dn-num">
+        <t t-if="faltante"><t t-esc="cant(l.product_uom_qty)"/> <small>de <t t-esc="cant(l.distri_pedida)"/></small></t>
+        <t t-else=""><b t-esc="cant(l.distri_pedida)"/></t>
+        <small t-if="unidad" class="ren__uni" t-esc="unidad"/>
+      </span>
+    </t>
+    <details t-if="puede_tocar" t-att-id="'r%s' % l.id" t-att-class="'ren ren--%s' % estado"
+             t-att-data-estado="estado" t-att-data-pedida="cant(l.distri_pedida)"
+             t-att-open="'open' if actual and actual == l else None">
+      <summary class="ren__top"><t t-out="cabeza"/></summary>
+      <div class="ren__body">
+        <div class="dn-grid2">
+          <form t-if="estado != 'falta'" method="post" data-fetch="listo"
+                t-att-action="'/armado/pedido/%s/listo' % pedido.id">
+            <input type="hidden" name="csrf_token" t-att-value="csrf_token"/>
+            <input type="hidden" name="linea_id" t-att-value="l.id"/>
+            <button t-if="estado == 'pend'" type="submit" name="accion" value="listo" class="dn-btn dn-btn--lg">
+              Listo, <t t-esc="cant(l.distri_pedida)"/></button>
+            <button t-else="" type="submit" name="accion" value="deshacer" class="dn-btn dn-btn--lg dn-btn--ghost">
+              Volver a revisar</button>
+          </form>
+          <form t-else="" method="post" data-fetch="falta"
+                t-att-action="'/armado/pedido/%s/falta' % pedido.id">
+            <input type="hidden" name="csrf_token" t-att-value="csrf_token"/>
+            <input type="hidden" name="linea_id" t-att-value="l.id"/>
+            <button type="submit" name="accion" value="deshacer" class="dn-btn dn-btn--lg dn-btn--ghost">
+              No falta nada</button>
+          </form>
+          <label class="dn-btn dn-btn--lg dn-btn--warn" t-att-for="'f%s' % l.id" role="button" tabindex="0">
+            <t t-if="faltante">Corregir</t><t t-else="">Falta</t></label>
+        </div>
+        <input type="checkbox" class="ren__tog dn-sr" t-att-id="'f%s' % l.id" tabindex="-1" aria-hidden="true"/>
+        <form class="ren__falta" method="post" data-fetch="falta"
+              t-att-action="'/armado/pedido/%s/falta' % pedido.id">
+          <input type="hidden" name="csrf_token" t-att-value="csrf_token"/>
+          <input type="hidden" name="linea_id" t-att-value="l.id"/>
+          <div class="dn-field">
+            <label t-att-for="'c%s' % l.id">¿Cuántas faltan?</label>
+            <div class="dn-row">
+              <input class="dn-input dn-input--big" t-att-id="'c%s' % l.id" type="number" name="faltan"
+                     min="1" step="1" inputmode="numeric"
+                     t-att-max="cant(l.distri_pedida)"
+                     t-att-value="cant(faltante) if faltante else ''"/>
+              <button type="submit" name="accion" value="faltan" class="dn-btn dn-btn--navy">Guardar</button>
+            </div>
+          </div>
+          <button type="submit" name="accion" value="todas" class="dn-btn dn-btn--warn" formnovalidate="formnovalidate">
+            Faltan todas (<t t-esc="cant(l.distri_pedida)"/>)</button>
+        </form>
+      </div>
+    </details>
+    <div t-else="" t-att-id="'r%s' % l.id" t-att-class="'ren ren--%s' % estado" t-att-data-estado="estado">
+      <div class="ren__top"><t t-out="cabeza"/></div>
+    </div>
+</t>

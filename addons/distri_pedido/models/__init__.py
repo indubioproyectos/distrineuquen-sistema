@@ -145,3 +145,4 @@ from . import preasignacion
 from . import encomienda_reparto
 from . import saldo_a_favor
 from . import ruta_plan
+from . import bultos_por_unidad

@@ -17,6 +17,10 @@
  * applied twice (the server keeps the UUIDs, models/armado_offline.py).
  * Same approach as the driver app's outbox (static/src/reparto/app.js).
  *
+ * 19.0.1.129.124: a line sold as packs of closed boxes (data-factor = boxes
+ * per sale unit) is shown and counted in boxes; «¿Cuántos bultos hay?»
+ * takes whole packs only and sends the packs plus the boxes counted.
+ *
  * 19.0.1.129.42 (ui_v2): a finished order stays on its own page («Imprimir
  * etiquetas», «Siguiente pedido»: location.replace, irDespues), and the list
  * has state chips («Para armar · En armado · Armados hoy») that filter the
@@ -33,8 +37,17 @@
   //   other answer goes up to the list as before.
   // - mostrar: a list card is shown when it matches every typed word and
   //   the chosen state chip ('' = all).
+  // - enPacks (19.0.1.129.124): boxes counted on a line sold as packs of
+  //   `factor` boxes -> the packs to store, or null when they are not whole
+  //   packs (the whole line, pedida × factor, is always accepted).
   var Armado = window.DNArmado = {
     destino: function (url) { return /^\/armado\/pedido\/\d+/.test(url || '') ? 'replace' : 'up'; },
+    enPacks: function (bultos, factor, pedida) {
+      if (!isFinite(bultos)) { return null; }
+      if (Math.abs(bultos - pedida * factor) < 1e-6) { return pedida; }
+      var packs = bultos / factor;
+      return Math.abs(packs - Math.round(packs)) > 1e-6 ? null : Math.round(packs);
+    },
     mostrar: function (text, words, estado, estadoCard) {
       return words.every(function (w) { return text.indexOf(w) !== -1; }) &&
         (!estado || estado === estadoCard);
@@ -124,19 +137,21 @@
     function fmt(n) { return String(Math.round(n * 1000) / 1000); }
     function rows() { return DN.$$('li.tl'); }
     function row(id) { return document.getElementById('t' + id); }
+    function factor(li) { return parseInt(li.dataset.factor, 10) || 1; }
 
     // ---- what the line looks like
     function paint(li) {
       var pedida = num(li.dataset.pedida);
       var hay = num(li.dataset.hay);
       var estado = li.dataset.estado;
+      var n = factor(li);
       li.className = 'tl tl--' + estado;
-      var cant = li.querySelector('.tl__cant');
-      cant.textContent = estado === 'falta' ? fmt(hay) + '/' + fmt(pedida) : fmt(pedida);
+      var cant = li.querySelector('.tl__q') || li.querySelector('.tl__cant');
+      cant.textContent = estado === 'falta' ? fmt(hay * n) + '/' + fmt(pedida * n) : fmt(pedida * n);
       var f = li.querySelector('.tl__falta');
       if (estado === 'falta') {
         if (!f) { f = document.createElement('span'); f.className = 'tl__falta'; li.querySelector('.tl__nom').appendChild(f); }
-        f.textContent = 'FALTAN ' + fmt(pedida - hay);
+        f.textContent = 'FALTAN ' + fmt((pedida - hay) * n);
       } else if (f) { f.remove(); }
       li.querySelector('.dn-sr').textContent = estado === 'listo' ? 'Tildado.' : (estado === 'falta' ? 'Con faltante.' : '');
       var b = li.querySelector('.tl__b');
@@ -186,8 +201,9 @@
         DN.banner('Enviando · ' + what + '…', '');
       }
     }
-    function enqueue(tipo, linea, valor) {
+    function enqueue(tipo, linea, valor, bultos) {
       var ev = {uuid: uuid(), tipo: tipo, linea: linea || 0, valor: valor, at: new Date().toISOString()};
+      if (bultos !== undefined) { ev.bultos = bultos; }
       // a newer change of the same line replaces the one not sent yet
       // (never one already in flight: it keeps its UUID)
       if (tipo !== 'terminar') {
@@ -209,7 +225,7 @@
       save();
       var data = new FormData();
       data.append('eventos', JSON.stringify(batch.map(function (e) {
-        return {uuid: e.uuid, tipo: e.tipo, linea: e.linea, valor: e.valor, at: e.at};
+        return {uuid: e.uuid, tipo: e.tipo, linea: e.linea, valor: e.valor, bultos: e.bultos, at: e.at};
       })));
       return DN.api(syncUrl, {body: data, timeout: 15000}).then(function (j) {
         var done = {};
@@ -313,8 +329,16 @@
       if (!hayEl || finished) { return; }
       hayLi = li;
       var pedida = num(li.dataset.pedida);
+      // 19.0.1.129.124: n > 1 = packs of n closed boxes, asked in boxes
+      var n = factor(li);
+      var input = hayEl.querySelector('.hay__otra input');
       hayEl.querySelector('.hay__nom').textContent = li.dataset.nombre;
-      hayEl.querySelector('.hay__pidio').textContent = 'Pidió ' + fmt(pedida);
+      hayEl.querySelector('.hay__pidio').textContent = n > 1
+        ? 'Pidió ' + fmt(pedida * n) + ' bultos (' + fmt(pedida) + (pedida === 1 ? ' pack' : ' packs') + ' de ' + n + ')'
+        : 'Pidió ' + fmt(pedida);
+      hayEl.querySelector('.hay__preg').textContent = n > 1 ? '¿Cuántos bultos hay?' : '¿Cuántas hay?';
+      input.setAttribute('aria-label', n > 1 ? 'Cuántos bultos hay' : 'Cuántas hay');
+      input.step = n;
       var foto = hayEl.querySelector('.hay__foto');
       foto.src = li.dataset.foto;
       var nums = hayEl.querySelector('.hay__nums');
@@ -325,8 +349,8 @@
           var b = document.createElement('button');
           b.type = 'button';
           b.className = 'dn-btn hay__n' + (i === pedida ? ' hay__n--todas' : '');
-          b.textContent = i === pedida ? i + ' · todas' : String(i);
-          b.setAttribute('data-hay', i);
+          b.textContent = i === pedida ? i * n + (n > 1 ? ' · todos' : ' · todas') : String(i * n);
+          b.setAttribute('data-hay', i * n);
           nums.appendChild(b);
         }
         otra.hidden = true;
@@ -334,17 +358,28 @@
         var t = document.createElement('button');
         t.type = 'button';
         t.className = 'dn-btn hay__n hay__n--todas';
-        t.textContent = 'Están todas (' + fmt(pedida) + ')';
-        t.setAttribute('data-hay', pedida);
+        t.textContent = n > 1 ? 'Están todos (' + fmt(pedida * n) + ' bultos)' : 'Están todas (' + fmt(pedida) + ')';
+        t.setAttribute('data-hay', pedida * n);
         nums.appendChild(t);
         otra.hidden = false;
-        otra.querySelector('input').max = pedida;
-        otra.querySelector('input').value = li.dataset.estado === 'falta' ? li.dataset.hay : '';
+        input.max = pedida * n;
+        input.value = li.dataset.estado === 'falta' ? fmt(num(li.dataset.hay) * n) : '';
       }
       sheets.hay.open();
     }
     function setHay(v) {
       var pedida = num(hayLi.dataset.pedida);
+      var n = factor(hayLi);
+      if (n > 1) {
+        // v = boxes counted; stored as packs, checked again on the server
+        if (!(v >= 0) || v > pedida * n) { DN.toast('Poné cuántos bultos hay: de 0 a ' + fmt(pedida * n) + '.', 'err'); return; }
+        var packs = Armado.enPacks(v, n, pedida);
+        if (packs === null) { DN.toast('Contá packs enteros de ' + n + ' bultos.', 'err'); return; }
+        var lp = hayLi;
+        sheets.hay.close();
+        enqueue('hay', parseInt(lp.dataset.id, 10), packs, v);
+        return;
+      }
       if (!(v >= 0) || v > pedida) { DN.toast('Poné cuántas hay: de 0 a ' + fmt(pedida) + '.', 'err'); return; }
       var li = hayLi;
       sheets.hay.close();
@@ -642,8 +677,11 @@
       if (form.dataset.fetch === 'falta' && accion === 'faltan') {
         var pedida = num(ren.dataset.pedida);
         var n = num(form.faltan.value);
+        // 19.0.1.129.124: a pack of `f` boxes is counted in boxes
+        var f = parseInt(ren.dataset.factor, 10) || 1;
         if (!(n > 0)) { DN.toast('Poné cuántas unidades faltan.', 'err'); return; }
-        if (n > pedida) { DN.toast('Faltan como mucho ' + fmt(pedida) + '.', 'err'); return; }
+        if (n > pedida * f) { DN.toast('Faltan como mucho ' + fmt(pedida * f) + '.', 'err'); return; }
+        if (f > 1 && Armado.enPacks(n, f, pedida) === null) { DN.toast('Contá packs enteros de ' + f + ' bultos.', 'err'); return; }
       }
       ren.classList.add('guardando');
       DN.api(form.action, {body: data}).then(function (j) {

@@ -1,0 +1,26 @@
+<!-- 19.0.1.129.123's distri_pedido.armado_linea_trad, verbatim: tests/test_v129_124_bultos_por_unidad.py renders it next to the current one and a line of 1 box per unit must come out byte for byte the same. -->
+<t t-name="distri_pedido.test_v129_123_armado_linea_trad">
+
+    <t t-set="faltante" t-value="l.distri_faltante"/>
+    <t t-set="estado" t-value="'falta' if faltante else ('listo' if l.distri_listo else 'pend')"/>
+    <t t-set="rara" t-value="unidad_rara(l)"/>
+    <li t-att-id="'t%s' % l.id" t-att-class="'tl tl--%s' % estado" t-att-data-id="l.id" t-att-data-estado="estado"
+        t-att-data-pedida="cant(l.distri_pedida)" t-att-data-hay="cant(l.product_uom_qty)"
+        t-att-data-nombre="l.product_id.name" t-att-data-foto="foto(l.product_id)">
+      <form method="post" t-att-action="'/armado/pedido/%s/listo' % pedido.id" class="tl__f">
+        <input type="hidden" name="csrf_token" t-att-value="csrf_token"/>
+        <input type="hidden" name="linea_id" t-att-value="l.id"/>
+        <button type="submit" name="accion" t-att-value="'deshacer' if estado == 'listo' else 'listo'" class="tl__b"
+                t-att-disabled="None if puede_tocar and estado != 'falta' else 'disabled'">
+          <span class="tl__cant dn-num"><t t-if="faltante"><t t-esc="cant(l.product_uom_qty)"/>/<t t-esc="cant(l.distri_pedida)"/></t><t t-else="" t-esc="cant(l.distri_pedida)"/></span>
+          <span class="tl__nom"><t t-esc="l.product_id.name"/>
+            <span t-if="rara" class="tl__uni" t-esc="rara"/>
+            <span t-if="l.distri_por_telefono" class="tl__tel">por teléfono</span>
+            <span t-if="faltante" class="tl__falta">FALTAN <t t-esc="cant(faltante)"/></span>
+          </span>
+          <span class="tl__tick" aria-hidden="true"><t t-call="distri_pedido.dn_icon"><t t-set="i" t-value="'check'"/></t></span>
+          <span class="dn-sr"><t t-if="estado == 'listo'">Tildado.</t><t t-elif="estado == 'falta'">Con faltante.</t></span>
+        </button>
+      </form>
+    </li>
+</t>

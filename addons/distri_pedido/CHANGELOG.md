@@ -3110,3 +3110,28 @@ link, «Ubicación tomada de una búsqueda por dirección en Google: conviene
 verificarla.» New columns `res.partner.distri_maps_link`,  
 `distri_maps_link_kind` (no migration). Same permissions as the form's  
 coordinates. Tests: test_v129_123_enlace_ubicacion.
+
+## 19.0.1.129.124
+«Bultos por unidad» (`product.template.distri_bultos_por_unidad`, default  
+1, never below 1; product form, next to «Lista personal»): how many closed  
+boxes one sale unit holds. On 17/12 (S01365) 2 × «Cerveza Corona 710 cc.  
+(10 bultos)» read «2» on /armado and 2 boxes were packed instead of 20.  
+With N > 1 every quantity of /armado is in boxes: «Tradicional» and  
+«Tarjetas» show ordered × N with «BULTOS» under it, the name without the  
+pack wording (models/bultos_por_unidad.py, `nombre_sin_pack`: «10 bultos  
+…», «10 Pack …», «(10 bultos)», «x 10 bultos», «x 10 cajas», «Palet …»,  
+«(1palet)»; the full name when nothing sensible is left) and the chip «2  
+packs de 10 · así figura en la factura»; «FALTAN x», «x/y», «Listo, N»,  
+«Faltan todas», the order list's small orders, «Faltantes del día» and the  
+total («1 producto · 20 bultos») too. Pack lines sort by that name.  
+«¿Cuántos bultos hay?» offers multiples of N and a typed count must be  
+whole packs («Contá packs enteros de N bultos.»), the same in «¿Cuántos  
+bultos faltan?»; the phone sends the boxes and the server checks them  
+again (/sync, /falta) and stores packs, so the order, the invoice, prices  
+and balances stay in sale units. Lines of 1 box per unit (and lines in  
+another unit) render byte for byte as before. migrations/19.0.1.129.124  
+sets N on 15 products by id (10: 921, 697, 698, 1041, 695, 692, 699, 693,  
+690, 983, 691, 696, 694; 100: 1172; 75: 700), each only when its name still  
+matches, and logs what it skipped; single closed boxes («Bulto Kiel x 25  
+cartones», «Bulto x 30u. …») stay at 1. Tests:  
+test_v129_124_bultos_por_unidad.

@@ -11,6 +11,9 @@
         <field name="destacado_vence" invisible="not destacado"/>
         <!-- 19.0.1.129.46: Lista 3 / Lista 4, staff only (models/lista_personal.py) -->
         <field name="distri_lista_personal"/>
+        <!-- 19.0.1.129.124: closed boxes per sale unit, shown on /armado
+             (models/bultos_por_unidad.py) -->
+        <field name="distri_bultos_por_unidad"/>
       </field>
     </field>
   </record>
