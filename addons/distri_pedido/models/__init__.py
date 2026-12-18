@@ -146,3 +146,4 @@ from . import encomienda_reparto
 from . import saldo_a_favor
 from . import ruta_plan
 from . import bultos_por_unidad
+from . import ruta_en_reparto

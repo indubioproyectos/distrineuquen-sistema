@@ -24,6 +24,10 @@
  * yet that covers what is due: stop.payments_to_confirm) and the route's
  * state, handed to app3.js (RepartoApp.onRouteState) so a route reopened
  * by administración opens again on the phone.
+ *
+ * 19.0.1.129.125: the poll also hands the route's stops to app3.js
+ * (RepartoApp.onRouteStops): an order added on the road from /rutas is
+ * downloaded without «Actualizar la ruta».
  */
 (function () {
   "use strict";
@@ -159,6 +163,10 @@
           // 19.0.1.129.25: reopened by administración while «Ruta cerrada» is on screen
           if (data.route.state && typeof APP.onRouteState === "function") {
             APP.onRouteState(data.route.state);
+          }
+          // 19.0.1.129.125: an order added on the road from /rutas
+          if (data.route.stops && typeof APP.onRouteStops === "function") {
+            APP.onRouteStops(data.route.stops.map(function (x) { return x.id; }));
           }
         }
       })

@@ -636,10 +636,10 @@ class DistriRoutePreassign(models.Model):
         return twins
 
     @api.model
-    def _planning_move_one(self, order, target=None, before=None):
+    def _planning_move_one(self, order, target=None, before=None, **kw):
         """A move by the dispatcher is his decision: the rule never moves the
         order again (19.0.1.129.115)."""
-        new = super()._planning_move_one(order, target, before)
+        new = super()._planning_move_one(order, target, before, **kw)
         if not self.env.context.get("distri_preassign") and not order.distri_preassign_manual:
             order.sudo().distri_preassign_manual = True
         return new
@@ -701,6 +701,17 @@ class DistriRoutePreassign(models.Model):
         column["auto_count"] = sum(1 for s in column["stops"] if s.get("auto"))
         column["fiorino_over"] = self._preassign_fiorino_over()
         return column
+
+    def _planning_capacity(self):
+        """19.0.1.129.125: the Fiorino's limit (`…_fiorino_bultos`) for a
+        route it drives, with the pre-assignment on or off: the lane's
+        capacity bar. Other vehicles: unknown (0)."""
+        cap = super()._planning_capacity()
+        if cap or not (self.kind == "route" and self.driver_id):
+            return cap
+        if (self.driver_id.login or "").lower() not in self._preassign_fiorino_logins():
+            return 0
+        return int(preassign_params(self.env)["fiorino_ref"])
 
     def _preassign_fiorino_over(self):
         """«Fiorino: N bultos, pasa el tope de 84» for a route at the depot

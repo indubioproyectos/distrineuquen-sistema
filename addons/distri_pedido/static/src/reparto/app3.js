@@ -2841,6 +2841,33 @@
     }
   }
 
+  // 19.0.1.129.125: the poll (app4.js) brings the route's stops after the
+  // departure: an order added on the road from /rutas («Sumar a la ruta en
+  // reparto») is a stop this phone does not have yet. Download the route
+  // again (each visit already recorded stays on the phone) and tell the
+  // driver how its goods reach him (stop.added_note).
+  function onRouteStops(ids) {
+    if (!S.route || !S.local || S.local.closed || !ids) return;
+    // never under the driver's fingers: the next poll tries again
+    var typingNow = document.activeElement && /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName || "");
+    var ext = window.RepartoExt;
+    if (typingNow || (ext && typeof ext.dragging === "function" && ext.dragging())) return;
+    var have = {};
+    stops().forEach(function (stop) { have[stop.id] = true; });
+    var added = ids.filter(function (id) { return !have[id]; });
+    if (!added.length) return;
+    var routeId = S.route.id;
+    wanted = routeId;
+    download(false).then(function () {
+      if (!S.route || S.route.id !== routeId) return;
+      var notes = added.map(function (id) {
+        var stop = stopById(id);
+        return stop && (stop.added_note || ("Se sumó a tu ruta: " + (stop.name || stop.order || "un pedido") + "."));
+      }).filter(Boolean);
+      if (notes.length) toast(notes.join(" "));
+    });
+  }
+
   // ------------------------------------------------------------- events
 
   document.addEventListener("click", function (ev) {
@@ -3404,6 +3431,8 @@
     onRejections: onRejections,
     // 19.0.1.129.25: the route's state of the poll (app4.js)
     onRouteState: onRouteState,
+    // 19.0.1.129.125: the stops of the poll (app4.js), after the departure
+    onRouteStops: onRouteStops,
     // 19.0.1.129.28: what app5.js («Reparto v2») uses
     local: function () { return S.local; },
     uid: function () { return S.uid; },

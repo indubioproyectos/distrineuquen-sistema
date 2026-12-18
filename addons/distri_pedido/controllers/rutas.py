@@ -19,7 +19,12 @@ static/src/rutas/).
                                     order or all of a route's);
                                     19.0.1.129.120: reparto («Pasar a
                                     reparto» of a parcel), encomienda
-                                    («Volver a encomienda»)
+                                    («Volver a encomienda»);
+                                    19.0.1.129.125: mover_varios (the
+                                    board's selection, one request, with
+                                    `handoff` for a route on the road),
+                                    deshacer («Deshacer» of the toast) and
+                                    reabrir_carga («Reabrir carga»)
 
 Administración and gerencia only. Every rule is the model's
 (models/planificacion.py, on top of distri.route): this file only
@@ -45,7 +50,10 @@ from .tablero import wants_tablero
 PAGE = "distri_pedido.rutas_app"
 BOARD = "distri_pedido.rutas_tablero"
 ACTIONS = ("mover", "orden", "nueva", "repartidor", "zonas", "asignar", "borrar",
-           "pausa", "fijar", "reparto", "encomienda")
+           "pausa", "fijar", "reparto", "encomienda", "mover_varios", "deshacer",
+           "reabrir_carga")
+# 19.0.1.129.125: a selection is a day's worth of orders at most
+MAX_BATCH = 200
 
 
 def is_planner(user):
@@ -61,6 +69,24 @@ def _int(value):
         return int(value or 0)
     except (TypeError, ValueError):
         return 0
+
+
+def _ids(text):
+    return [i for i in (_int(x) for x in (text or "").split(",")) if i > 0][:MAX_BATCH]
+
+
+def _pairs(text):
+    """«12:3,14:0» -> [(12, 3), (14, 0)] (order, route or 0)."""
+    out = []
+    for item in (text or "").split(",")[:MAX_BATCH]:
+        order, _sep, route = item.partition(":")
+        if _int(order) > 0 and _int(route) >= 0:
+            out.append((_int(order), _int(route)))
+    return out
+
+
+def _orders_text(orders):
+    return orders.name if len(orders) == 1 else "%s pedidos" % len(orders)
 
 
 def _day(text):
@@ -141,14 +167,16 @@ class Rutas(http.Controller):
         if action not in ACTIONS or not installed(request.env):
             return self._json({"ok": False, "error": "Acción desconocida."}, 404)
         day = _day(form.get("fecha"))
+        extra = {}
         try:
             with request.env.cr.savepoint():
-                message = self._do(action, form, day)
+                message = self._do(action, form, day, extra)
         except (UserError, ValidationError, AccessError) as exc:
             request.env.invalidate_all()
             return self._json({"ok": False, "error": str(exc.args[0] if exc.args else exc),
                                "html": self._board_html(day)}, 400)
-        return self._json({"ok": True, "message": message or "", "html": self._board_html(day)})
+        return self._json(dict(extra, ok=True, message=message or "",
+                               html=self._board_html(day)))
 
     def _route(self, value, required=True):
         Route = request.env["distri.route"]
@@ -159,9 +187,66 @@ class Rutas(http.Controller):
             raise UserError("No se encontró la ruta: actualizá la pantalla.")
         return Route
 
-    def _do(self, action, form, day):
+    def _move_many(self, form, extra):
+        """19.0.1.129.125: the selection to a route (or to the depot); the
+        answer carries what «Deshacer» sends back (`undo`)."""
         env = request.env
         Route = env["distri.route"]
+        orders = env["sale.order"].browse(_ids(form.get("order_ids"))).exists()
+        if not orders:
+            raise UserError("No se encontraron los pedidos: actualizá la pantalla.")
+        target = self._route(form.get("route_id")) if _int(form.get("route_id")) else Route
+        result = Route.planning_move_many(orders, target, form.get("handoff") or None)
+        moved, failed = result["moved"], result["failed"]
+        if not moved and failed:
+            raise UserError(" ".join("%s: %s" % (o.name, why) for o, why in failed))
+        extra["undo"] = ",".join("%s:%s" % pair for pair in result["undo"])
+        extra["moved"] = len(moved)
+        main = moved - result["followers"]
+        if not moved:
+            return "Ya estaban ahí." if target else "Ya estaban en el depósito."
+        if target and target.state == "on_route":
+            text = "%s %s a la %s en reparto: le %s al celular de %s." % (
+                "Se sumó" if len(moved) == 1 else "Se sumaron", _orders_text(moved),
+                target._planning_title(), "llega" if len(moved) == 1 else "llegan",
+                target.driver_id.name or "el repartidor")
+        elif target:
+            text = "%s → %s." % (_orders_text(main), target._planning_title())
+        else:
+            text = "%s %s al depósito." % (_orders_text(main),
+                                          "vuelve" if len(main) == 1 else "vuelven")
+        followers = result["followers"]
+        if followers and not (target and target.state == "on_route"):
+            text += (" También se movieron %s (mismo cliente)." if len(followers) > 1
+                     else " También se movió %s (mismo cliente).") % ", ".join(
+                followers.mapped("name"))
+        if failed:
+            text += " No se movieron: %s" % " ".join("%s: %s" % (o.name, why) for o, why in failed)
+        warning = target._planning_sibling_warning() if target and target.state == "draft" else ""
+        return " ".join(filter(None, [text, warning]))
+
+    def _undo(self, form):
+        env = request.env
+        back, failed = env["distri.route"].planning_undo(_pairs(form.get("moves")))
+        if not back and failed:
+            raise UserError("No se pudo deshacer: %s" % " ".join(
+                "%s: %s" % (o.name, why) for o, why in failed))
+        text = "Listo: %s %s donde %s." % (
+            _orders_text(back), "volvió a" if len(back) == 1 else "volvieron a",
+            "estaba" if len(back) == 1 else "estaban") if back else "Ya estaban donde estaban."
+        if failed:
+            text += " No se pudo deshacer: %s" % " ".join(
+                "%s: %s" % (o.name, why) for o, why in failed)
+        return text
+
+    def _do(self, action, form, day, extra=None):
+        env = request.env
+        Route = env["distri.route"]
+        extra = {} if extra is None else extra
+        if action == "mover_varios":
+            return self._move_many(form, extra)
+        if action == "deshacer":
+            return self._undo(form)
         if action == "nueva":
             driver = env["res.users"].browse(_int(form.get("driver_id"))).exists()
             route = Route.planning_create(day, form.get("trip") or "1", driver)
@@ -232,6 +317,10 @@ class Rutas(http.Controller):
             count = route.planning_preassign_fix(order or None)
             return "Quedan fijos en la %s: %s %s." % (
                 route._planning_title(), count, "pedido" if count == 1 else "pedidos")
+        if action == "reabrir_carga":
+            route.planning_reopen_load(form.get("motivo"))
+            return ("Carga de la %s reabierta: ya podés sumar o sacar pedidos. El depósito la "
+                    "controla de nuevo antes de salir." % route._planning_title())
         if action == "borrar":
             title = route._planning_title()
             route.planning_delete()

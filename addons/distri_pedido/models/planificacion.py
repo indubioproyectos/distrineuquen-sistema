@@ -42,6 +42,12 @@ controllers/reparto.py and static/src/reparto/app.js):
   a route whose customer has another open order that is not on it yet (not
   packed, held, or packed on no route) is warned, never blocked
   (_planning_sibling_notes), on the board and before «Controlado».
+- 19.0.1.129.125: the board moves a selection in one request
+  (planning_move_many, each order through _planning_move_group) and
+  «Deshacer» moves it back with the same rules (planning_undo). A route
+  «En reparto» takes an order too, after the planner says how the goods
+  reach the driver (ON_ROAD_HANDOFFS); a controlled load can be reopened
+  with a reason. Both in models/ruta_en_reparto.py.
 """
 from psycopg2 import errors as pg_errors
 
@@ -75,6 +81,16 @@ LOAD_CHIPS = {
     "dispatch": ("Lo tildó el depósito", "warn"),
     "none": ("", ""),
 }
+# 19.0.1.129.125: «Sumar a la ruta en reparto»: how the goods of an order
+# added to a route already on the road reach its driver
+ON_ROAD_HANDOFFS = {
+    "pickup": "Vuelve a buscarlo al depósito",
+    "bring": "Se lo alcanzamos",
+}
+ON_ROAD_CLOSED = ("La %s ya volvió del reparto: no se le suman pedidos. Si hay que corregir una "
+                  "visita, usá «Reabrir para el repartidor» en Rendiciones.")
+ON_ROAD_NO_HANDOFF = ("La %s ya está en reparto: elegí cómo le llega la mercadería al "
+                      "repartidor.")
 LOADED_TEXT = ("%s ya está tildado en la carga de %s: está arriba de la camioneta. Para "
                "moverlo, que lo destilden primero en Control de carga y en Despacho.")
 
@@ -216,6 +232,18 @@ class DistriRoutePlanning(models.Model):
                                 "paradas los hace el repartidor." % route._planning_title())
             if route.departure_controlled_at:
                 raise UserError("La carga de la %s ya se controló: sus pedidos quedan fijos."
+                                % route._planning_title())
+
+    def _planning_check_on_road(self):
+        """19.0.1.129.125: a route that takes an order on the road: «En
+        reparto», never one that came back (closed or settled)."""
+        for route in self:
+            if route.kind != "route":
+                raise UserError("Solo para las rutas de reparto.")
+            if route.state in ("closed", "settled"):
+                raise UserError(ON_ROAD_CLOSED % route._planning_title())
+            if route.state != "on_route":
+                raise UserError("La %s todavía no salió: pasale el pedido como a cualquier ruta."
                                 % route._planning_title())
 
     def _planning_twins(self):
@@ -464,6 +492,92 @@ class DistriRoutePlanning(models.Model):
         (_planning_move_group)."""
         return self._planning_move_group(order, target, before)[0]
 
+    # ------------------------------------------- 19.0.1.129.125: batches
+
+    @api.model
+    def _planning_source(self, order):
+        """The route the order is on (a delivery route), else empty."""
+        route = self._planning_active_stops(order)[:1].route_id
+        return route if route.kind == "route" else self.browse()
+
+    @api.model
+    def planning_move_many(self, orders, target=None, handoff=None):
+        """Several orders to one route (or back to the depot) in one request:
+        the selection of the board («Mover a», keys 1–9, a dragged group).
+        Each order goes through _planning_move_group, so every rule of a
+        move of its own applies (and the customer's other orders follow);
+        one that does not pass stays where it is and is reported, the rest
+        move. A route «En reparto» takes orders only with `handoff`
+        (ON_ROAD_HANDOFFS); a route that came back never.
+
+        Returns {"moved", "followers" (orders that followed a customer and
+        were not in `orders`), "failed" [(order, reason)], "undo"
+        [(order id, route id or 0)]}: «Deshacer» moves them back with the
+        same rules (planning_undo). Nothing to undo on the road: a stop
+        added there is the driver's from then on."""
+        check_planner(self.env)
+        target = target or self.browse()
+        Order = self.env["sale.order"]
+        on_road = None
+        if target:
+            if target.kind != "route":
+                raise UserError("Solo para las rutas de reparto.")
+            if target.state in ("closed", "settled"):
+                raise UserError(ON_ROAD_CLOSED % target._planning_title())
+            if target.state == "on_route":
+                if handoff not in ON_ROAD_HANDOFFS:
+                    raise UserError(ON_ROAD_NO_HANDOFF % target._planning_title())
+                on_road = handoff
+        moved, followers, failed, undo = Order, Order, [], []
+        for order in orders:
+            if order in moved:
+                continue
+            source = self._planning_source(order)
+            if source == target:
+                continue
+            before = set(source.sudo().stop_ids.order_id.ids) if source else set()
+            try:
+                with self.env.cr.savepoint():
+                    _new, others = self._planning_move_group(order, target, on_road=on_road)
+            except (UserError, ValidationError) as exc:
+                failed.append((order, str(exc.args[0] if exc.args else exc)))
+                continue
+            moved |= order | others
+            followers |= others.filtered(lambda o: o not in orders)
+            undo.append((order.id, source.id))
+            undo.extend((o.id, source.id if o.id in before else 0) for o in others)
+        return {"moved": moved, "followers": followers, "failed": failed,
+                "undo": [] if on_road else undo}
+
+    @api.model
+    def planning_undo(self, moves):
+        """«Deshacer» of the board: each (order, route id or 0) back where it
+        was, one by one through _planning_move_one (the same rules: a route
+        controlled or gone in the meantime refuses). Returns (orders moved
+        back, [(order, reason)])."""
+        check_planner(self.env)
+        Order = self.env["sale.order"]
+        back, failed = Order, []
+        for order_id, route_id in moves:
+            order = Order.browse(order_id).exists()
+            if not order:
+                continue
+            route = self.browse(route_id).exists() if route_id else self.browse()
+            if route and (route.kind != "route"
+                          or route.company_id not in self.env.companies):
+                failed.append((order, "No se encontró la ruta."))
+                continue
+            if self._planning_source(order) == route:
+                continue
+            try:
+                with self.env.cr.savepoint():
+                    self._planning_move_one(order, route)
+            except (UserError, ValidationError) as exc:
+                failed.append((order, str(exc.args[0] if exc.args else exc)))
+                continue
+            back |= order
+        return back, failed
+
     @api.model
     def _planning_active_stops(self, order):
         """The stops that hold the order (the C3 rule of
@@ -473,19 +587,21 @@ class DistriRoutePlanning(models.Model):
             and not (s.state == "not_delivered" and s.unloaded))
 
     @api.model
-    def _planning_move_group(self, order, target=None, before=None):
+    def _planning_move_group(self, order, target=None, before=None, on_road=None):
         """planning_move, and then the same customer's other orders follow
         it, each through the same checks as a move of its own: into a
         route, the customer's free orders (the depot column's rules, not
         held, not left at the depot from that route) and the ones still
         movable on the route it came from, right after it; back to the
         depot, the ones still movable on that route. An order that does not
-        pass stays where it is. Returns (new stop, the other orders moved)."""
+        pass stays where it is. Returns (new stop, the other orders moved).
+        19.0.1.129.125: `on_road` («pickup» / «bring», ON_ROAD_HANDOFFS)
+        adds to a route already «En reparto» (_planning_move_one)."""
         check_planner(self.env)
         order.ensure_one()
         target = target or self.browse()
         source = self._planning_active_stops(order)[:1].route_id
-        new = self._planning_move_one(order, target, before)
+        new = self._planning_move_one(order, target, before, on_road=on_road)
         Order = self.env["sale.order"]
         if source == target or not (source or target):
             return new, Order
@@ -493,11 +609,13 @@ class DistriRoutePlanning(models.Model):
         for other in self._planning_group_candidates(order, source, target):
             try:
                 with self.env.cr.savepoint():
-                    self._planning_move_one(other, target)
+                    self._planning_move_one(other, target, on_road=on_road)
             except (UserError, ValidationError):
                 continue
             moved |= other
-        if target and new and moved:
+        # on the road the stops keep the order they were added in (at the
+        # end): the visit order is the driver's
+        if target and new and moved and target.state == "draft":
             target.invalidate_recordset(["stop_ids"])
             followers = target.stop_ids.filtered(lambda s: s.order_id in moved)
             ids = [s.id for s in target.stop_ids if s not in followers]
@@ -529,8 +647,12 @@ class DistriRoutePlanning(models.Model):
         return found.with_env(self.env)
 
     @api.model
-    def _planning_move_one(self, order, target=None, before=None):
-        """The move of one order (planning_move before 19.0.1.119.0)."""
+    def _planning_move_one(self, order, target=None, before=None, on_road=None):
+        """The move of one order (planning_move before 19.0.1.119.0).
+        19.0.1.129.125: with `on_road` the target is a route «En reparto»
+        (_planning_check_on_road instead of _planning_check_editable): the
+        stop is added at the end and marked as added on the road, with how
+        the goods reach the driver."""
         check_planner(self.env)
         order.ensure_one()
         target = target or self.browse()
@@ -548,7 +670,10 @@ class DistriRoutePlanning(models.Model):
             if current.state != "pending":
                 raise UserError("El pedido %s ya tiene la visita." % order.name)
         if target:
-            target._planning_check_editable()
+            if on_road:
+                target._planning_check_on_road()
+            else:
+                target._planning_check_editable()
         if current and target and current.route_id == target:
             if before:
                 ids = [s.id for s in target.stop_ids if s != current]
@@ -588,15 +713,24 @@ class DistriRoutePlanning(models.Model):
                 # (models/despacho.py): it is back on it
                 target.left_order_ids.filtered(lambda l: l.order_id == order).unlink()
                 target.invalidate_recordset(["stop_ids"])
-                if before and before in target.stop_ids:
+                if on_road:
+                    new._planning_mark_on_road(on_road)
+                elif before and before in target.stop_ids:
                     ids = [s.id for s in target.stop_ids if s != new]
                     ids.insert(ids.index(before.id), new.id)
                     target.planning_reorder(ids)
-                target.message_post(body="%s sube a la %s (lo movió %s en Planificación)." % (
-                    order.name, target._planning_title(), user))
+                if on_road:
+                    target.message_post(body="%s se suma a la %s en reparto (lo sumó %s en "
+                                             "Planificación; %s)." % (
+                        order.name, target._planning_title(), user,
+                        ON_ROAD_HANDOFFS[on_road].lower()))
+                else:
+                    target.message_post(body="%s sube a la %s (lo movió %s en Planificación)." % (
+                        order.name, target._planning_title(), user))
             order.message_post(body="Planificación: %s (lo movió %s)." % (
-                "va en la %s · %s" % (target._planning_title(), target.driver_id.name
-                                       or "sin repartidor") if target
+                "va en la %s · %s%s" % (target._planning_title(), target.driver_id.name
+                                        or "sin repartidor",
+                                        " · sumado en reparto" if on_road else "") if target
                 else "vuelve al depósito, sin ruta", user))
         return new
 
@@ -634,6 +768,16 @@ class DistriRoutePlanning(models.Model):
         targets = [{"id": c["id"], "label": c["title"] + (" · " + c["driver_first"]
                                                           if c["driver_first"] else "")}
                    for c in columns if c["editable"]]
+        # 19.0.1.129.125: the routes on the road take an order with a question
+        # (planning_move_many `handoff`); keys 1–9 go to «Ruta N» when that
+        # number is one drop target's only
+        road_targets = [{"id": c["id"], "label": c["title"] + (" · " + c["driver_first"]
+                                                               if c["driver_first"] else "")}
+                        for c in columns if c["on_road"]]
+        numbers = [c["number"] for c in columns if c["editable"] or c["on_road"]]
+        for c in columns:
+            c["key"] = c["number"] if (c["editable"] or c["on_road"]) and 1 <= c["number"] <= 9 \
+                and numbers.count(c["number"]) == 1 else 0
         free, held = self._planning_depot_orders()
         groups, index = [], {}
         for order in free | held:
@@ -644,11 +788,21 @@ class DistriRoutePlanning(models.Model):
                               "parcels": 0, "sort": (zone.viaje or "9", zone.sequence,
                                                      zone.name or "~")}
                 groups.append(index[key])
-            index[key]["orders"].append(self._planning_card(order, held=order in held))
+            card = self._planning_card(order, held=order in held)
+            # 19.0.1.129.125: the card shows its zone before the address
+            card["zone"] = zone.name or ""
+            index[key]["orders"].append(card)
             index[key]["parcels"] += order.distri_bultos
         groups.sort(key=lambda g: g["sort"])
         for g in groups:
             g["orders"] = self._planning_group_customers(g["orders"])
+            # 19.0.1.129.125: the compact card shows the customer and where;
+            # the rest (order, bultos, amount, chips, notice) in its tooltip
+            for card in g["orders"]:
+                card["tip"] = self._planning_tip(card)
+        for c in columns:
+            for stop in c["stops"]:
+                stop["tip"] = self._planning_tip(stop, column=c)
         # «Nuevo viaje con …» only when that driver has no route for it yet
         taken = {(c["driver_id"], c["trip"]) for c in columns if c["driver_id"]}
         for c in columns:
@@ -662,6 +816,11 @@ class DistriRoutePlanning(models.Model):
             "can_create": day >= today_ar(),
             "columns": columns,
             "targets": targets,
+            "road_targets": road_targets,
+            # 19.0.1.129.125: the lanes: at the depot, then on the road; the
+            # ones that came back are folded at the bottom
+            "lanes": [c for c in columns if c["draft"]] + [c for c in columns if c["on_road"]],
+            "back": [c for c in columns if not (c["draft"] or c["on_road"])],
             "groups": groups,
             "free_count": len(free),
             "free_parcels": sum(free.mapped("distri_bultos")),
@@ -672,6 +831,32 @@ class DistriRoutePlanning(models.Model):
             "drivers": [{"id": u.id, "name": u.name} for u in drivers],
             "trips": TRIPS,
         }
+
+    @api.model
+    def _planning_tip(self, card, column=None):
+        """The tooltip of a compact card (19.0.1.129.125), one fact a line:
+        customer, address, order · bultos · packed · amount, chips, notice,
+        and why it is held or fixed."""
+        lines = [card.get("client") or "", card.get("address") or ""]
+        bits = list(card.get("meta_bits") or [card.get("meta") or ""])
+        if column is None and card.get("parcels") is not None \
+                and not any("bulto" in b for b in bits):
+            bits.append(parcels_text(card["parcels"]))
+        lines.append(" · ".join(b for b in bits + [card.get("amount") or ""] if b))
+        chips = [c[0] for c in card.get("chips") or [] if c and c[0]]
+        if card.get("chip") and card["chip"][0]:
+            chips.append(card["chip"][0])
+        chips += [c[0] for c in card.get("parcel_chips") or [] if c and c[0]]
+        lines.append(" · ".join(chips))
+        if card.get("auto"):
+            lines.append("Preasignado automáticamente: movelo o dejalo fijo.")
+        if card.get("notice"):
+            lines.append("Aviso del cliente: %s" % card["notice"])
+        if card.get("held"):
+            lines.append("Retenido: no entra a una ruta hasta liberarlo%s" % (
+                ": %s" % card["held_reason"] if card.get("held_reason") else "."))
+        lines += [card.get("fixed") or "", card.get("on_road_note") or ""]
+        return "\n".join(line for line in lines if line)
 
     @api.model
     def _planning_depot_orders(self):
@@ -753,6 +938,13 @@ class DistriRoutePlanning(models.Model):
             "search": ("%s %s" % (o.name, o.partner_id.name or "")).lower(),
         }
 
+    def _planning_capacity(self):
+        """The bultos the route's vehicle takes, else 0 (unknown): the lane's
+        capacity bar (19.0.1.129.125). models/preasignacion.py knows the
+        Fiorino's limit."""
+        self.ensure_one()
+        return 0
+
     def _planning_column(self, zones_all):
         self.ensure_one()
         drivers = self.env.context.get("planning_drivers") or self._planning_drivers()
@@ -771,9 +963,17 @@ class DistriRoutePlanning(models.Model):
                 elif stop.state == "already_paid" and stop.order_id:
                     # 19.0.1.129.121: paid by credit he already had
                     text = stop.order_id._distri_con_saldo_a_favor(text, "Ya estaba pagado")
+            # 19.0.1.129.125: why a stop of a route at the depot does not move
+            # (the lane shows it as a small lock) and an order added on the road
+            fixed = ""
+            if self.state == "draft" and (stop.loaded or stop.dispatch_checked):
+                fixed = "Ya está tildado en la carga: para moverlo, que lo destilden primero."
             stops.append({
                 "id": stop.id,
                 "n": index,
+                "parcels": stop.parcels,
+                "fixed": fixed,
+                "on_road_note": stop.sudo()._planning_on_road_note(),
                 "order_id": stop.order_id.id,
                 "order": stop.order_id.name,
                 "client": stop.partner_id._distri_app_name(),
@@ -803,8 +1003,22 @@ class DistriRoutePlanning(models.Model):
                 first_name(self.departure_controlled_by_id), ar_time(self.departure_controlled_at))
         driver_locked = (not editable) or bool(self.driver_id and self.stop_ids.filtered("loaded"))
         loaded = self.stop_ids.filtered("loaded")
+        # 19.0.1.129.125: the lane header (capacity bar, «Reabrir carga»)
+        cap = self._planning_capacity()
+        parcels = self.parcel_count
+        controlled = bool(self.state == "draft" and self.departure_controlled_at)
         return {
             "id": self.id,
+            "number": self._planning_number(),
+            "cap": cap,
+            "cap_pct": min(100, int(round(parcels * 100.0 / cap))) if cap else 0,
+            "over_cap": bool(cap and parcels > cap),
+            "on_road": self.kind == "route" and self.state == "on_route",
+            "controlled": controlled,
+            "controlled_text": "Controlada %s · %s" % (
+                ar_time(self.departure_controlled_at), first_name(self.departure_controlled_by_id))
+            if controlled else "",
+            "can_reopen_load": controlled,
             "title": self._planning_title(),
             "trip": self.trip,
             "day": self.date,
