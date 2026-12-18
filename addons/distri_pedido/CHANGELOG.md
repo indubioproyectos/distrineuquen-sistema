@@ -3194,3 +3194,11 @@ shows «Se sumó a tu ruta: … Pasá a buscarlo por el depósito.» /
 (those keep «Reabrir para el repartidor»); no undo and no removal on the  
 road. New columns only, no migration. Tests:  
 test_v129_125_ruta_en_reparto, test_v129_125_planificacion_carriles.
+
+Owner review in práctica: the cards are wider (236 px in «Por asignar»,
+224 px on a route) and show the address on up to two lines; the role's
+bottom bar is gone from /rutas (the navy bar carries the apps); the
+pre-assignment notice is now a toolbar button («Pausar preasignación» /
+«Preasignación en pausa · Reanudar», the explanation in its title); the
+selection bar and «Deshacer» hide while a dialog is open, so «Sumar a la
+Ruta N, en reparto» is never covered.

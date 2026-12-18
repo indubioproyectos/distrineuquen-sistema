@@ -94,12 +94,10 @@ kbd{display:inline-block;min-width:20px;padding:0 5px;border:1px solid var(--dn-
   border-radius:12px;box-shadow:var(--dn-shadow-pop);padding:16px;display:flex;flex-direction:column;gap:8px}
 .rt-pop label{font-size:13px;font-weight:700;color:var(--dn-muted)}
 
-/* 19.0.1.129.115: the automatic pre-assignment */
-.rt-pre{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:6px 8px 6px 12px;border-radius:10px;
-  background:var(--dn-green-bg);border:1px solid var(--dn-line)}
-.rt-pre--paused{background:var(--dn-amber-bg);border-color:var(--dn-amber-line)}
-.rt-pre__txt{flex:1 1 320px;display:flex;flex-wrap:wrap;gap:0 8px;align-items:baseline;font-size:14px}
-.rt-pre__txt .rt-mut{font-size:13px}
+/* 19.0.1.129.115: the automatic pre-assignment; 19.0.1.129.125: a toolbar button */
+.rt-prebtn__dot{width:8px;height:8px;border-radius:50%;background:var(--dn-primary)}
+.rt-prebtn--paused{background:var(--dn-amber-bg);color:var(--dn-amber-text);border:1px solid var(--dn-amber-line)}
+.rt-prebtn--paused:hover{background:#fbe3b8}
 .rt-auto{display:inline-block;padding:0 4px;border-radius:5px;border:1px dashed var(--dn-navy-2);color:var(--dn-navy-2);
   font-size:10px;font-weight:800;line-height:15px;vertical-align:1px;text-transform:uppercase;letter-spacing:.5px}
 
@@ -135,8 +133,8 @@ kbd{display:inline-block;min-width:20px;padding:0 5px;border:1px solid var(--dn-
 .rt-cap>span{display:block;height:5px;background:var(--dn-turq);border-radius:3px}
 .rt-cap--over>span{background:var(--dn-amber)}
 .rt-lane--full .rt-lane__sub{color:var(--dn-amber-text);font-weight:700}
-.rt-lane__body{grid-row:1;grid-column:2;display:flex;flex-wrap:wrap;align-content:center;align-items:center;gap:6px;
-  padding:6px 10px;margin:0;list-style:none;min-height:54px;min-width:0}
+.rt-lane__body{grid-row:1;grid-column:2;display:flex;flex-wrap:wrap;align-content:center;align-items:stretch;gap:6px;
+  padding:6px 10px;margin:0;list-style:none;min-height:58px;min-width:0}
 .rt-lane--depot>.rt-lane__body{max-height:clamp(102px,30vh,300px);overflow-y:auto;overscroll-behavior:contain;
   align-content:flex-start}
 .rt-lane__notes{grid-row:2;grid-column:2;display:flex;flex-direction:column;gap:4px;padding:0 10px 8px;min-width:0}
@@ -174,16 +172,18 @@ kbd{display:inline-block;min-width:20px;padding:0 5px;border:1px solid var(--dn-
 .rt-menu__lbl{font-size:12px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;color:var(--dn-muted);padding:4px 8px}
 
 /* ------------------------------------------------------------ cards */
-.rt-card{position:relative;flex:none;width:198px;height:42px;display:flex;align-items:center;gap:8px;padding:0 8px;
+.rt-card{position:relative;flex:none;width:236px;min-height:46px;display:flex;align-items:center;gap:8px;padding:4px 8px;
   background:#fff;border:1px solid var(--dn-line);border-radius:8px;cursor:grab;user-select:none;-webkit-user-select:none;
   transition:border-color .12s,box-shadow .12s,background-color .12s,opacity .12s;touch-action:manipulation}
-.rt-stop{width:168px}
+.rt-stop{width:224px}
 .rt-card:hover{border-color:var(--dn-input);box-shadow:var(--dn-shadow)}
 .rt-card:focus-visible{outline:3px solid var(--dn-focus);outline-offset:1px}
 .rt-card__txt{flex:1 1 auto;min-width:0;display:flex;flex-direction:column}
-.rt-card__name,.rt-card__sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.3}
-.rt-card__name{font-size:13px;font-weight:700;color:var(--dn-ink)}
-.rt-card__sub{font-size:12px;color:var(--dn-muted)}
+.rt-card__name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.3;font-size:13px;font-weight:700;
+  color:var(--dn-ink)}
+/* the address: up to two lines, then «…» (the whole one is in the title) */
+.rt-card__sub{font-size:12px;line-height:1.3;color:#44556b;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;
+  -webkit-line-clamp:2;line-clamp:2;overflow-wrap:anywhere}
 .rt-card__n{flex:none;font-size:14px;font-weight:800;color:var(--dn-navy)}
 .rt-card__lock{flex:none;display:flex;color:var(--dn-muted)}
 .rt-dot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--dn-input)}
@@ -199,7 +199,7 @@ kbd{display:inline-block;min-width:20px;padding:0 5px;border:1px solid var(--dn-
   background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E")}
 .rt-stop>.rt-sel{position:absolute;left:-7px;top:-7px;width:18px;height:18px;opacity:0;transition:opacity .12s;z-index:2}
 .rt-stop:hover>.rt-sel,.rt-stop:focus-visible>.rt-sel,.rt-stop.is-sel>.rt-sel,.rt-picking .rt-stop>.rt-sel{opacity:1}
-.rt-card.is-sel{background:var(--dn-green-bg);border:2px solid var(--dn-primary);padding:0 7px}
+.rt-card.is-sel{background:var(--dn-green-bg);border:2px solid var(--dn-primary);padding:3px 7px}
 .rt-card.is-lifted{opacity:.45}
 .rt-card.is-pending{opacity:.55;border-style:dashed}
 .rt-card.is-dim{opacity:.35}
@@ -247,7 +247,7 @@ kbd{display:inline-block;min-width:20px;padding:0 5px;border:1px solid var(--dn-
 .rt-ghost span{font-size:13px;color:var(--dn-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
 /* ------------------------------------------------------------ selection bar and «Deshacer» */
-.rt-selbar{position:fixed;left:50%;bottom:calc(16px + var(--rt-bottom) + var(--dn-safe-b));transform:translateX(-50%);z-index:45;
+.rt-selbar{position:fixed;left:50%;bottom:calc(16px + var(--rt-bottom) + var(--dn-safe-b));transform:translateX(-50%);z-index:28;
   width:max-content;max-width:calc(100vw - 32px);display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 8px 8px 16px;
   background:var(--dn-navy);color:#fff;border-radius:14px;box-shadow:var(--dn-shadow-pop)}
 .rt-selbar__count{font-size:15px;font-weight:800;white-space:nowrap}
@@ -261,7 +261,7 @@ kbd{display:inline-block;min-width:20px;padding:0 5px;border:1px solid var(--dn-
 .rt-selbar__to--road{background:transparent;box-shadow:inset 0 0 0 1px #4d6a91}
 .rt-selbar__cancel{background:transparent;color:var(--dn-on-navy)}
 .rt-selbar__cancel:hover{color:#fff;background:var(--dn-navy-2)}
-.rt-undo{position:fixed;left:50%;bottom:calc(16px + var(--rt-bottom) + var(--dn-safe-b));transform:translateX(-50%);z-index:46;
+.rt-undo{position:fixed;left:50%;bottom:calc(16px + var(--rt-bottom) + var(--dn-safe-b));transform:translateX(-50%);z-index:29;
   width:max-content;max-width:min(720px,calc(100vw - 32px));display:flex;align-items:center;gap:12px;padding:10px 10px 10px 16px;
   background:var(--dn-navy);color:#fff;border-radius:12px;box-shadow:var(--dn-shadow-pop);overflow:hidden;font-size:15px}
 .rt-undo__txt{flex:1 1 auto;min-width:0}
@@ -273,6 +273,8 @@ kbd{display:inline-block;min-width:20px;padding:0 5px;border:1px solid var(--dn-
 .rt-undo__bar{position:absolute;left:0;bottom:0;height:3px;width:100%;background:var(--dn-mint);transform-origin:left;
   animation:rt-undo 10s linear forwards}
 @keyframes rt-undo{from{transform:scaleX(1)}to{transform:scaleX(0)}}
+/* a dialog open (DN.sheet): the bars step aside so they never cover it */
+body:has(.dn-sheet.open) .rt-selbar,body:has(.dn-sheet.open) .rt-undo{visibility:hidden}
 .rt-selbar:not([hidden])~.rt-undo{bottom:calc(76px + var(--rt-bottom) + var(--dn-safe-b))}
 
 /* ------------------------------------------------------------ dialogs (DN.sheet) */

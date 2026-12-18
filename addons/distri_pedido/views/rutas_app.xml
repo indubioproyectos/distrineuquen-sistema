@@ -41,8 +41,8 @@
   <div id="rt-selbar" class="rt-selbar" hidden="hidden" role="region" aria-label="Pedidos elegidos"/>
   <div id="rt-undo" class="rt-undo" hidden="hidden" role="status"/>
   <div id="rt-live" class="dn-sr" aria-live="polite"/>
-  <!-- 19.0.1.129.29: the role's bottom bar (ui_v2 only) -->
-  <t t-call="distri_pedido.dn_page_nav"/>
+  <!-- 19.0.1.129.125: no role bottom bar here; the navy bar carries the
+       apps and the space goes to the routes -->
 </body>
 </html>
   </template>
@@ -79,6 +79,14 @@
             <t t-esc="g['name']"/> <span class="dn-num rt-zchip__n" t-esc="len(g['orders'])"/></button>
         </div>
         <span class="rt-grow"/>
+        <!-- 19.0.1.129.115: the automatic pre-assignment, one global «Pausa» /
+             «Reanudar»; 19.0.1.129.125: a toolbar button, the explanation in its title -->
+        <button t-if="pre.get('on') and not pre.get('paused')" type="button" class="rt-btn rt-btn--ghost rt-btn--sm rt-prebtn" data-rt-pause="1"
+                title="Preasignación automática: los pedidos de Neuquén que terminan el armado caen solos en la Zona A o la Zona B. Pausala para que esperen en «Por asignar».">
+          <span class="rt-prebtn__dot" aria-hidden="true"/>Pausar preasignación</button>
+        <button t-elif="pre.get('on')" type="button" class="rt-btn rt-btn--sm rt-prebtn rt-prebtn--paused" data-rt-pause="0"
+                title="Preasignación en pausa: los pedidos que terminan el armado esperan en «Por asignar».">
+          Preasignación en pausa · Reanudar</button>
         <span t-if="b['lanes']" class="rt-sum dn-num">
           <t t-esc="len(b['lanes'])"/> <t t-esc="'ruta' if len(b['lanes']) == 1 else 'rutas'"/> a la vista</span>
         <details t-if="b['can_create']" class="rt-new" data-rt-new="">
@@ -99,16 +107,6 @@
             <span class="rt-mut rt-small">Sale vacía: pasale los pedidos desde «Por asignar».</span>
           </form>
         </details>
-      </div>
-
-      <!-- 19.0.1.129.115: the automatic pre-assignment, one global «Pausa» / «Reanudar» -->
-      <div t-if="pre.get('on')" t-att-class="'rt-pre' + (' rt-pre--paused' if pre.get('paused') else '')" role="status">
-        <span class="rt-pre__txt" t-if="not pre.get('paused')"><b>Preasignación automática</b>
-          <span class="rt-mut">Los pedidos de Neuquén que terminan el armado caen solos en la Zona A o la Zona B. Los marcados «auto» se pueden mover o dejar fijos.</span></span>
-        <span class="rt-pre__txt" t-else=""><b>Preasignación en pausa</b>
-          <span class="rt-mut">No se mueve nada: los pedidos que terminan el armado esperan en «Por asignar».</span></span>
-        <button t-if="not pre.get('paused')" type="button" class="rt-btn rt-btn--ghost rt-btn--sm" data-rt-pause="1">Pausa</button>
-        <button t-else="" type="button" class="rt-btn rt-btn--sm" data-rt-pause="0">Reanudar</button>
       </div>
 
       <section class="rt-lane rt-lane--depot" data-drop="0" data-lane="0" data-title="Por asignar"
