@@ -109,7 +109,7 @@
         </details>
       </div>
 
-      <section class="rt-lane rt-lane--depot" data-drop="0" data-lane="0" data-title="Por asignar"
+      <section t-att-class="'rt-lane rt-lane--depot' + ('' if b['groups'] else ' rt-lane--none')" data-drop="0" data-lane="0" data-title="Por asignar"
                aria-label="Por asignar · Sin ruta · depósito">
         <div class="rt-lane__head">
           <h2 class="rt-lane__title">Por asignar</h2>
@@ -150,8 +150,7 @@
               </div>
             </t>
           </t>
-          <div t-if="not b['groups']" class="rt-empty"><b>No hay pedidos por asignar.</b>
-            <span class="rt-mut">Cuando el armador termine un pedido, aparece acá.</span></div>
+          <div t-if="not b['groups']" class="rt-none rt-mut">No hay pedidos por asignar.</div>
           <div class="rt-empty rt-empty--q" data-rt-nomatch="" hidden="hidden"><b>Ningún pedido coincide.</b>
             <span class="rt-mut">Probá con otro nombre o elegí «Todas» las zonas.</span></div>
         </div>

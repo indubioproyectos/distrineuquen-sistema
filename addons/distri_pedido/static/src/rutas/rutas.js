@@ -357,7 +357,8 @@
   function optimistic(ids, lane) {
     var list = lane.querySelector('.rt-lane__body');
     if (!list) { return; }
-    all('.rt-lane__empty, .rt-empty:not([data-rt-nomatch])', list).forEach(function (e) { e.remove(); });
+    all('.rt-lane__empty, .rt-none, .rt-empty:not([data-rt-nomatch])', list).forEach(function (e) { e.remove(); });
+    lane.classList.remove('rt-lane--none');
     var before = list.querySelector('[data-rt-nomatch]');
     ids.forEach(function (id) {
       var c = cardOf(id);

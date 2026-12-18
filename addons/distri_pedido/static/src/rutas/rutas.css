@@ -137,6 +137,11 @@ kbd{display:inline-block;min-width:20px;padding:0 5px;border:1px solid var(--dn-
   padding:6px 10px;margin:0;list-style:none;min-height:58px;min-width:0}
 .rt-lane--depot>.rt-lane__body{max-height:clamp(102px,30vh,300px);overflow-y:auto;overscroll-behavior:contain;
   align-content:flex-start}
+/* 19.0.1.129.125: «Por asignar» empty is one thin line */
+.rt-lane--none>.rt-lane__head{padding:4px 10px;gap:0}
+.rt-lane--none>.rt-lane__head .rt-lane__sub{display:none}
+.rt-lane--none>.rt-lane__body{min-height:0;padding:4px 10px}
+.rt-none{font-size:14px;font-weight:600}
 .rt-lane__notes{grid-row:2;grid-column:2;display:flex;flex-direction:column;gap:4px;padding:0 10px 8px;min-width:0}
 .rt-lane__empty{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--dn-muted);min-height:42px;padding:0 4px}
 .rt-lane__empty b{font-weight:700}
