@@ -61,7 +61,7 @@ class TestPlanificacionCarriles(CarrilesMixin, HttpCase):
         self._depart(self.r1)
         self.authenticate(self.admin.login, self.admin.login)
         res = self._post("mover_varios", {"order_ids": str(self.o3.id), "route_id": self.r1.id,
-                                          "handoff": "bring"}).json()
+                                          "handoff": "confirmed"}).json()
         self.assertTrue(res["ok"], res)
         lane = self._lane(res["html"], self.r1)
         self.assertIn('data-road="1"', lane)

@@ -193,18 +193,18 @@ class TestRutaEnReparto(CarrilesMixin, HttpCase):
     def test_add_on_road(self):
         self._many(self.o1, self.r1)
         self._depart(self.r1)
-        with self.assertRaisesRegex(UserError, "elegí cómo le llega"):
+        with self.assertRaisesRegex(UserError, "confirmá que querés sumarle"):
             self._many(self.o2, self.r1)
         with self.assertRaises(UserError):
-            self._planner(self.seller).planning_move_many(self.o2, self.r1, "pickup")
-        result = self._many(self.o2, self.r1, "pickup")
+            self._planner(self.seller).planning_move_many(self.o2, self.r1, "confirmed")
+        result = self._many(self.o2, self.r1, "confirmed")
         self.assertEqual(result["moved"], self.o2)
         self.assertEqual(result["undo"], [], "a stop added on the road is the driver's")
         stop = self.o2.distri_stop_ids
         self.assertEqual(stop.route_id, self.r1)
         self.assertEqual(stop.state, "pending")
         self.assertTrue(stop.added_on_road)
-        self.assertEqual(stop.on_road_handoff, "pickup")
+        self.assertEqual(stop.on_road_handoff, "confirmed")
         self.assertEqual(stop.added_on_road_by_id, self.admin)
         self.assertTrue(stop.added_on_road_at)
         self.assertEqual(stop.sequence, max(self.r1.stop_ids.mapped("sequence")), "at the end")
@@ -212,7 +212,7 @@ class TestRutaEnReparto(CarrilesMixin, HttpCase):
         column = {c["id"]: c for c in self._planner()._planning_board()["columns"]}[self.r1.id]
         self.assertTrue(column["on_road"])
         note = [s for s in column["stops"] if s["order_id"] == self.o2.id][0]["on_road_note"]
-        self.assertIn("Vuelve a buscarlo al depósito", note)
+        self.assertIn("Sumado en reparto", note)
         # the driver's phone: the poll sees a new stop, the route brings it
         self.authenticate(self.driver.login, self.driver.login)
         load = self.url_open("/reparto/api/load?id=%s" % self.r1.id).json()["route"]
@@ -220,7 +220,8 @@ class TestRutaEnReparto(CarrilesMixin, HttpCase):
         route = self.url_open("/reparto/api/route?id=%s" % self.r1.id).json()["route"]
         payload = [s for s in route["stops"] if s["id"] == stop.id][0]
         self.assertEqual(payload["order"], self.o2.name)
-        self.assertIn("Pasá a buscarlo por el depósito", payload["added_note"])
+        self.assertEqual(payload["added_note"],
+                         "Se sumó a tu ruta: %s." % self.o2.partner_id._distri_app_name())
         # it is visited and collected like any stop and enters the settlement
         amount = stop.order_amount
         self.assertTrue(amount)
@@ -230,37 +231,37 @@ class TestRutaEnReparto(CarrilesMixin, HttpCase):
         self.assertEqual(self.r1.cash_collected, amount)
         self.assertEqual(self.r1.cash_expected, amount)
 
-    def test_add_on_road_http_and_bring(self):
+    def test_add_on_road_http_needs_confirmation(self):
         self._many(self.o1, self.r1)
         self._depart(self.r1)
         self.authenticate(self.admin.login, self.admin.login)
         res = self._post("mover_varios", {"order_ids": str(self.o3.id), "route_id": self.r1.id})
         self.assertEqual(res.status_code, 400)
-        self.assertIn("elegí cómo le llega", res.json()["error"])
+        self.assertIn("confirmá que querés sumarle", res.json()["error"])
         res = self._post("mover_varios", {"order_ids": str(self.o3.id), "route_id": self.r1.id,
-                                          "handoff": "bring"}).json()
+                                          "handoff": "confirmed"}).json()
         self.assertTrue(res["ok"], res)
         self.assertIn("en reparto", res["message"])
         self.assertEqual(res["undo"], "")
-        self.assertEqual(self.o3.distri_stop_ids.on_road_handoff, "bring")
+        self.assertEqual(self.o3.distri_stop_ids.on_road_handoff, "confirmed")
 
     def test_add_on_road_keeps_the_rules(self):
         self._many(self.o1, self.r1)
         self._depart(self.r1)
         # held: never on a route
         self.o2.with_user(self.manager).distri_retener("Debe plata")
-        result = self._many(self.o2, self.r1, "pickup")
+        result = self._many(self.o2, self.r1, "confirmed")
         self.assertFalse(result["moved"])
         self.assertIn("sin retener", result["failed"][0][1])
         self.assertFalse(self.o2.distri_stop_ids)
         # an order on a controlled route does not leave it
         self._many(self.o3, self.r2)
         self._control(self.r2)
-        result = self._many(self.o3, self.r1, "bring")
+        result = self._many(self.o3, self.r1, "confirmed")
         self.assertIn("ya se controló", result["failed"][0][1])
         # the same customer travels together, also on the road
         sibling = self._order(self.o1.partner_id, self.product, qty=1, price=100)
-        result = self._many(sibling, self.r1, "pickup")
+        result = self._many(sibling, self.r1, "confirmed")
         self.assertEqual(result["moved"], sibling)
         self.assertTrue(sibling.distri_stop_ids.added_on_road)
 
@@ -270,7 +271,7 @@ class TestRutaEnReparto(CarrilesMixin, HttpCase):
         for state in ("closed", "settled"):
             self.r1.sudo().write({"state": state})
             with self.assertRaisesRegex(UserError, "ya volvió"):
-                self._many(self.o2, self.r1, "pickup")
+                self._many(self.o2, self.r1, "confirmed")
             board = self._planner()._planning_board()
             self.assertNotIn(self.r1.id, [t["id"] for t in board["road_targets"]])
             self.assertIn(self.r1.id, [c["id"] for c in board["back"]])

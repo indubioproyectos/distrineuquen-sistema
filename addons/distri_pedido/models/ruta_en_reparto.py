@@ -15,9 +15,9 @@ on its «Control de carga» poll and downloads the route again.
 
 «Sumar a la ruta en reparto» (planificacion.py `planning_move_many` with a
 `handoff`): a free order (or one still movable on a route at the depot) is
-added to a route already «En reparto», after the planner answers how the
-goods reach the driver: «Vuelve a buscarlo al depósito» or «Se lo
-alcanzamos» (ON_ROAD_HANDOFFS). Every rule of a move applies (zones and
+added to a route already «En reparto», after the planner confirms it
+(«Sí, sumarlo», ON_ROAD_HANDOFFS); how the goods reach the driver is not
+asked. Every rule of a move applies (zones and
 free orders, same customer together, held orders, pickups, «Pausa» /
 «Dejar fijo»). The stop is a plain pending stop at the end of the route:
 its amounts are the snapshot of any stop (`_add_orders`), it enters the
@@ -45,7 +45,7 @@ class DistriRouteStopOnRoad(models.Model):
 
     added_on_road = fields.Boolean(string="Sumado en reparto", readonly=True, copy=False)
     on_road_handoff = fields.Selection(list(ON_ROAD_HANDOFFS.items()),
-                                       string="Cómo le llega al repartidor", readonly=True,
+                                       string="Sumado en reparto: confirmación", readonly=True,
                                        copy=False)
     added_on_road_by_id = fields.Many2one("res.users", string="Lo sumó", readonly=True,
                                           copy=False)
@@ -61,23 +61,19 @@ class DistriRouteStopOnRoad(models.Model):
         })
 
     def _planning_on_road_note(self):
-        """«Sumado en reparto 14:05 · Denis · Se lo alcanzamos», else ""."""
+        """«Sumado en reparto 14:05 · Denis», else ""."""
         self.ensure_one()
         if not self.added_on_road:
             return ""
-        return "Sumado en reparto %s · %s · %s" % (
-            ar_time(self.added_on_road_at), first_name(self.added_on_road_by_id),
-            ON_ROAD_HANDOFFS.get(self.on_road_handoff, ""))
+        return "Sumado en reparto %s · %s" % (
+            ar_time(self.added_on_road_at), first_name(self.added_on_road_by_id))
 
     def _app_payload(self):
-        """The phone tells the driver how the goods of an order added on the
-        road reach him (app3.js, when the new stop arrives)."""
+        """The phone tells the driver an order was added on the road
+        (app3.js, when the new stop arrives)."""
         data = super()._app_payload()
         if self.added_on_road:
-            how = ("Pasá a buscarlo por el depósito." if self.on_road_handoff == "pickup"
-                   else "Te lo alcanzan.")
-            data["added_note"] = "Se sumó a tu ruta: %s. %s" % (
-                self.partner_id._distri_app_name(), how)
+            data["added_note"] = "Se sumó a tu ruta: %s." % self.partner_id._distri_app_name()
         return data
 
 

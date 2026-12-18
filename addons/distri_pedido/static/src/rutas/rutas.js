@@ -437,21 +437,17 @@
     });
   }
 
+  // 19.0.1.129.125: a confirmation, not a question about the goods
   function askHandoff(title, count) {
-    var what = count === 1 ? 'El pedido le llega' : 'Los ' + fmt(count) + ' pedidos le llegan';
+    var what = count === 1 ? 'este pedido' : 'estos ' + fmt(count) + ' pedidos';
     return dialog(
-      '<h2>Sumar a la ' + h(title) + ', en reparto</h2>' +
-      '<p>La ruta ya salió. ' + what + ' al celular del repartidor como una visita más. ¿Cómo le llega la mercadería?</p>' +
-      '<div class="rt-dlg__choices">' +
-      '<button type="button" class="rt-dlg__choice" data-v="pickup"><b>Vuelve a buscarlo al depósito</b>' +
-      '<span>El repartidor pasa por el depósito a cargarlo.</span></button>' +
-      '<button type="button" class="rt-dlg__choice" data-v="bring"><b>Se lo alcanzamos</b>' +
-      '<span>Alguien se lo lleva en el camino.</span></button></div>' +
-      '<button type="button" class="dn-btn dn-btn--ghost" data-dn-close="">Cancelar</button>',
+      '<h2>La ' + h(title) + ' ya salió</h2>' +
+      '<p>¿Seguro que querés sumarle ' + what + '? Está repartiendo: le aparece en el celular ' +
+      'del repartidor como una visita más.</p>' +
+      '<div class="dn-grid2"><button type="button" class="dn-btn dn-btn--ghost" data-dn-close="">Cancelar</button>' +
+      '<button type="button" class="dn-btn" data-ok="">Sí, sumarlo</button></div>',
       function (el, done) {
-        all('[data-v]', el).forEach(function (b) {
-          b.addEventListener('click', function () { done(b.getAttribute('data-v')); });
-        });
+        el.querySelector('[data-ok]').addEventListener('click', function () { done('confirmed'); });
       });
   }
 

@@ -3182,15 +3182,14 @@ control is cleared (who, when and why in `load_reopened_by_id`,
 `load_reopened_at`, `load_reopen_reason`, `load_reopen_count` and the  
 chatter), the ticks stay and the depot controls the load again.  
 «Sumar a la ruta en reparto»: dropping (or «Mover a…») an order on a  
-route «En reparto» asks «Vuelve a buscarlo al depósito» / «Se lo  
-alcanzamos» and adds a pending stop at the end, marked on  
+route «En reparto» asks the planner to confirm («La Ruta N ya salió …
+¿Seguro que querés sumarle este pedido?» · «Sí, sumarlo») and adds a pending stop at the end, marked on  
 `distri.route.stop` (`added_on_road`, `on_road_handoff`,  
 `added_on_road_by_id`, `added_on_road_at`). It enters the route's cash  
 and settlement like any stop. The driver's phone gets it without  
 «Actualizar la ruta»: app4.js hands the stops of its 30 s poll after the  
 departure to app3.js (`onRouteStops`), which downloads the route and  
-shows «Se sumó a tu ruta: … Pasá a buscarlo por el depósito.» /  
-«… Te lo alcanzan.» (`added_note`). Never on a closed or settled route  
+shows «Se sumó a tu ruta: ….» (`added_note`). Never on a closed or settled route  
 (those keep «Reabrir para el repartidor»); no undo and no removal on the  
 road. New columns only, no migration. Tests:  
 test_v129_125_ruta_en_reparto, test_v129_125_planificacion_carriles.

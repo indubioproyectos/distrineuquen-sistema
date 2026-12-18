@@ -83,14 +83,14 @@ LOAD_CHIPS = {
 }
 # 19.0.1.129.125: «Sumar a la ruta en reparto»: how the goods of an order
 # added to a route already on the road reach its driver
+# 19.0.1.129.125: the planner only confirms the move to a route that already
+# left; how the goods reach the driver is up to the depot
 ON_ROAD_HANDOFFS = {
-    "pickup": "Vuelve a buscarlo al depósito",
-    "bring": "Se lo alcanzamos",
+    "confirmed": "Confirmado por el despachante",
 }
 ON_ROAD_CLOSED = ("La %s ya volvió del reparto: no se le suman pedidos. Si hay que corregir una "
                   "visita, usá «Reabrir para el repartidor» en Rendiciones.")
-ON_ROAD_NO_HANDOFF = ("La %s ya está en reparto: elegí cómo le llega la mercadería al "
-                      "repartidor.")
+ON_ROAD_NO_HANDOFF = ("La %s ya salió a repartir: confirmá que querés sumarle el pedido.")
 LOADED_TEXT = ("%s ya está tildado en la carga de %s: está arriba de la camioneta. Para "
                "moverlo, que lo destilden primero en Control de carga y en Despacho.")
 
@@ -595,7 +595,7 @@ class DistriRoutePlanning(models.Model):
         movable on the route it came from, right after it; back to the
         depot, the ones still movable on that route. An order that does not
         pass stays where it is. Returns (new stop, the other orders moved).
-        19.0.1.129.125: `on_road` («pickup» / «bring», ON_ROAD_HANDOFFS)
+        19.0.1.129.125: `on_road` («confirmed», ON_ROAD_HANDOFFS)
         adds to a route already «En reparto» (_planning_move_one)."""
         check_planner(self.env)
         order.ensure_one()
