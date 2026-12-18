@@ -8,6 +8,7 @@ import shutil
 import subprocess
 from unittest import SkipTest
 
+from odoo import fields
 from odoo.modules.module import get_module_path
 from odoo.tests import HttpCase, tagged
 
@@ -48,6 +49,24 @@ class TestPlanificacionCarriles(CarrilesMixin, HttpCase):
         html = self.url_open("/rutas/tablero").json()["html"]
         self.assertIn("de %s bultos" % cap, self._lane(html, self.r1))
         self.assertIn('data-cap="%s"' % cap, self._lane(html, self.r1))
+
+    def test_detail_shows_order_amount_and_packer(self):
+        """«Ver detalle»: the card carries order · bultos · armado por X ·
+        amount and its labels, hidden until the toolbar button shows them."""
+        self.o1.sudo().write({"distri_armador_id": self.admin.id,
+                              "distri_armado_fin": fields.Datetime.now()})
+        self._many(self.o1, self.r1)
+        column = {c["id"]: c for c in self._planner()._planning_board()["columns"]}[self.r1.id]
+        stop = [s for s in column["stops"] if s["order_id"] == self.o1.id][0]
+        self.assertIn(self.o1.name, stop["meta_bits"])
+        self.assertTrue([b for b in stop["meta_bits"] if b.startswith("armado") and " por " in b],
+                        stop["meta_bits"])
+        self.authenticate(self.admin.login, self.admin.login)
+        html = self.url_open("/rutas/tablero").json()["html"]
+        self.assertIn('data-rt-detail=""', html)
+        lane = self._lane(html, self.r1)
+        self.assertIn('class="rt-card__det dn-num"', lane)
+        self.assertIn(self.o1.name, lane)
 
     def test_page_loads_the_kit_and_the_bars(self):
         self.authenticate(self.manager.login, self.manager.login)

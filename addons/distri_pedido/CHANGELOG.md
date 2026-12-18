@@ -3206,6 +3206,9 @@ its state kept across refreshes), so they take no room and no order is
 dropped on them by mistake; the «Mover a…» menu and the selection bar
 still reach them, always with the confirmation.
 An empty «Por asignar» is one thin line: «No hay pedidos por asignar.»
+«Ver detalle» (toolbar, remembered on the PC) widens the cards and adds
+order · bultos · «armado HH:MM por X» · amount and the labels («Volvió de
+una ruta», «Encomienda», «N pedidos de este cliente»).
 
 «Sacar de la ruta en reparto» (owner, 18/12: «lo mismo con un pedido que
 ya salió»): a stop of a route «En reparto» still pending with nothing

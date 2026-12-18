@@ -87,6 +87,9 @@
         <button t-elif="pre.get('on')" type="button" class="rt-btn rt-btn--sm rt-prebtn rt-prebtn--paused" data-rt-pause="0"
                 title="Preasignación en pausa: los pedidos que terminan el armado esperan en «Por asignar».">
           Preasignación en pausa · Reanudar</button>
+        <!-- 19.0.1.129.125: «Ver detalle»: the cards show order, amount, packed by (rutas.js) -->
+        <button type="button" class="rt-btn rt-btn--ghost rt-btn--sm rt-detbtn" data-rt-detail="" aria-pressed="false">
+          <span class="rt-detbtn__on">Ver detalle</span><span class="rt-detbtn__off">Ocultar detalle</span></button>
         <span t-if="b['lanes']" class="rt-sum dn-num">
           <t t-esc="len(b['lanes'])"/> <t t-esc="'ruta' if len(b['lanes']) == 1 else 'rutas'"/> a la vista</span>
         <details t-if="b['can_create']" class="rt-new" data-rt-new="">
@@ -140,6 +143,7 @@
                 <span class="rt-card__txt">
                   <b class="rt-card__name" t-esc="o['client']"/>
                   <span class="rt-card__sub"><t t-if="o.get('zone')"><t t-esc="o['zone']"/> · </t><t t-esc="o.get('address') or o['name']"/></span>
+                  <t t-call="distri_pedido.rutas_detalle"><t t-set="x" t-value="o"/></t>
                 </span>
                 <span t-if="o.get('notice') or [c for c in o['chips'] if c[1] == 'warn']" class="rt-dot rt-dot--warn" aria-hidden="true"/>
                 <span class="rt-card__n dn-num"><t t-esc="o['parcels']"/> b</span>
@@ -178,6 +182,16 @@
       <p t-if="b['lanes']" class="rt-help rt-mut">
         Arrastrá un pedido a una ruta, o elegí varios (clic, Shift+clic, Ctrl+clic) y apretá el número de la ruta. Mientras arrastrás, la rueda del mouse mueve la página.</p>
     </div>
+  </template>
+
+  <!-- 19.0.1.129.125: the card's detail line, shown with «Ver detalle»:
+       order · bultos · armado HH:MM por X · amount, then its labels
+       («Volvió de una ruta», «Encomienda»...). Values: x (a card or a stop). -->
+  <template id="rutas_detalle" name="Planificación: detalle de una tarjeta">
+    <span class="rt-card__det dn-num"><t t-esc="' · '.join([b for b in (x.get('meta_bits') or []) if b] + ([x['amount']] if x.get('amount') else []))"/></span>
+    <t t-set="labels" t-value="[c for c in (x.get('chips') or []) if c and c[0]]"/>
+    <span t-if="labels" class="rt-card__det rt-card__tags">
+      <span t-foreach="labels" t-as="c" t-att-class="'rt-tag' + (' rt-tag--%s' % c[1] if c[1] else '')" t-esc="c[0]"/></span>
   </template>
 
   <!-- The «Mover a…» menu of an order (touch and keyboard: every drag has
@@ -284,6 +298,7 @@
           <span class="rt-card__txt">
             <b class="rt-card__name"><t t-if="s.get('auto')"><span class="rt-auto">auto</span> </t><t t-esc="s['client']"/></b>
             <span class="rt-card__sub" t-esc="s.get('address') or s['order']"/>
+            <t t-call="distri_pedido.rutas_detalle"><t t-set="x" t-value="s"/></t>
           </span>
           <span t-if="s['fixed']" class="rt-card__lock" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span>
           <span t-elif="s['chip'][0] and not c['draft']" t-att-class="'rt-dot' + (' rt-dot--%s' % s['chip'][1] if s['chip'][1] else '')" aria-hidden="true"/>

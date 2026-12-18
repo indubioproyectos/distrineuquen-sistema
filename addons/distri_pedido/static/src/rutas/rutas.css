@@ -235,6 +235,20 @@ kbd{display:inline-block;min-width:20px;padding:0 5px;border:1px solid var(--dn-
 .rt-stop--auto{border-style:dashed;border-color:var(--dn-navy-2)}
 .rt-stop--added{box-shadow:inset 3px 0 0 var(--dn-primary)}
 
+/* 19.0.1.129.125: «Ver detalle» (body.rt-detail, rutas.js): wider cards with
+   order · bultos · armado · amount and the labels */
+.rt-detbtn__off,.rt-detail .rt-detbtn__on{display:none}
+.rt-detail .rt-detbtn__off{display:inline}
+.rt-detail .rt-detbtn{background:var(--dn-navy);color:#fff;border-color:var(--dn-navy)}
+.rt-card__det{display:none}
+.rt-detail .rt-card__det{display:block;font-size:12px;line-height:1.3;color:var(--dn-navy-2)}
+.rt-detail .rt-card{width:290px}
+.rt-card__tags{display:none}
+.rt-detail .rt-card__tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:2px}
+.rt-tag{padding:0 6px;border-radius:999px;background:var(--dn-info-bg);color:var(--dn-navy-2);font-size:11px;font-weight:700;
+  line-height:17px}
+.rt-tag--warn{background:var(--dn-amber-bg);color:var(--dn-amber-text)}
+
 /* ------------------------------------------------------------ dragging */
 .rt-dragging,.rt-dragging *{cursor:grabbing!important;user-select:none;-webkit-user-select:none}
 .rt-dragging .rt-lane:not([data-drop]){opacity:.55}

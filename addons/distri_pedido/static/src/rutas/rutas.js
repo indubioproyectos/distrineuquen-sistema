@@ -109,6 +109,18 @@
   var board = doc.getElementById('rt-board');
   if (!board) { return; }
 
+  // 19.0.1.129.125: «Ver detalle» stays as the planner left it
+  var DETAIL_KEY = 'dn.rutas.detalle';
+  function detailOn() { try { return localStorage.getItem(DETAIL_KEY) === '1'; } catch (e) { return false; } }
+  function paintDetail() {
+    var on = doc.body.classList.contains('rt-detail');
+    Array.prototype.forEach.call(doc.querySelectorAll('[data-rt-detail]'), function (b) {
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+  doc.body.classList.toggle('rt-detail', detailOn());
+  paintDetail();
+
   // ------------------------------------------------------------ state
 
   var REFRESH_MS = 15000;
@@ -288,6 +300,7 @@
     var y = window.pageYOffset;
     var keep = Object.keys(picked);
     board.innerHTML = html;
+    paintDetail();
     all('.rt-out', board).forEach(function (d) {
       if (outOpen.indexOf(d.getAttribute('data-rt-out')) !== -1) { d.setAttribute('open', ''); }
     });
@@ -790,6 +803,11 @@
       askReopen(el.getAttribute('data-title') || '', el.getAttribute('data-controlled') || '').then(function (reason) {
         if (reason) { send('reabrir_carga', { route_id: route, motivo: reason }); }
       });
+    } else if ((el = t.closest('[data-rt-detail]'))) {
+      var on = !doc.body.classList.contains('rt-detail');
+      doc.body.classList.toggle('rt-detail', on);
+      try { localStorage.setItem(DETAIL_KEY, on ? '1' : '0'); } catch (e) { /* private mode */ }
+      paintDetail();
     } else if ((el = t.closest('[data-rt-pause]'))) {
       var pause = el.getAttribute('data-rt-pause');
       if (pause === '1') {

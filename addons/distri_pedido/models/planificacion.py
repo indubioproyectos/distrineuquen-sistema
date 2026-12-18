@@ -949,17 +949,24 @@ class DistriRoutePlanning(models.Model):
         return ", ".join(p for p in parts if p)
 
     @api.model
+    def _planning_packed_text(self, order):
+        """«armado 10:05 por Juan» / «armado ayer» / «armado el 16/12 por Juan»,
+        else "" (19.0.1.129.125: «Ver detalle» names the packer too)."""
+        o = order.sudo()
+        if not o.distri_armado_fin:
+            return ""
+        day = fields.Datetime.context_timestamp(self.with_context(
+            tz="America/Argentina/Buenos_Aires"), o.distri_armado_fin).date()
+        when = ("armado %s" % ar_time(o.distri_armado_fin)) if day == today_ar() else \
+            ("armado ayer" if (today_ar() - day).days == 1 else
+             "armado el %s" % day.strftime("%d/%m"))
+        packer = first_name(o.distri_armador_id) if o.distri_armador_id else ""
+        return "%s por %s" % (when, packer) if packer else when
+
+    @api.model
     def _planning_card(self, order, held=False):
         o = order.sudo()
-        bits = [o.name, parcels_text(o.distri_bultos)]
-        when = ""
-        if o.distri_armado_fin:
-            day = fields.Datetime.context_timestamp(self.with_context(
-                tz="America/Argentina/Buenos_Aires"), o.distri_armado_fin).date()
-            when = ("armado %s" % ar_time(o.distri_armado_fin)) if day == today_ar() else \
-                ("armado ayer" if (today_ar() - day).days == 1 else
-                 "armado el %s" % day.strftime("%d/%m"))
-            bits.append(when)
+        bits = [o.name, parcels_text(o.distri_bultos), self._planning_packed_text(o)]
         chips = []
         if o.distri_encomienda:
             chips.append(("Encomienda", ""))
@@ -1035,7 +1042,11 @@ class DistriRoutePlanning(models.Model):
                     stop.customer_notice or "") if b),
                 # 19.0.1.129.117: the card shows the order and its parcels in
                 # the meta row and the customer's notice as a warning line
-                "meta_bits": [b for b in (stop.order_id.name, parcels_text(stop.parcels)) if b],
+                "meta_bits": [b for b in (stop.order_id.name, parcels_text(stop.parcels),
+                                          self._planning_packed_text(stop.order_id)
+                                          if stop.order_id else "") if b],
+                # 19.0.1.129.125: «Ver detalle» shows it on the card
+                "chips": [("Encomienda", "")] if stop.order_id.distri_encomienda else [],
                 "notice": stop.customer_notice or "",
                 "amount": _money(stop.order_amount),
                 "chip": (text, kind),
