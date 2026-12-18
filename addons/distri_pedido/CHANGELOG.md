@@ -3190,8 +3190,8 @@ and settlement like any stop. The driver's phone gets it without
 «Actualizar la ruta»: app4.js hands the stops of its 30 s poll after the  
 departure to app3.js (`onRouteStops`), which downloads the route and  
 shows «Se sumó a tu ruta: ….» (`added_note`). Never on a closed or settled route  
-(those keep «Reabrir para el repartidor»); no undo and no removal on the  
-road. New columns only, no migration. Tests:  
+(those keep «Reabrir para el repartidor»); no undo on the road. New  
+columns and one new model only, no migration. Tests:  
 test_v129_125_ruta_en_reparto, test_v129_125_planificacion_carriles.
 
 Owner review in práctica: the cards are wider (236 px in «Por asignar»,
@@ -3201,3 +3201,26 @@ pre-assignment notice is now a toolbar button («Pausar preasignación» /
 «Preasignación en pausa · Reanudar», the explanation in its title); the
 selection bar and «Deshacer» hide while a dialog is open, so «Sumar a la
 Ruta N, en reparto» is never covered.
+
+«Sacar de la ruta en reparto» (owner, 18/12: «lo mismo con un pedido que
+ya salió»): a stop of a route «En reparto» still pending with nothing
+recorded (no visit, cash, transfer, returns, parcel or driver payment;
+`_planning_road_movable`) has the checkbox, the drag and the «Mover a…»
+menu again, to «Por asignar» or to another route (at the depot or on the
+road). One dialog per move: «Sacar de la Ruta N, que ya salió · ¿Seguro
+que querés sacarle este pedido? Está repartiendo: desaparece del celular
+del repartidor y vuelve a «Por asignar».» · «Sí, sacarlo» («sacarlos» for
+several; «Pasar de la Ruta N a la Ruta M, que ya salieron» · «Sí,
+pasarlo» when both ends are on the road). The server refuses it without
+the confirmation (`handoff`, «confirmá que querés sacarle el pedido»), on
+a route that came back, and for a stop already visited. The stop is
+unlinked as on a route at the depot, so the route's cash, settlement and
+counts no longer have it; the customer's other pending stops on it
+follow. The chatter says who took it off and where it went, and
+`distri.route.removed.stop` keeps it. The driver's phone drops it on its
+poll (app3.js `onRouteStops` downloads the route again: «Se sacó de tu
+ruta: <cliente>.»). A visit the phone saved offline for that stop is
+rejected when it syncs («<cliente> (<pedido>) se sacó de tu ruta a las
+HH:MM …»): it stays open in «Cambios rechazados de la app» with its cash,
+on the phone and for administración, and the route is not settled until
+it is resolved; a «Llegué» for it is only noted. No «Deshacer».

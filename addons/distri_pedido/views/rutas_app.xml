@@ -185,7 +185,7 @@
       <div class="rt-menu__list" role="menu">
         <span class="rt-menu__lbl"><t t-esc="oname"/> · mover a…</span>
         <t t-foreach="b['targets']" t-as="t"><button t-if="t['id'] != from_id" type="button" role="menuitem" t-att-data-rt-move="t['id']" t-att-data-order="oid" t-esc="t['label']"/></t>
-        <t t-foreach="b['road_targets']" t-as="t"><button type="button" role="menuitem" t-att-data-rt-move="t['id']" data-road="1" t-att-data-order="oid">Sumar a la <t t-esc="t['label']"/> (en reparto)</button></t>
+        <t t-foreach="b['road_targets']" t-as="t"><button t-if="t['id'] != from_id" type="button" role="menuitem" t-att-data-rt-move="t['id']" data-road="1" t-att-data-order="oid">Sumar a la <t t-esc="t['label']"/> (en reparto)</button></t>
         <button t-if="not depot" type="button" role="menuitem" data-rt-move="0" t-att-data-order="oid">Sin ruta · depósito</button>
         <span t-if="depot and not b['targets'] and not b['road_targets']" class="rt-mut rt-menu__note">No hay rutas abiertas: creá una con «Nueva ruta».</span>
         <button t-if="x.get('auto')" type="button" role="menuitem" data-rt-fix="" t-att-data-route="from_id" t-att-data-order="oid">Dejar fijo en esta ruta</button>
@@ -283,7 +283,7 @@
           <span t-if="s['fixed']" class="rt-card__lock" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span>
           <span t-elif="s['chip'][0] and not c['draft']" t-att-class="'rt-dot' + (' rt-dot--%s' % s['chip'][1] if s['chip'][1] else '')" aria-hidden="true"/>
           <span t-if="s['chip'][0]" class="dn-sr" t-esc="s['chip'][0]"/>
-          <t t-if="c['draft'] and s['movable']" t-call="distri_pedido.rutas_menu_pedido">
+          <t t-if="(c['draft'] or c['on_road']) and s['movable']" t-call="distri_pedido.rutas_menu_pedido">
             <t t-set="oid" t-value="s['order_id']"/><t t-set="oname" t-value="s['order']"/><t t-set="x" t-value="s"/>
             <t t-set="from_id" t-value="c['id']"/><t t-set="depot" t-value="False"/>
           </t>

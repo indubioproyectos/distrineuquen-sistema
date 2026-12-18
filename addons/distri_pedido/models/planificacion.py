@@ -45,9 +45,10 @@ controllers/reparto.py and static/src/reparto/app.js):
 - 19.0.1.129.125: the board moves a selection in one request
   (planning_move_many, each order through _planning_move_group) and
   «Deshacer» moves it back with the same rules (planning_undo). A route
-  «En reparto» takes an order too, after the planner says how the goods
-  reach the driver (ON_ROAD_HANDOFFS); a controlled load can be reopened
-  with a reason. Both in models/ruta_en_reparto.py.
+  «En reparto» takes an order too, after the planner confirms it
+  (ON_ROAD_HANDOFFS), and gives a pending one back (to the depot or to
+  another route) with the same confirmation; a controlled load can be
+  reopened with a reason. All in models/ruta_en_reparto.py.
 """
 from psycopg2 import errors as pg_errors
 
@@ -91,6 +92,13 @@ ON_ROAD_HANDOFFS = {
 ON_ROAD_CLOSED = ("La %s ya volvió del reparto: no se le suman pedidos. Si hay que corregir una "
                   "visita, usá «Reabrir para el repartidor» en Rendiciones.")
 ON_ROAD_NO_HANDOFF = ("La %s ya salió a repartir: confirmá que querés sumarle el pedido.")
+# 19.0.1.129.125: a pending order taken off a route on the road (back to the
+# depot or to another route) needs the same confirmation
+OFF_ROAD_NO_HANDOFF = ("La %s ya salió a repartir: confirmá que querés sacarle el pedido.")
+OFF_ROAD_BACK = ("La %s ya volvió del reparto: sus pedidos quedan fijos. Si hay que corregir una "
+                 "visita, usá «Reabrir para el repartidor» en Rendiciones.")
+OFF_ROAD_VISITED = ("El pedido %s ya tiene la visita (o algo cobrado) en la %s: no se saca de la "
+                    "ruta. Los cambios de esa visita los hace el repartidor.")
 LOADED_TEXT = ("%s ya está tildado en la carga de %s: está arriba de la camioneta. Para "
                "moverlo, que lo destilden primero en Control de carga y en Despacho.")
 
@@ -508,27 +516,41 @@ class DistriRoutePlanning(models.Model):
         move of its own applies (and the customer's other orders follow);
         one that does not pass stays where it is and is reported, the rest
         move. A route «En reparto» takes orders only with `handoff`
-        (ON_ROAD_HANDOFFS); a route that came back never.
+        (ON_ROAD_HANDOFFS); a route that came back never. The same
+        `handoff` takes a pending order off a route «En reparto» (to the
+        depot or to another route, models/ruta_en_reparto.py): one
+        confirmation covers both ends.
 
         Returns {"moved", "followers" (orders that followed a customer and
         were not in `orders`), "failed" [(order, reason)], "undo"
-        [(order id, route id or 0)]}: «Deshacer» moves them back with the
-        same rules (planning_undo). Nothing to undo on the road: a stop
-        added there is the driver's from then on."""
+        [(order id, route id or 0)], "off_road" (the routes on the road
+        that gave orders)}: «Deshacer» moves them back with the same rules
+        (planning_undo). Nothing to undo on the road: a stop added there is
+        the driver's from then on, and one taken off it already left his
+        phone."""
         check_planner(self.env)
         target = target or self.browse()
         Order = self.env["sale.order"]
         on_road = None
+        confirmed = handoff if handoff in ON_ROAD_HANDOFFS else None
         if target:
             if target.kind != "route":
                 raise UserError("Solo para las rutas de reparto.")
             if target.state in ("closed", "settled"):
                 raise UserError(ON_ROAD_CLOSED % target._planning_title())
             if target.state == "on_route":
-                if handoff not in ON_ROAD_HANDOFFS:
+                if not confirmed:
                     raise UserError(ON_ROAD_NO_HANDOFF % target._planning_title())
-                on_road = handoff
+                on_road = confirmed
+        # 19.0.1.129.125: a route on the road gives an order only with the
+        # confirmation, asked once for the whole selection
+        sources = {order: self._planning_source(order) for order in orders}
+        road = [s for s in sources.values() if s and s != target and s.state == "on_route"]
+        if road and not confirmed:
+            raise UserError(OFF_ROAD_NO_HANDOFF % road[0]._planning_title())
+        off_road = confirmed if road else None
         moved, followers, failed, undo = Order, Order, [], []
+        gave = self.browse()
         for order in orders:
             if order in moved:
                 continue
@@ -538,16 +560,19 @@ class DistriRoutePlanning(models.Model):
             before = set(source.sudo().stop_ids.order_id.ids) if source else set()
             try:
                 with self.env.cr.savepoint():
-                    _new, others = self._planning_move_group(order, target, on_road=on_road)
+                    _new, others = self._planning_move_group(order, target, on_road=on_road,
+                                                             off_road=off_road)
             except (UserError, ValidationError) as exc:
                 failed.append((order, str(exc.args[0] if exc.args else exc)))
                 continue
             moved |= order | others
             followers |= others.filtered(lambda o: o not in orders)
+            if source and source.state == "on_route":
+                gave |= source
             undo.append((order.id, source.id))
             undo.extend((o.id, source.id if o.id in before else 0) for o in others)
-        return {"moved": moved, "followers": followers, "failed": failed,
-                "undo": [] if on_road else undo}
+        return {"moved": moved, "followers": followers, "failed": failed, "off_road": gave,
+                "undo": [] if (on_road or road) else undo}
 
     @api.model
     def planning_undo(self, moves):
@@ -587,7 +612,7 @@ class DistriRoutePlanning(models.Model):
             and not (s.state == "not_delivered" and s.unloaded))
 
     @api.model
-    def _planning_move_group(self, order, target=None, before=None, on_road=None):
+    def _planning_move_group(self, order, target=None, before=None, on_road=None, off_road=None):
         """planning_move, and then the same customer's other orders follow
         it, each through the same checks as a move of its own: into a
         route, the customer's free orders (the depot column's rules, not
@@ -596,12 +621,13 @@ class DistriRoutePlanning(models.Model):
         depot, the ones still movable on that route. An order that does not
         pass stays where it is. Returns (new stop, the other orders moved).
         19.0.1.129.125: `on_road` («confirmed», ON_ROAD_HANDOFFS)
-        adds to a route already «En reparto» (_planning_move_one)."""
+        adds to a route already «En reparto» and `off_road` (the same
+        confirmation) takes a pending order off one (_planning_move_one)."""
         check_planner(self.env)
         order.ensure_one()
         target = target or self.browse()
         source = self._planning_active_stops(order)[:1].route_id
-        new = self._planning_move_one(order, target, before, on_road=on_road)
+        new = self._planning_move_one(order, target, before, on_road=on_road, off_road=off_road)
         Order = self.env["sale.order"]
         if source == target or not (source or target):
             return new, Order
@@ -609,7 +635,7 @@ class DistriRoutePlanning(models.Model):
         for other in self._planning_group_candidates(order, source, target):
             try:
                 with self.env.cr.savepoint():
-                    self._planning_move_one(other, target, on_road=on_road)
+                    self._planning_move_one(other, target, on_road=on_road, off_road=off_road)
             except (UserError, ValidationError):
                 continue
             moved |= other
@@ -633,7 +659,13 @@ class DistriRoutePlanning(models.Model):
         if not partner or partner.distri_generic_partner:
             return Order
         found = Order.sudo()
-        if source:
+        if source and source.state == "on_route":
+            # 19.0.1.129.125: off a route on the road, the customer's other
+            # stops still pending there go with it (they are all loaded)
+            found |= source.sudo().stop_ids.filtered(
+                lambda s: s.partner_id == partner and s.order_id != order
+                and s._planning_road_movable()).order_id
+        elif source:
             found |= source.sudo().stop_ids.filtered(
                 lambda s: s.partner_id == partner and s.order_id != order
                 and s.state == "pending" and not (s.loaded or s.dispatch_checked)).order_id
@@ -647,12 +679,15 @@ class DistriRoutePlanning(models.Model):
         return found.with_env(self.env)
 
     @api.model
-    def _planning_move_one(self, order, target=None, before=None, on_road=None):
+    def _planning_move_one(self, order, target=None, before=None, on_road=None, off_road=None):
         """The move of one order (planning_move before 19.0.1.119.0).
         19.0.1.129.125: with `on_road` the target is a route «En reparto»
         (_planning_check_on_road instead of _planning_check_editable): the
         stop is added at the end and marked as added on the road, with how
-        the goods reach the driver."""
+        the goods reach the driver. With `off_road` (the same confirmation)
+        the order may leave a route «En reparto» while its stop is still
+        pending with nothing recorded (_planning_road_movable): the stop is
+        removed and the removal kept (_planning_note_off_road)."""
         check_planner(self.env)
         order.ensure_one()
         target = target or self.browse()
@@ -662,11 +697,21 @@ class DistriRoutePlanning(models.Model):
         if len(active) > 1:
             raise UserError("El pedido %s figura en más de una ruta: revisalo en el backend."
                             % order.name)
+        leaving_road = False
         if current:
             route = current.route_id
             if route.kind != "route":
                 raise UserError("El pedido %s ya se entregó en el depósito." % order.name)
-            route._planning_check_editable()
+            if route.state in ("closed", "settled"):
+                raise UserError(OFF_ROAD_BACK % route._planning_title())
+            if route.state == "on_route" and route != target:
+                if off_road not in ON_ROAD_HANDOFFS:
+                    raise UserError(OFF_ROAD_NO_HANDOFF % route._planning_title())
+                if not current.sudo()._planning_road_movable():
+                    raise UserError(OFF_ROAD_VISITED % (order.name, route._planning_title()))
+                leaving_road = True
+            elif route.state != "on_route":
+                route._planning_check_editable()
             if current.state != "pending":
                 raise UserError("El pedido %s ya tiene la visita." % order.name)
         if target:
@@ -682,12 +727,14 @@ class DistriRoutePlanning(models.Model):
             return current
         if not current and not target:
             return Stop
-        if current and (current.loaded or current.dispatch_checked):
+        if current and not leaving_road and (current.loaded or current.dispatch_checked):
             raise UserError(LOADED_TEXT % (order.name, current.route_id._planning_title()))
         user = self.env.user.name
         new = Stop
         with self.env.cr.savepoint():
-            if current:
+            if current and leaving_road:
+                current.route_id._planning_note_off_road(current, target, off_road)
+            elif current:
                 source = current.route_id
                 current.unlink()
                 source.message_post(body="%s sale de la %s%s (lo movió %s en Planificación)." % (
@@ -950,6 +997,7 @@ class DistriRoutePlanning(models.Model):
         drivers = self.env.context.get("planning_drivers") or self._planning_drivers()
         label, chip = STATE_CHIPS.get(self.state, ("", ""))
         editable = self._planning_editable()
+        on_road = self.kind == "route" and self.state == "on_route"
         stops = []
         for index, stop in enumerate(self.stop_ids, start=1):
             if self.state == "draft":
@@ -988,7 +1036,10 @@ class DistriRoutePlanning(models.Model):
                 "notice": stop.customer_notice or "",
                 "amount": _money(stop.order_amount),
                 "chip": (text, kind),
-                "movable": editable and not (stop.loaded or stop.dispatch_checked),
+                # 19.0.1.129.125: on the road, a stop still pending with
+                # nothing recorded leaves the route after a confirmation
+                "movable": (editable and not (stop.loaded or stop.dispatch_checked))
+                or (on_road and stop.sudo()._planning_road_movable()),
                 "search": ("%s %s" % (stop.order_id.name, stop.partner_id.name or "")).lower(),
             })
         if self.state == "draft":
@@ -998,6 +1049,10 @@ class DistriRoutePlanning(models.Model):
         locked = ""
         if self.state != "draft":
             locked = "Ya salió: los cambios de paradas los hace el repartidor."
+            if on_road:
+                # 19.0.1.129.125
+                locked = ("Ya salió: las visitas hechas quedan fijas; un pedido pendiente se "
+                          "puede sacar o pasar a otra ruta, con confirmación.")
         elif self.departure_controlled_at:
             locked = "La carga ya se controló (%s, %s): los pedidos quedan fijos." % (
                 first_name(self.departure_controlled_by_id), ar_time(self.departure_controlled_at))

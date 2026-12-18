@@ -27,7 +27,8 @@
  *
  * 19.0.1.129.125: the poll also hands the route's stops to app3.js
  * (RepartoApp.onRouteStops): an order added on the road from /rutas is
- * downloaded without «Actualizar la ruta».
+ * downloaded without «Actualizar la ruta», and one taken off there leaves
+ * the phone the same way.
  */
 (function () {
   "use strict";
@@ -164,7 +165,7 @@
           if (data.route.state && typeof APP.onRouteState === "function") {
             APP.onRouteState(data.route.state);
           }
-          // 19.0.1.129.125: an order added on the road from /rutas
+          // 19.0.1.129.125: an order added on (or taken off) the road from /rutas
           if (data.route.stops && typeof APP.onRouteStops === "function") {
             APP.onRouteStops(data.route.stops.map(function (x) { return x.id; }));
           }

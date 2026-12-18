@@ -288,3 +288,170 @@ class TestRutaEnReparto(CarrilesMixin, HttpCase):
         self.assertIn("APP.onRouteStops(", app4)
         self.assertRegex(app3, r"onRouteStops: onRouteStops")
         self.assertTrue(re.search(r"function onRouteStops\(ids\)[\s\S]+?download\(false\)", app3))
+
+    # ------------------------------------------------------------ off the road
+
+    def _removed(self, route):
+        return self.env["distri.route.removed.stop"].sudo().search([("route_id", "=", route.id)])
+
+    def test_take_off_road_to_the_depot(self):
+        sibling = self._order(self.o1.partner_id, self.product, qty=1, price=100)
+        self._many(self.o1 | self.o2, self.r1)
+        self.assertEqual(self._route_of(sibling), self.r1, "same customer together")
+        self._depart(self.r1)
+        stop = self.o1.distri_stop_ids
+        # the board offers it: movable, with the menu
+        column = {c["id"]: c for c in self._planner()._planning_board()["columns"]}[self.r1.id]
+        self.assertTrue(all(s["movable"] for s in column["stops"]))
+        # never without the confirmation, never by someone who does not plan
+        with self.assertRaisesRegex(UserError, "confirmá que querés sacarle"):
+            self._many(self.o1)
+        with self.assertRaisesRegex(UserError, "confirmá que querés sacarle"):
+            self._planner().planning_move(self.o1.with_user(self.admin))
+        with self.assertRaises(UserError):
+            self._planner(self.seller).planning_move_many(self.o1, None, "confirmed")
+        result = self._many(self.o1, None, "confirmed")
+        self.assertEqual(result["moved"], self.o1 | sibling, "the customer's other stop follows")
+        self.assertEqual(result["undo"], [], "no «Deshacer» on the road")
+        self.assertEqual(result["off_road"], self.r1)
+        self.assertFalse(self.o1.distri_stop_ids.exists())
+        self.assertFalse(self._route_of(self.o1))
+        self.assertFalse(self._route_of(sibling))
+        self.assertEqual(self.r1.stop_ids.order_id, self.o2)
+        self.assertEqual(self.r1.stop_count, 1)
+        # it is a free order again, on «Por asignar»
+        free, _held = self._planner()._planning_depot_orders()
+        self.assertIn(self.o1, free)
+        # kept for the phone, told in the chatter
+        removed = self._removed(self.r1).filtered(lambda r: r.order_id == self.o1)
+        self.assertEqual(removed.stop_ref, stop.id)
+        self.assertEqual(removed.user_id, self.admin)
+        self.assertFalse(removed.to_route_id)
+        body = " ".join(self.r1.message_ids.mapped("body"))
+        self.assertIn("%s sale de la %s en reparto" % (self.o1.name, self.r1._planning_title()),
+                      body)
+        self.assertIn("Desaparece del celular", body)
+        # the driver's phone: the poll and the route no longer have it
+        self.authenticate(self.driver.login, self.driver.login)
+        load = self.url_open("/reparto/api/load?id=%s" % self.r1.id).json()["route"]
+        self.assertEqual([s["id"] for s in load["stops"]], self.r1.stop_ids.ids)
+        route = self.url_open("/reparto/api/route?id=%s" % self.r1.id).json()["route"]
+        self.assertNotIn(stop.id, [s["id"] for s in route["stops"]])
+        # the route's cash only counts what is still on it
+        other = self.o2.distri_stop_ids
+        amount = other.order_amount
+        res = self._sync([self._event(self.r1, "visit", self._visit(other, cash=amount))])
+        self.assertEqual(res[0]["status"], "ok", res)
+        self.assertEqual(self.r1.cash_collected, amount)
+        self.assertEqual(self.r1.cash_expected, amount)
+
+    def test_take_off_road_to_another_route(self):
+        self._many(self.o1, self.r1)
+        self._many(self.o3, self.r2)
+        self._depart(self.r1)
+        self._depart(self.r2)
+        # to a route also on the road: one confirmation for both ends
+        self.authenticate(self.admin.login, self.admin.login)
+        res = self._post("mover_varios", {"order_ids": str(self.o1.id), "route_id": self.r2.id})
+        self.assertEqual(res.status_code, 400)
+        self.assertIn("confirmá", res.json()["error"])
+        res = self._post("mover_varios", {"order_ids": str(self.o1.id), "route_id": self.r2.id,
+                                          "handoff": "confirmed"}).json()
+        self.assertTrue(res["ok"], res)
+        self.assertEqual(res["undo"], "")
+        self.assertIn("Salió de la %s en reparto" % self.r1._planning_title(), res["message"])
+        self.assertEqual(self._route_of(self.o1), self.r2)
+        self.assertTrue(self.o1.distri_stop_ids.added_on_road)
+        self.assertFalse(self.r1.stop_ids)
+        self.assertEqual(self._removed(self.r1).to_route_id, self.r2)
+        # to a route at the depot (another trip of the same driver)
+        trip2 = self._new_route(self.driver, trip="2")
+        res = self._post("mover_varios", {"order_ids": str(self.o3.id), "route_id": trip2.id,
+                                          "handoff": "confirmed"}).json()
+        self.assertTrue(res["ok"], res)
+        self.assertEqual(self._route_of(self.o3), trip2)
+        self.assertFalse(self.o3.distri_stop_ids.added_on_road)
+        self.assertEqual(self.r2.stop_ids.order_id, self.o1)
+        # back to the depot from the board
+        res = self._post("mover_varios", {"order_ids": str(self.o1.id), "route_id": "0",
+                                          "handoff": "confirmed"}).json()
+        self.assertTrue(res["ok"], res)
+        self.assertIn("vuelve al depósito", res["message"])
+        self.assertFalse(self._route_of(self.o1))
+
+    def test_take_off_road_only_pending_stops(self):
+        self._many(self.o1 | self.o2, self.r1)
+        self._depart(self.r1)
+        stop = self.o1.distri_stop_ids
+        res = self._sync([self._event(self.r1, "visit",
+                                      self._visit(stop, cash=stop.order_amount))])
+        self.assertEqual(res[0]["status"], "ok", res)
+        result = self._many(self.o1, None, "confirmed")
+        self.assertFalse(result["moved"])
+        self.assertIn("ya tiene la visita", result["failed"][0][1])
+        self.assertEqual(self._route_of(self.o1), self.r1)
+        column = {c["id"]: c for c in self._planner()._planning_board()["columns"]}[self.r1.id]
+        movable = {s["order_id"]: s["movable"] for s in column["stops"]}
+        self.assertFalse(movable[self.o1.id])
+        self.assertTrue(movable[self.o2.id])
+        # an undelivered visit stays fixed too
+        res = self._sync([self._event(self.r1, "visit", self._visit(
+            self.o2.distri_stop_ids, outcome="not_delivered", reason="Cerrado"))])
+        self.assertEqual(res[0]["status"], "ok", res)
+        result = self._many(self.o2, self.r2, "confirmed")
+        self.assertFalse(result["moved"])
+        self.assertEqual(self._route_of(self.o2), self.r1)
+
+    def test_take_off_road_never_once_back(self):
+        self._many(self.o1, self.r1)
+        self._depart(self.r1)
+        for state in ("closed", "settled"):
+            self.r1.sudo().write({"state": state})
+            result = self._many(self.o1, None, "confirmed")
+            self.assertFalse(result["moved"])
+            if state == "closed":
+                self.assertIn("ya volvió", result["failed"][0][1])
+            # a settled route holds no active stop: nothing to take off
+            self.assertTrue(self.o1.distri_stop_ids.exists())
+            self.assertEqual(self.o1.distri_stop_ids.route_id, self.r1)
+            column = {c["id"]: c for c in self._planner()._planning_board()["columns"]}[self.r1.id]
+            self.assertFalse(any(s["movable"] for s in column["stops"]))
+
+    def test_offline_visit_of_a_removed_stop_is_never_lost(self):
+        """The phone saved a visit offline, then the stop was taken off: its
+        sync is rejected with the reason and the cash stays in «Cambios
+        rechazados de la app», blocking the settlement until resolved."""
+        self._many(self.o1 | self.o2, self.r1)
+        self._depart(self.r1)
+        stop = self.o1.distri_stop_ids
+        stop_id, amount = stop.id, stop.order_amount
+        visit = self._visit(stop, cash=amount)
+        self._many(self.o1, None, "confirmed")
+        # «Llegué» carries no money: only noted
+        res = self._sync([self._event(self.r1, "arrive", {"stop_id": stop_id})])
+        self.assertEqual(res[0]["status"], "ok", res)
+        res = self._sync([self._event(self.r1, "visit", visit)])
+        self.assertEqual(res[0]["status"], "error", res)
+        self.assertFalse(res[0]["retry"])
+        self.assertIn("se sacó de tu ruta", res[0]["error"])
+        self.assertIn(self.o1.name, res[0]["error"])
+        self.assertIn(self.o1.partner_id._distri_app_name(), res[0]["error"])
+        rejection = self.env["distri.sync.rejection"].sudo().search([("route_id", "=", self.r1.id)])
+        self.assertEqual(len(rejection), 1)
+        self.assertEqual(rejection.state, "open")
+        self.assertEqual(rejection.cash, amount)
+        self.assertEqual(self.r1.rejection_open_count, 1)
+        self.assertEqual(self.r1.cash_collected, 0, "never applied to the order")
+        with self.assertRaisesRegex(UserError, "La app rechazó"):
+            self.r1.sudo().action_settle()
+        # the phone keeps it: the poll lists it open
+        self.authenticate(self.driver.login, self.driver.login)
+        load = self.url_open("/reparto/api/load?id=%s" % self.r1.id).json()["route"]
+        self.assertIn("open", [r["state"] for r in load["rejections"]])
+
+    def test_driver_app_drops_removed_stops(self):
+        root = get_module_path("distri_pedido")
+        with open(os.path.join(root, "static/src/reparto/app3.js"), encoding="utf-8") as f:
+            app3 = f.read()
+        self.assertIn("Se sacó de tu ruta: ", app3)
+        self.assertRegex(app3, r"var removed = stops\(\)\.filter")

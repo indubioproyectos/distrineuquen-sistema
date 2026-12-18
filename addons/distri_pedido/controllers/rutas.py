@@ -215,6 +215,14 @@ class Rutas(http.Controller):
         else:
             text = "%s %s al depósito." % (_orders_text(main),
                                           "vuelve" if len(main) == 1 else "vuelven")
+        gave = result.get("off_road")
+        if gave:
+            # 19.0.1.129.125: taken off a route on the road
+            text += " %s de la %s en reparto: ya no %s en el celular de %s." % (
+                "Salió" if len(moved) == 1 else "Salieron",
+                " y la ".join(r._planning_title() for r in gave),
+                "está" if len(moved) == 1 else "están",
+                " ni en el de ".join(r.driver_id.name or "el repartidor" for r in gave))
         followers = result["followers"]
         if followers and not (target and target.state == "on_route"):
             text += (" También se movieron %s (mismo cliente)." if len(followers) > 1

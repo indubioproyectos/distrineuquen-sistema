@@ -2843,20 +2843,31 @@
 
   // 19.0.1.129.125: the poll (app4.js) brings the route's stops after the
   // departure: an order added on the road from /rutas («Sumar a la ruta en
-  // reparto») is a stop this phone does not have yet. Download the route
-  // again (each visit already recorded stays on the phone) and tell the
-  // driver how its goods reach him (stop.added_note).
+  // reparto») is a stop this phone does not have yet, and one taken off
+  // there («Sacar de la ruta en reparto») is a stop the server no longer
+  // has. Download the route again (each visit already recorded stays on the
+  // phone) and tell the driver (stop.added_note, «Se sacó de tu ruta»). A
+  // visit this phone saved for a stop taken off and did not send yet is not
+  // dropped: it goes on its sync, the server rejects it with the reason, and
+  // it stays in «Cambios rechazados» (with its cash) for administración.
   function onRouteStops(ids) {
     if (!S.route || !S.local || S.local.closed || !ids) return;
     // never under the driver's fingers: the next poll tries again
     var typingNow = document.activeElement && /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName || "");
     var ext = window.RepartoExt;
     if (typingNow || (ext && typeof ext.dragging === "function" && ext.dragging())) return;
-    var have = {};
+    var have = {}, now = {};
     stops().forEach(function (stop) { have[stop.id] = true; });
+    ids.forEach(function (id) { now[id] = true; });
     var added = ids.filter(function (id) { return !have[id]; });
-    if (!added.length) return;
+    var removed = stops().filter(function (stop) { return !now[stop.id]; });
+    if (!added.length && !removed.length) return;
     var routeId = S.route.id;
+    // a visit of a removed stop saved on this phone (sent or not): said apart
+    var withVisit = removed.filter(function (stop) {
+      return !!S.local.visits[stop.id] ||
+        S.outbox.some(function (e) { return e.route_id === routeId && e.key === "visit:" + stop.id; });
+    });
     wanted = routeId;
     download(false).then(function () {
       if (!S.route || S.route.id !== routeId) return;
@@ -2864,7 +2875,16 @@
         var stop = stopById(id);
         return stop && (stop.added_note || ("Se sumó a tu ruta: " + (stop.name || stop.order || "un pedido") + "."));
       }).filter(Boolean);
-      if (notes.length) toast(notes.join(" "));
+      removed.forEach(function (stop) {
+        if (stopById(stop.id)) return;
+        notes.push("Se sacó de tu ruta: " + (stop.name || stop.order || "un pedido") + ".");
+      });
+      var warn = withVisit.filter(function (stop) { return !stopById(stop.id); }).length > 0;
+      if (warn) {
+        notes.push("Tenías una visita guardada de ese pedido: no se registra. Si entregaste o " +
+          "cobraste algo, avisale a administración.");
+      }
+      if (notes.length) toast(notes.join(" "), warn);
     });
   }
 

@@ -224,7 +224,9 @@ kbd{display:inline-block;min-width:20px;padding:0 5px;border:1px solid var(--dn-
 .rt-ord--held .rt-card__name,.rt-ord--held .rt-card__sub,.rt-ord--held .rt-card__n,.rt-ord--held .rt-card__lock{color:var(--dn-amber-text)}
 .rt-stop--fixed{cursor:default;background:#fbfcfd}
 .rt-stop--fixed:hover{box-shadow:none;border-color:var(--dn-line)}
-.rt-lane--locked .rt-stop,.rt-lane--road .rt-stop{cursor:default}
+/* 19.0.1.129.125: a pending stop of a route on the road moves (after a
+   confirmation): only the fixed ones lose the grab cursor */
+.rt-lane--locked .rt-stop:not([data-order]),.rt-lane--road .rt-stop:not([data-order]){cursor:default}
 .rt-stop--auto{border-style:dashed;border-color:var(--dn-navy-2)}
 .rt-stop--added{box-shadow:inset 3px 0 0 var(--dn-primary)}
 

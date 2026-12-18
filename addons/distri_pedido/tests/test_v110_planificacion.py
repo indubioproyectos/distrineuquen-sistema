@@ -231,7 +231,7 @@ class TestPlanificacion(PlanningMixin, HttpCase):
         column = {c["id"]: c for c in self._planner()._planning_board()["columns"]}[self.r1.id]
         self.assertFalse(column["editable"])
         self.assertEqual(column["next_trip"], "2")
-        self.assertEqual(column["locked"], "Ya salió: los cambios de paradas los hace el repartidor.")
+        self.assertIn("Ya salió", column["locked"])
         trip2 = self._new_route(self.driver, trip="2")
         self._move(self.o3, trip2)
         self.assertEqual(self.o3.distri_stop_ids.route_id, trip2)

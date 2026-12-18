@@ -19,8 +19,10 @@
  *   them), and the lane under the pointer says «Soltar: +X bultos → Y de
  *   CAP» (amber over the vehicle's capacity). The «Mover a…» menu of every
  *   card stays for touch and keyboard.
- * - A route already «En reparto» takes orders after asking how the goods
- *   reach the driver; «Reabrir carga» asks the reason.
+ * - A route already «En reparto» takes orders after a confirmation, and
+ *   gives back a pending one (to «Por asignar» or to another route) after
+ *   one too («Sí, sacarlo»): one dialog per move, also when both ends are
+ *   on the road; «Reabrir carga» asks the reason.
  * The pure helpers are window.DNRutas (tests/data/rutas_v129_125.js).
  */
 (function () {
@@ -378,17 +380,36 @@
       return;
     }
     var road = lane.getAttribute('data-road') === '1';
+    var off = offRoad(ids);
     function go(handoff) {
       optimistic(ids, lane);
       var data = { order_ids: ids.join(','), route_id: laneId };
       if (handoff) { data.handoff = handoff; }
-      send('mover_varios', data, { undoable: !road, clear: true });
+      // nothing to undo on the road (the server sends no `undo` either)
+      send('mover_varios', data, { undoable: !road && !off.count, clear: true });
     }
-    if (road) {
-      askHandoff(laneTitle(lane), ids.length).then(function (handoff) { if (handoff) { go(handoff); } });
+    if (road || off.count) {
+      askRoad({ to: road ? laneTitle(lane) : '', toTitle: String(laneId) === '0' ? '' : laneTitle(lane),
+                from: off.titles, offCount: off.count, count: ids.length })
+        .then(function (handoff) { if (handoff) { go(handoff); } });
     } else {
       go(null);
     }
+  }
+
+  /** 19.0.1.129.125: the orders of `ids` that leave a route on the road
+   *  ({count, titles of those routes}). */
+  function offRoad(ids) {
+    var seen = {}, out = { count: 0, titles: [] };
+    ids.forEach(function (id) {
+      var c = cardOf(id);
+      var from = c ? c.getAttribute('data-from') : '0';
+      var l = from !== '0' ? laneById(from) : null;
+      if (!l || l.getAttribute('data-road') !== '1') { return; }
+      out.count += 1;
+      if (!seen[from]) { seen[from] = true; out.titles.push(laneTitle(l)); }
+    });
+    return out;
   }
 
   // ------------------------------------------------------------ «Deshacer»
@@ -437,15 +458,38 @@
     });
   }
 
-  // 19.0.1.129.125: a confirmation, not a question about the goods
-  function askHandoff(title, count) {
-    var what = count === 1 ? 'este pedido' : 'estos ' + fmt(count) + ' pedidos';
+  // 19.0.1.129.125: a confirmation, not a question about the goods. One
+  // dialog per move: to a route on the road (o.to), off one or more
+  // (o.from, o.offCount orders), or both at once. o.toTitle: the target
+  // route ('' = «Por asignar»). Resolves with 'confirmed' or null.
+  function askRoad(o) {
+    function what(n) { return n === 1 ? 'este pedido' : 'estos ' + fmt(n) + ' pedidos'; }
+    var one = o.count === 1;
+    var from = o.from.map(function (t) { return 'la ' + t; }).join(' y ');
+    var title, text, ok;
+    if (o.offCount && o.to) {
+      title = 'Pasar de ' + from + ' a la ' + o.to + ', que ya salieron';
+      text = '¿Seguro que querés pasar ' + what(o.count) + ' a la ' + o.to + '? Las dos están repartiendo: ' +
+        (one ? 'desaparece' : 'desaparecen') + ' del celular del repartidor de ' + from + ' y ' +
+        (one ? 'le aparece' : 'le aparecen') + ' al de la ' + o.to + ' como una visita más.';
+      ok = one ? 'Sí, pasarlo' : 'Sí, pasarlos';
+    } else if (o.offCount) {
+      one = o.offCount === 1;
+      title = 'Sacar de ' + from + ', que ya ' + (o.from.length === 1 ? 'salió' : 'salieron');
+      text = '¿Seguro que querés sacarle ' + what(o.offCount) + '? Está repartiendo: ' +
+        (one ? 'desaparece' : 'desaparecen') + ' del celular del repartidor y ' +
+        (o.toTitle ? (one ? 'pasa' : 'pasan') + ' a la ' + o.toTitle : (one ? 'vuelve' : 'vuelven') + ' a «Por asignar»') + '.';
+      ok = one ? 'Sí, sacarlo' : 'Sí, sacarlos';
+    } else {
+      title = 'La ' + o.to + ' ya salió';
+      text = '¿Seguro que querés sumarle ' + what(o.count) + '? Está repartiendo: le aparece en el celular ' +
+        'del repartidor como una visita más.';
+      ok = 'Sí, sumarlo';
+    }
     return dialog(
-      '<h2>La ' + h(title) + ' ya salió</h2>' +
-      '<p>¿Seguro que querés sumarle ' + what + '? Está repartiendo: le aparece en el celular ' +
-      'del repartidor como una visita más.</p>' +
+      '<h2>' + h(title) + '</h2><p>' + h(text) + '</p>' +
       '<div class="dn-grid2"><button type="button" class="dn-btn dn-btn--ghost" data-dn-close="">Cancelar</button>' +
-      '<button type="button" class="dn-btn" data-ok="">Sí, sumarlo</button></div>',
+      '<button type="button" class="dn-btn" data-ok="">' + h(ok) + '</button></div>',
       function (el, done) {
         el.querySelector('[data-ok]').addEventListener('click', function () { done('confirmed'); });
       });

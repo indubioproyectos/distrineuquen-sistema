@@ -25,8 +25,27 @@ route's cash and its settlement like the rest, and the driver's phone
 gets it on its next poll after the departure (static/src/reparto/app4.js
 compares the stops and app3.js downloads the route again), with a notice
 (`added_note`). Never on a route that came back (closed or settled): those
-keep «Reabrir para el repartidor». Taking such a stop off the route on the
-road is not offered: the driver handles his visits.
+keep «Reabrir para el repartidor».
+
+«Sacar de la ruta en reparto» (owner, 18/12/2026: «lo mismo con un pedido
+que ya salió»): the same confirmation (`handoff`, «Sí, sacarlo») takes an
+order off a route «En reparto», back to the depot or to another route (at
+the depot, or on the road too: one confirmation covers both). Only a stop
+still pending with nothing recorded (_planning_road_movable: no visit, no
+cash, transfer, returns, parcel or driver payment); the rest stay fixed.
+Never off a route that came back. The stop is removed like a stop of a
+route at the depot (`unlink`), so the route's cash, its settlement and its
+stop count no longer have it; the customer's other pending stops on that
+route follow it, as on every move. The route's chatter says who took it
+off, when and where it went, and `distri.route.removed.stop` keeps it for
+the driver's phone: on its poll (app4.js) the stop is gone, app3.js
+downloads the route again and says «Se sacó de tu ruta: <cliente>.». A
+visit the phone recorded offline for that stop before it learned of the
+removal is rejected when it syncs, with the order, the customer and who
+took it off (DistriSyncEventOffRoad): it stays in «Cambios rechazados de
+la app» with its cash, on the phone and for administración, and the
+route is not settled until it is resolved. A «Llegué» for it is only
+noted. No «Deshacer» for either move on the road.
 """
 from datetime import timezone
 
@@ -67,6 +86,21 @@ class DistriRouteStopOnRoad(models.Model):
             return ""
         return "Sumado en reparto %s · %s" % (
             ar_time(self.added_on_road_at), first_name(self.added_on_road_by_id))
+
+    def _planning_road_movable(self):
+        """A stop of a route «En reparto» that may still leave it: pending,
+        with nothing recorded by the phone or collected."""
+        self.ensure_one()
+        stop = self.sudo()
+        if not (stop.route_id.kind == "route" and stop.route_id.state == "on_route"):
+            return False
+        if stop.state != "pending" or stop.delivery_state != "pending":
+            return False
+        if stop.visit_uuid or stop.visit_received_at or stop.cash_amount \
+                or stop.transfer_amount or stop.return_ids or stop.parcel_id:
+            return False
+        return not self.env["account.payment"].sudo().search_count(
+            [("distri_driver_stop_id", "=", stop.id)], limit=1)
 
     def _app_payload(self):
         """The phone tells the driver an order was added on the road
@@ -125,3 +159,99 @@ class DistriRouteReopenLoad(models.Model):
             user.name, local.strftime("%d/%m %H:%M"), reason,
             before_by.name or "alguien", ar_time(before_at)))
         return True
+
+    def _planning_note_off_road(self, stop, target, handoff):
+        """«Sacar de la ruta en reparto» (planificacion.py
+        `_planning_move_one`): the pending stop leaves this route on the
+        road, with the planner's confirmation; kept for the phone
+        (distri.route.removed.stop) and told in the chatter."""
+        self.ensure_one()
+        order = stop.order_id
+        user = self.env.user
+        self.env["distri.route.removed.stop"].sudo().create({
+            "route_id": self.id,
+            "stop_ref": stop.id,
+            "order_id": order.id,
+            "partner_id": stop.partner_id.id,
+            "order_amount": stop.order_amount,
+            "to_route_id": target.id or False,
+            "user_id": user.id,
+            "handoff": handoff,
+            "removed_at": fields.Datetime.now(),
+        })
+        stop.unlink()
+        self.message_post(body=(
+            "%s sale de la %s en reparto%s (lo sacó %s en Planificación; %s). Desaparece del "
+            "celular de %s.") % (
+            order.name, self._planning_title(),
+            " y pasa a la %s" % target._planning_title() if target
+            else " y vuelve al depósito, sin ruta", user.name,
+            ON_ROAD_HANDOFFS[handoff].lower(), self.driver_id.name or "el repartidor"))
+
+
+class DistriRouteRemovedStop(models.Model):
+    """19.0.1.129.125: an order taken off a route «En reparto» from /rutas.
+    The phone may still send a visit of that stop (recorded offline before
+    it learned of the removal): the sync says plainly why it is rejected."""
+    _name = "distri.route.removed.stop"
+    _description = "Pedido sacado de una ruta en reparto"
+    _order = "route_id, id"
+    _rec_name = "order_id"
+
+    route_id = fields.Many2one("distri.route", string="Ruta", required=True, ondelete="cascade",
+                               index=True, readonly=True)
+    stop_ref = fields.Integer(string="Visita sacada", readonly=True, index=True,
+                              help="Id de la visita que se sacó: el celular puede mandar todavía "
+                                   "algo de ella.")
+    order_id = fields.Many2one("sale.order", string="Pedido", readonly=True, ondelete="set null")
+    partner_id = fields.Many2one("res.partner", string="Cliente", readonly=True,
+                                 ondelete="set null")
+    currency_id = fields.Many2one(related="route_id.currency_id")
+    order_amount = fields.Monetary(string="Pedido de hoy", readonly=True)
+    to_route_id = fields.Many2one("distri.route", string="Pasó a la ruta", readonly=True,
+                                  ondelete="set null")
+    user_id = fields.Many2one("res.users", string="Lo sacó", readonly=True)
+    handoff = fields.Selection(list(ON_ROAD_HANDOFFS.items()), string="Confirmación",
+                               readonly=True)
+    removed_at = fields.Datetime(string="Sacado el", readonly=True)
+
+
+class DistriSyncEventOffRoad(models.Model):
+    """A change of the phone for a stop taken off its route on the road."""
+    _inherit = "distri.sync.event"
+
+    def _removed_stop(self, route, payload):
+        try:
+            stop_id = int(payload.get("stop_id") or 0)
+        except (TypeError, ValueError):
+            stop_id = 0
+        if not stop_id or route.stop_ids.filtered(lambda s: s.id == stop_id):
+            return self.env["distri.route.removed.stop"]
+        return self.env["distri.route.removed.stop"].sudo().search(
+            [("route_id", "=", route.id), ("stop_ref", "=", stop_id)], limit=1)
+
+    def _stop_for(self, route, payload):
+        """A visit (or its receipt, a cash or credit note) of a stop taken
+        off the route: rejected for good (retry=False), so it stays in
+        «Cambios rechazados de la app» with its cash, the phone shows why,
+        and the route is not settled until administración resolves it.
+        Never applied to the order, which may be on another route now."""
+        removed = self._removed_stop(route, payload)
+        if removed:
+            raise UserError(
+                "%s (%s) se sacó de tu ruta a las %s: lo sacó %s desde Planificación%s. Este "
+                "cambio no se registró. Si lo entregaste o cobraste algo, avisale a "
+                "administración: queda en «Cambios rechazados» hasta que lo resuelvan." % (
+                    removed.partner_id._distri_app_name() if removed.partner_id else "El pedido",
+                    removed.order_id.name or "", ar_time(removed.removed_at),
+                    first_name(removed.user_id) or removed.user_id.name or "administración",
+                    " y pasó a la %s" % removed.to_route_id._planning_title()
+                    if removed.to_route_id else ""))
+        return super()._stop_for(route, payload)
+
+    def _apply_arrive(self, user, route, payload, captured):
+        """«Llegué» at a stop taken off the route carries no money: noted,
+        not rejected."""
+        if route.state == "on_route" and self._removed_stop(route, payload):
+            return "se sacó de la ruta en reparto"
+        return super()._apply_arrive(user, route, payload, captured)
