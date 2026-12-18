@@ -3136,3 +3136,61 @@ sets N on 15 products by id (10: 921, 697, 698, 1041, 695, 692, 699, 693,
 matches, and logs what it skipped; single closed boxes («Bulto Kiel x 25  
 cartones», «Bulto x 30u. …») stay at 1. Tests:  
 test_v129_124_bultos_por_unidad.
+
+## 19.0.1.129.125
+«Planificación de rutas» (/rutas) in horizontal lanes, the design the owner  
+approved on 18/12 (maqueta-horizontal, proyectos/planificacion-horizontal-  
+129-125). From 1024 px the toolbar (day, search, zone chips, «Nueva  
+ruta») and «Por asignar» are one sticky block under the navy bar, so the  
+orders to assign stay in view while the page scrolls the routes under  
+them. «Por asignar» is a lane of 198 × 42 cards (checkbox, customer, zone  
+· address, «N b»), with its own scroll past ~5 rows; each route of the  
+day is a full-width lane: a 150 px header (key badge «N», «Ruta N ·  
+Chofer», «N pedidos · N de CAP bultos», a capacity bar when the vehicle's  
+limit is known, today the Fiorino's `…_fiorino_bultos` with the  
+pre-assignment on or off, and its state) and EVERY stop as a 168 × 42  
+card with only the customer and the address, wrapping onto as many rows  
+as needed. Order, bultos, amount, chips and notices are in each card's  
+tooltip; locks (ticked on the truck), «auto», visit states and stops  
+added on the road are small marks. Driver, prints, «Ver recorrido»,  
+zones, «Dejar fijos», «Nuevo viaje», «Borrar» moved to each lane's ⋯  
+menu; twin, sibling, Fiorino and «Quedan en el depósito» notes sit under  
+the cards. Routes on the road are lanes too (after the ones at the  
+depot); the ones that came back are folded in «Rutas que ya volvieron».  
+Below 1024 px the blocks stack with touch-size cards and a visible  
+«Mover a…» menu.  
+Assigning: click picks a card, Shift+click a range in the lane,  
+Ctrl/Cmd+click one more; a navy bar at the bottom says «N pedidos · N  
+bultos · Mover a [1] [2] …» and the keys 1–9 send the selection to «Ruta  
+N» (Esc lets it go). One request per batch (`mover_varios`,  
+`distri.route.planning_move_many`): each order goes through the same  
+`_planning_move_group` as before (same customer together, held orders,  
+pickups, «Pausa», «Dejar fijo»), one that does not pass stays and is  
+named. After each move «Deshacer» (10 s, also Ctrl+Z) moves them back  
+with the same rules (`deshacer`, `planning_undo`). The drag is now made  
+with pointer events (mouse, pen, touch after a long press) instead of the  
+browser's drag and drop: a ghost «N pedidos · N bultos», the mouse wheel  
+scrolls the page while dragging, the page scrolls by itself near the  
+edges (faster closer to them), and the lane under the pointer turns green  
+with «Soltar: +X bultos → Y de CAP» (amber over the capacity). The board  
+does not refresh during a drag or with a selection; prefers-reduced-  
+motion is respected.  
+«Reabrir carga» (lane header and ⋯ menu; `planning_reopen_load`): a  
+route «Asignada» whose load was «Controlado» and did not leave goes back  
+to planning, with a reason; administración and gerencia only. The  
+control is cleared (who, when and why in `load_reopened_by_id`,  
+`load_reopened_at`, `load_reopen_reason`, `load_reopen_count` and the  
+chatter), the ticks stay and the depot controls the load again.  
+«Sumar a la ruta en reparto»: dropping (or «Mover a…») an order on a  
+route «En reparto» asks «Vuelve a buscarlo al depósito» / «Se lo  
+alcanzamos» and adds a pending stop at the end, marked on  
+`distri.route.stop` (`added_on_road`, `on_road_handoff`,  
+`added_on_road_by_id`, `added_on_road_at`). It enters the route's cash  
+and settlement like any stop. The driver's phone gets it without  
+«Actualizar la ruta»: app4.js hands the stops of its 30 s poll after the  
+departure to app3.js (`onRouteStops`), which downloads the route and  
+shows «Se sumó a tu ruta: … Pasá a buscarlo por el depósito.» /  
+«… Te lo alcanzan.» (`added_note`). Never on a closed or settled route  
+(those keep «Reabrir para el repartidor»); no undo and no removal on the  
+road. New columns only, no migration. Tests:  
+test_v129_125_ruta_en_reparto, test_v129_125_planificacion_carriles.

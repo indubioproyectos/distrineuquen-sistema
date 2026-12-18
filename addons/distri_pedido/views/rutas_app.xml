@@ -1,9 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <odoo>
   <!-- «Planificación de rutas» on the PC (19.0.1.110.0, controllers/rutas.py,
-       models/planificacion.py, static/src/rutas/): the owner-approved mockup
-       «pc-reparto-planificacion», on the kit. Desktop first (1366 px), usable
-       on a tablet: every drag has a «Mover a…» menu for touch and keyboard. -->
+       models/planificacion.py, static/src/rutas/). 19.0.1.129.125: the
+       owner-approved horizontal design («maqueta-horizontal»): the toolbar
+       and «Por asignar» stay on top while the routes scroll under them, one
+       full-width lane per route with every stop as a compact card. Desktop
+       first (1440 px), usable on a tablet: every drag has a «Mover a…» menu
+       for touch and keyboard, and the selection moves with keys 1–9. -->
 
   <template id="rutas_app" name="Planificación de rutas">&lt;!DOCTYPE html&gt;
 <html lang="es">
@@ -29,41 +32,15 @@
     </nav>
     <t t-call="distri_pedido.dn_ajustes"/>
   </header>
+  <div id="rt-progress" class="rt-progress" hidden="hidden" aria-hidden="true"/>
   <div id="dn-banner" class="dn-banner" hidden="hidden" role="status"/>
   <main class="rt-wrap">
-    <div class="rt-toolbar">
-      <div class="rt-day">
-        <a class="rt-ib" t-att-href="'/rutas?fecha=%s' % prev_day" aria-label="Día anterior" data-dn="side">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>
-        <form method="get" action="/rutas" class="rt-day__form">
-          <label for="rt-fecha" class="dn-sr">Fecha</label>
-          <input id="rt-fecha" class="rt-inp" type="date" name="fecha" t-att-value="day_iso" data-rt-fecha=""/>
-        </form>
-        <a class="rt-ib" t-att-href="'/rutas?fecha=%s' % next_day" aria-label="Día siguiente" data-dn="side">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></a>
-        <a t-if="not b['is_today']" class="dn-link" href="/rutas" data-dn="side">Volver a hoy</a>
-      </div>
-      <details t-if="b['can_create']" class="rt-new" data-rt-new="">
-        <summary class="rt-btn rt-btn--ghost">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Nueva ruta</summary>
-        <form class="rt-pop" data-rt-form="nueva">
-          <b>Nueva ruta de <t t-esc="b['day_text'].lower()"/></b>
-          <label for="rt-new-trip">Viaje</label>
-          <select id="rt-new-trip" name="trip" class="rt-inp">
-            <option t-foreach="b['trips']" t-as="t" t-att-value="t[0]" t-esc="t[1]"/>
-          </select>
-          <label for="rt-new-driver">Repartidor</label>
-          <select id="rt-new-driver" name="driver_id" class="rt-inp">
-            <option value="">Lo elijo después</option>
-            <option t-foreach="b['drivers']" t-as="d" t-att-value="d['id']" t-esc="d['name']"/>
-          </select>
-          <button type="submit" class="rt-btn">Crear la ruta</button>
-          <span class="rt-mut">Sale vacía: pasale los pedidos desde la izquierda.</span>
-        </form>
-      </details>
-    </div>
     <div id="rt-board" class="rt-board"><t t-call="distri_pedido.rutas_tablero"/></div>
   </main>
+  <!-- 19.0.1.129.125: the selection's action bar and «Deshacer» (rutas.js) -->
+  <div id="rt-selbar" class="rt-selbar" hidden="hidden" role="region" aria-label="Pedidos elegidos"/>
+  <div id="rt-undo" class="rt-undo" hidden="hidden" role="status"/>
+  <div id="rt-live" class="dn-sr" aria-live="polite"/>
   <!-- 19.0.1.129.29: the role's bottom bar (ui_v2 only) -->
   <t t-call="distri_pedido.dn_page_nav"/>
 </body>
@@ -72,212 +49,276 @@
 
   <!-- The board: rendered with the page and again after every change
        (controllers/rutas.py _board_html). Values: b = distri.route
-       _planning_board(), day_iso. -->
+       _planning_board(), day_iso, prev_day, next_day. 19.0.1.129.125: the
+       toolbar and «Por asignar» are one sticky block (.rt-head); the lanes
+       follow, the routes at the depot first, then the ones on the road; the
+       ones that came back are folded at the bottom. -->
   <template id="rutas_tablero" name="Planificación: tablero">
-    <section class="rt-depot rt-panel" aria-labelledby="rt-depot-t">
-      <div class="rt-row rt-row--between">
-        <h2 class="rt-h2" id="rt-depot-t">Sin ruta · depósito</h2>
-        <span class="rt-count dn-num"><b t-esc="b['free_count']"/> pedidos · <b t-esc="b['free_parcels']"/> bultos</span>
+    <t t-set="pre" t-value="b.get('preassign') or {}"/>
+    <div class="rt-head">
+      <div class="rt-toolbar">
+        <div class="rt-day">
+          <a class="rt-ib" t-att-href="'/rutas?fecha=%s' % prev_day" aria-label="Día anterior" title="Día anterior" data-dn="side">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>
+          <form method="get" action="/rutas" class="rt-day__form">
+            <label for="rt-fecha" class="dn-sr">Fecha</label>
+            <input id="rt-fecha" class="rt-inp rt-inp--date" type="date" name="fecha" t-att-value="day_iso" data-rt-fecha=""/>
+          </form>
+          <a class="rt-ib" t-att-href="'/rutas?fecha=%s' % next_day" aria-label="Día siguiente" title="Día siguiente" data-dn="side">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></a>
+          <a t-if="not b['is_today']" class="dn-link rt-today" href="/rutas" data-dn="side">Volver a hoy</a>
+        </div>
+        <div class="rt-search">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+          <label for="rt-buscar" class="dn-sr">Buscar cliente o pedido</label>
+          <input id="rt-buscar" class="rt-inp" type="search" placeholder="Buscar cliente o pedido" autocomplete="off" data-rt-buscar=""/>
+        </div>
+        <div t-if="len(b['groups']) &gt; 1" class="rt-zf" role="group" aria-label="Zonas de «Por asignar»">
+          <button type="button" class="rt-zchip on" data-rt-zona="" aria-pressed="true">Todas</button>
+          <button t-foreach="b['groups']" t-as="g" type="button" class="rt-zchip" t-att-data-rt-zona="g['id']" aria-pressed="false">
+            <t t-esc="g['name']"/> <span class="dn-num rt-zchip__n" t-esc="len(g['orders'])"/></button>
+        </div>
+        <span class="rt-grow"/>
+        <span t-if="b['lanes']" class="rt-sum dn-num">
+          <t t-esc="len(b['lanes'])"/> <t t-esc="'ruta' if len(b['lanes']) == 1 else 'rutas'"/> a la vista</span>
+        <details t-if="b['can_create']" class="rt-new" data-rt-new="">
+          <summary class="rt-btn">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Nueva ruta</summary>
+          <form class="rt-pop" data-rt-form="nueva">
+            <b>Nueva ruta de <t t-esc="b['day_text'].lower()"/></b>
+            <label for="rt-new-trip">Viaje</label>
+            <select id="rt-new-trip" name="trip" class="rt-inp">
+              <option t-foreach="b['trips']" t-as="t" t-att-value="t[0]" t-esc="t[1]"/>
+            </select>
+            <label for="rt-new-driver">Repartidor</label>
+            <select id="rt-new-driver" name="driver_id" class="rt-inp">
+              <option value="">Lo elijo después</option>
+              <option t-foreach="b['drivers']" t-as="d" t-att-value="d['id']" t-esc="d['name']"/>
+            </select>
+            <button type="submit" class="rt-btn">Crear la ruta</button>
+            <span class="rt-mut rt-small">Sale vacía: pasale los pedidos desde «Por asignar».</span>
+          </form>
+        </details>
       </div>
+
       <!-- 19.0.1.129.115: the automatic pre-assignment, one global «Pausa» / «Reanudar» -->
-      <t t-set="pre" t-value="b.get('preassign') or {}"/>
       <div t-if="pre.get('on')" t-att-class="'rt-pre' + (' rt-pre--paused' if pre.get('paused') else '')" role="status">
         <span class="rt-pre__txt" t-if="not pre.get('paused')"><b>Preasignación automática</b>
           <span class="rt-mut">Los pedidos de Neuquén que terminan el armado caen solos en la Zona A o la Zona B. Los marcados «auto» se pueden mover o dejar fijos.</span></span>
         <span class="rt-pre__txt" t-else=""><b>Preasignación en pausa</b>
-          <span class="rt-mut">No se mueve nada: los pedidos que terminan el armado esperan acá.</span></span>
+          <span class="rt-mut">No se mueve nada: los pedidos que terminan el armado esperan en «Por asignar».</span></span>
         <button t-if="not pre.get('paused')" type="button" class="rt-btn rt-btn--ghost rt-btn--sm" data-rt-pause="1">Pausa</button>
         <button t-else="" type="button" class="rt-btn rt-btn--sm" data-rt-pause="0">Reanudar</button>
       </div>
-      <label for="rt-buscar" class="dn-sr">Buscar cliente o pedido</label>
-      <input id="rt-buscar" class="rt-inp" type="search" placeholder="Buscar cliente o pedido" autocomplete="off" data-rt-buscar=""/>
-      <div t-if="len(b['groups']) &gt; 1" class="rt-zf" role="group" aria-label="Zonas">
-        <button type="button" class="rt-zchip on" data-rt-zona="" aria-pressed="true">Todas</button>
-        <button t-foreach="b['groups']" t-as="g" type="button" class="rt-zchip" t-att-data-rt-zona="g['id']" aria-pressed="false">
-          <t t-esc="g['name']"/> · <t t-esc="len(g['orders'])"/></button>
-      </div>
-      <div class="rt-drop rt-drop--depot" data-drop="0" aria-label="Sin ruta · depósito">
-        <t t-foreach="b['groups']" t-as="g">
-          <div class="rt-group" t-att-data-zona="g['id']">
-            <span class="rt-lbl"><t t-esc="g['name']"/> · <t t-esc="len(g['orders'])"/></span>
+
+      <section class="rt-lane rt-lane--depot" data-drop="0" data-lane="0" data-title="Por asignar"
+               aria-label="Por asignar · Sin ruta · depósito">
+        <div class="rt-lane__head">
+          <h2 class="rt-lane__title">Por asignar</h2>
+          <span class="rt-lane__sub dn-num"><t t-esc="b['free_count']"/> <t t-esc="'pedido' if b['free_count'] == 1 else 'pedidos'"/> · <t t-esc="b['free_parcels']"/> <t t-esc="'bulto' if b['free_parcels'] == 1 else 'bultos'"/></span>
+          <span class="rt-lane__picked dn-num" data-rt-picked="" hidden="hidden"/>
+          <span t-if="b['held_count']" class="rt-lane__state rt-lane__state--warn"><t t-esc="b['held_count']"/> <t t-esc="'retenido' if b['held_count'] == 1 else 'retenidos'"/></span>
+          <a t-if="b['pickup_count']" class="rt-lane__link" href="/deposito"><t t-esc="b['pickup_count']"/> para retirar ›</a>
+        </div>
+        <div class="rt-lane__body" data-rt-cards="">
+          <t t-foreach="b['groups']" t-as="g">
             <t t-foreach="g['orders']" t-as="o">
-              <!-- 19.0.1.129.117: one card layout for the depot and the routes:
-                   the customer on top (the menu at its right), the address,
-                   then the order, parcels and packing time with the amount
-                   aligned right; warnings and chips last -->
-              <div t-if="o['held']" t-att-class="'rt-card rt-ord rt-ord--held' + (' rt-ord--sib' if o.get('siblings') else '')" t-att-data-search="o['search']" t-att-data-partner="o.get('partner_id')">
-                <span class="rt-grip" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span>
-                <div class="rt-card__top"><b class="rt-card__name"><t t-esc="o['client']"/> · retenido</b></div>
-                <span t-if="o.get('address')" class="rt-meta rt-addr" t-esc="o['address']" t-att-title="o['address']"/>
-                <span class="rt-card__foot">
-                  <span class="rt-meta rt-bits"><t t-esc="o['name']"/> · No entra a una ruta hasta liberarlo<t t-if="o['held_reason']">: <t t-esc="o['held_reason']"/></t></span>
-                  <b class="dn-num rt-amt" t-esc="o['amount']"/></span>
-                <span t-if="o['chips']" class="rt-chips"><span t-foreach="o['chips']" t-as="c" t-att-class="'dn-chip' + (' dn-chip--%s' % c[1] if c[1] else '')" t-esc="c[0]"/></span>
-                <!-- 19.0.1.129.120: a parcel to a normal delivery and back (administración y gerencia) -->
-                <t t-call="distri_pedido.rutas_reparto_switch"><t t-set="x" t-value="o"/><t t-set="oid" t-value="o['id']"/></t>
+              <!-- held: shown locked, never selected or dragged (models/revisar.py) -->
+              <div t-if="o['held']" class="rt-card rt-ord rt-ord--held" t-att-data-zona="g['id']"
+                   t-att-data-search="o['search']" t-att-data-partner="o.get('partner_id')" t-att-title="o['tip']">
+                <span class="rt-card__lock" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span>
+                <span class="rt-card__txt">
+                  <b class="rt-card__name" t-esc="o['client']"/>
+                  <span class="rt-card__sub">Retenido<t t-if="o['held_reason']">: <t t-esc="o['held_reason']"/></t></span>
+                </span>
+                <span class="rt-card__n dn-num"><t t-esc="o['parcels']"/> b</span>
+                <span class="dn-sr">Retenido: no entra a una ruta hasta liberarlo.</span>
               </div>
-              <div t-else="" t-att-class="'rt-card rt-ord' + (' rt-ord--sib' if o.get('siblings') else '')" draggable="true" t-att-data-order="o['id']" data-from="0" t-att-data-search="o['search']" t-att-data-partner="o.get('partner_id')">
-                <span class="rt-grip" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg></span>
-                <div class="rt-card__top"><b class="rt-card__name" t-esc="o['client']"/>
-                <details class="rt-menu">
-                  <summary class="rt-ib rt-ib--sm" t-att-aria-label="'Mover %s a…' % o['name']" title="Mover a…">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg></summary>
-                  <div class="rt-menu__list" role="menu">
-                    <span class="rt-lbl">Mover a…</span>
-                    <button t-foreach="b['targets']" t-as="t" type="button" role="menuitem" t-att-data-rt-move="t['id']" t-att-data-order="o['id']" t-esc="t['label']"/>
-                    <span t-if="not b['targets']" class="rt-mut">No hay rutas abiertas: creá una con «Nueva ruta».</span>
-                    <a role="menuitem" t-att-href="'/deposito/entrega/%s' % o['id']">Entregar en el depósito</a>
-                    <a role="menuitem" t-att-href="'/report/pdf/distri_pedido.remito_pedido_documento/%s' % o['id']" target="_blank" rel="noopener">Imprimir remito</a>
-                  </div>
-                </details></div>
-                <span t-if="o.get('address')" class="rt-meta rt-addr" t-esc="o['address']" t-att-title="o['address']"/>
-                <t t-set="bits" t-value="o.get('meta_bits') or [o['meta']]"/>
-                <span class="rt-card__foot">
-                  <span class="rt-meta rt-bits"><t t-foreach="bits[:2]" t-as="bit"><t t-if="not bit_first"> · </t><span t-esc="bit"/></t></span>
-                  <b class="dn-num rt-amt" t-esc="o['amount']"/></span>
-                <span t-if="bits[2:]" class="rt-meta rt-when" t-esc="' · '.join(bits[2:])"/>
-                <span t-if="o['notice']" class="rt-notice" t-esc="o['notice']"/>
-                <span t-if="o['chips']" class="rt-chips"><span t-foreach="o['chips']" t-as="c" t-att-class="'dn-chip' + (' dn-chip--%s' % c[1] if c[1] else '')" t-esc="c[0]"/></span>
-                <!-- 19.0.1.129.120: a parcel to a normal delivery and back (administración y gerencia) -->
-                <t t-call="distri_pedido.rutas_reparto_switch"><t t-set="x" t-value="o"/><t t-set="oid" t-value="o['id']"/></t>
+              <div t-else="" t-att-class="'rt-card rt-ord' + (' rt-ord--sib' if o.get('siblings') else '')"
+                   tabindex="0" role="button" aria-pressed="false" t-att-data-order="o['id']" data-from="0" t-att-data-parcels="o['parcels']"
+                   t-att-data-client="o['client']" t-att-data-zona="g['id']" t-att-data-search="o['search']"
+                   t-att-data-partner="o.get('partner_id')" t-att-title="o['tip']">
+                <input type="checkbox" class="rt-sel" tabindex="-1" aria-hidden="true"/>
+                <span class="rt-card__txt">
+                  <b class="rt-card__name" t-esc="o['client']"/>
+                  <span class="rt-card__sub"><t t-if="o.get('zone')"><t t-esc="o['zone']"/> · </t><t t-esc="o.get('address') or o['name']"/></span>
+                </span>
+                <span t-if="o.get('notice') or [c for c in o['chips'] if c[1] == 'warn']" class="rt-dot rt-dot--warn" aria-hidden="true"/>
+                <span class="rt-card__n dn-num"><t t-esc="o['parcels']"/> b</span>
+                <t t-call="distri_pedido.rutas_menu_pedido">
+                  <t t-set="oid" t-value="o['id']"/><t t-set="oname" t-value="o['name']"/><t t-set="x" t-value="o"/>
+                  <t t-set="from_id" t-value="0"/><t t-set="depot" t-value="True"/>
+                </t>
               </div>
             </t>
-          </div>
-        </t>
-        <div t-if="not b['groups']" class="rt-empty"><b>No hay armados sin ruta.</b>
-          <span class="rt-mut">Cuando el armador termine un pedido, aparece acá.</span></div>
-      </div>
-      <p class="rt-mut rt-small">Arrastrá un pedido a una ruta, o usá el menú de cada pedido. Lo que queda acá se puede
-        entregar en el depósito.</p>
-      <a t-if="b['pickup_count']" class="rt-small" href="/deposito"><t t-esc="b['pickup_count']"/>
-        <t t-esc="'pedido para retirar' if b['pickup_count'] == 1 else 'pedidos para retirar'"/> en el depósito ›</a>
-    </section>
+          </t>
+          <div t-if="not b['groups']" class="rt-empty"><b>No hay pedidos por asignar.</b>
+            <span class="rt-mut">Cuando el armador termine un pedido, aparece acá.</span></div>
+          <div class="rt-empty rt-empty--q" data-rt-nomatch="" hidden="hidden"><b>Ningún pedido coincide.</b>
+            <span class="rt-mut">Probá con otro nombre o elegí «Todas» las zonas.</span></div>
+        </div>
+        <span class="rt-drop-badge dn-num" aria-hidden="true"/>
+      </section>
+    </div>
 
-    <div class="rt-routes">
-      <div t-if="not b['columns']" class="rt-panel rt-empty rt-empty--routes">
+    <div class="rt-lanes">
+      <div t-if="not b['columns']" class="rt-empty rt-empty--routes">
         <b>Todavía no hay rutas para este día.</b>
-        <span class="rt-mut" t-if="b['can_create']">Tocá «Nueva ruta»: una por repartidor (Simón, Italo) y por viaje.</span>
+        <span class="rt-mut" t-if="b['can_create']">Tocá «Nueva ruta»: una por repartidor y por viaje. Después arrastrá los pedidos o elegilos y apretá el número de la ruta.</span>
       </div>
-      <!-- 19.0.1.129.113: the routes still at the depot first; the ones that
-           already left, folded in «Rutas que ya salieron» at the bottom -->
-      <t t-set="out_cols" t-value="[c for c in b['columns'] if not c['draft']]"/>
-      <t t-foreach="[c for c in b['columns'] if c['draft']]" t-as="c"><t t-call="distri_pedido.rutas_columna"/></t>
-      <details t-if="out_cols" class="rt-out" data-rt-out="">
-        <summary class="rt-out__sum"><span class="rt-h2">Rutas que ya salieron</span>
-          <span class="rt-count dn-num"><b t-esc="len(out_cols)"/> <t t-esc="'ruta' if len(out_cols) == 1 else 'rutas'"/></span></summary>
-        <div class="rt-out__list"><t t-foreach="out_cols" t-as="c"><t t-call="distri_pedido.rutas_columna"/></t></div>
+      <t t-foreach="b['lanes']" t-as="c"><t t-call="distri_pedido.rutas_columna"/></t>
+      <details t-if="b['back']" class="rt-out" data-rt-out="">
+        <summary class="rt-out__sum"><span class="rt-out__t">Rutas que ya volvieron</span>
+          <span class="rt-mut dn-num"><t t-esc="len(b['back'])"/> <t t-esc="'ruta' if len(b['back']) == 1 else 'rutas'"/> · para rendir o rendidas</span></summary>
+        <div class="rt-out__list"><t t-foreach="b['back']" t-as="c"><t t-call="distri_pedido.rutas_columna"/></t></div>
       </details>
+      <p t-if="b['lanes']" class="rt-help rt-mut">
+        Arrastrá un pedido a una ruta, o elegí varios (clic, Shift+clic, Ctrl+clic) y apretá el número de la ruta. Mientras arrastrás, la rueda del mouse mueve la página.</p>
     </div>
   </template>
 
-  <!-- One route band (column below 1024 px). Values: b, c (a column of
-       _planning_board). 19.0.1.129.113: split out of rutas_tablero. -->
+  <!-- The «Mover a…» menu of an order (touch and keyboard: every drag has
+       its button). Values: b, oid, oname, x (the card), from_id (its route,
+       0 = depot), depot (a card of «Por asignar»). 19.0.1.129.125. -->
+  <template id="rutas_menu_pedido" name="Planificación: menú de un pedido">
+    <details class="rt-menu">
+      <summary class="rt-kebab" t-att-aria-label="'Mover %s a…' % oname" title="Mover a…">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg></summary>
+      <div class="rt-menu__list" role="menu">
+        <span class="rt-menu__lbl"><t t-esc="oname"/> · mover a…</span>
+        <t t-foreach="b['targets']" t-as="t"><button t-if="t['id'] != from_id" type="button" role="menuitem" t-att-data-rt-move="t['id']" t-att-data-order="oid" t-esc="t['label']"/></t>
+        <t t-foreach="b['road_targets']" t-as="t"><button type="button" role="menuitem" t-att-data-rt-move="t['id']" data-road="1" t-att-data-order="oid">Sumar a la <t t-esc="t['label']"/> (en reparto)</button></t>
+        <button t-if="not depot" type="button" role="menuitem" data-rt-move="0" t-att-data-order="oid">Sin ruta · depósito</button>
+        <span t-if="depot and not b['targets'] and not b['road_targets']" class="rt-mut rt-menu__note">No hay rutas abiertas: creá una con «Nueva ruta».</span>
+        <button t-if="x.get('auto')" type="button" role="menuitem" data-rt-fix="" t-att-data-route="from_id" t-att-data-order="oid">Dejar fijo en esta ruta</button>
+        <!-- 19.0.1.129.120: a parcel to a normal delivery and back -->
+        <button t-if="x.get('to_delivery')" type="button" role="menuitem" t-att-data-rt-reparto="oid"
+                title="Deja de ser encomienda y entra al reparto como cualquier pedido">Pasar a reparto</button>
+        <button t-if="x.get('to_parcel')" type="button" role="menuitem" t-att-data-rt-encomienda="oid"
+                title="Vuelve a salir por encomienda">Volver a encomienda</button>
+        <a t-if="depot" role="menuitem" t-att-href="'/deposito/entrega/%s' % oid">Entregar en el depósito</a>
+        <a role="menuitem" t-att-href="'/report/pdf/distri_pedido.remito_pedido_documento/%s' % oid" target="_blank" rel="noopener">Imprimir remito</a>
+      </div>
+    </details>
+  </template>
+
+  <!-- One route lane (a block below 1024 px). Values: b, c (a column of
+       _planning_board). 19.0.1.129.113: split out of rutas_tablero;
+       19.0.1.129.125: the horizontal lane (header block, every stop as a
+       compact card, the notes under the cards, the rest in its ⋯ menu). -->
   <template id="rutas_columna" name="Planificación: ruta">
-      <section t-att-class="'rt-col rt-panel' + ('' if c['editable'] else ' rt-col--locked')"
-               t-att-data-route="c['id']" t-att-aria-label="c['title']">
-        <div class="rt-row rt-row--between rt-row--top">
-          <div class="rt-col__head">
-            <h2 class="rt-h2"><t t-esc="c['title']"/></h2>
-            <span t-if="c.get('zone_label')" class="rt-zone-lbl" t-esc="c['zone_label']"/>
-            <span class="rt-mut rt-small">Reparto<t t-if="c['zones']"> · <t t-esc="c['zones']"/></t><t t-if="c['old']"> · del <t t-esc="c['day_short']"/>, sin salir</t></span>
-          </div>
-          <span t-att-class="'dn-chip' + (' dn-chip--%s' % c['state_chip'] if c['state_chip'] else '')" t-esc="c['state_label']"/>
-        </div>
-        <div class="rt-driver">
-          <label t-att-for="'rt-drv-%s' % c['id']" class="rt-lbl">Repartidor</label>
-          <select t-if="not c['driver_locked']" t-att-id="'rt-drv-%s' % c['id']" class="rt-inp" data-rt-driver="" t-att-data-route="c['id']">
-            <option value="" t-att-selected="not c['driver_id']">Elegí el repartidor</option>
-            <option t-foreach="c['drivers']" t-as="d" t-att-value="d['id']" t-att-selected="d['id'] == c['driver_id']" t-esc="d['name']"/>
-          </select>
-          <b t-else="" t-att-id="'rt-drv-%s' % c['id']" t-esc="c['driver'] or 'Sin repartidor'"/>
-        </div>
-        <!-- 19.0.1.113.0: the same driver, date and trip on another route (never blocks) -->
-        <p t-if="c.get('twin')" class="rt-left rt-small rt-twin" role="status" t-esc="c['twin']"/>
-        <!-- 19.0.1.129.116: the Fiorino over its limit (a customer kept together with a fixed order) -->
-        <p t-if="c.get('fiorino_over')" class="rt-left rt-small rt-twin" role="status" t-esc="c['fiorino_over']"/>
-        <!-- 19.0.1.119.0: a customer of the route with another open order off it (never blocks) -->
-        <p t-foreach="c.get('siblings') or []" t-as="note" class="rt-left rt-small rt-sib" role="status" t-esc="note"/>
-        <div class="rt-kpis dn-num">
-          <span class="rt-count"><b t-esc="c['stop_count']"/> pedidos · <b t-esc="c['parcel_count']"/> bultos</span>
-          <span t-if="c['draft']"><b t-esc="c['checked_count']"/> con doble control</span>
-          <span t-if="c['departed']">Salió <t t-esc="c['departed']"/></span>
-        </div>
-        <div class="rt-prints">
-          <!-- «Ruta sugerida» phase 2: the route map and its visit order -->
-          <a t-if="c['stops']" class="rt-btn rt-btn--ghost rt-btn--sm" t-att-href="'/rutas/recorrido/%s' % c['id']" data-dn="down">Ver recorrido</a>
-          <a class="rt-btn rt-btn--ghost rt-btn--sm" t-att-href="c['sheet_url']" target="_blank" rel="noopener">Imprimir hoja de ruta</a>
-          <a class="rt-btn rt-btn--ghost rt-btn--sm" t-att-href="c['remitos_url']" target="_blank" rel="noopener">Imprimir remitos</a>
-        </div>
-        <!-- 19.0.1.129.115: pre-assigned orders, until the dispatcher fixes or moves them -->
-        <div t-if="c.get('auto_count')" class="rt-auto-row rt-small">
-          <span><span class="rt-auto">auto</span> <t t-esc="c['auto_count']"/> <t t-esc="'pedido preasignado' if c['auto_count'] == 1 else 'pedidos preasignados'"/>: se pueden mover solos hasta que los dejes fijos.</span>
-          <button type="button" class="rt-btn rt-btn--ghost rt-btn--sm" data-rt-fix="" t-att-data-route="c['id']">Dejar fijos</button>
-        </div>
-        <ol t-att-class="'rt-stops' + (' rt-drop' if c['editable'] else '')" t-att-data-drop="c['id'] if c['editable'] else None">
-          <li t-foreach="c['stops']" t-as="s" t-att-class="'rt-card rt-stop' + ('' if s['movable'] else ' rt-stop--fixed') + (' rt-stop--auto' if s.get('auto') else '')"
-              t-att-draggable="'true' if c['draft'] and s['movable'] else None"
-              t-att-data-stop="s['id']" t-att-data-order="s['order_id']" t-att-data-from="c['id']">
-            <span t-if="c['draft'] and s['movable']" class="rt-grip" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg></span>
-            <div class="rt-card__top"><b class="rt-card__name"><t t-if="s.get('auto')"><span class="rt-auto" title="Preasignado automáticamente: movelo o dejalo fijo">auto</span> </t><t t-esc="s['client']"/></b>
-            <details t-if="c['draft']" class="rt-menu">
-              <summary class="rt-ib rt-ib--sm" t-att-aria-label="'Opciones de %s' % s['order']" title="Mover a…">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg></summary>
-              <div class="rt-menu__list" role="menu">
-                <t t-if="s['movable']">
-                  <span class="rt-lbl">Mover a…</span>
-                  <t t-foreach="b['targets']" t-as="t"><button t-if="t['id'] != c['id']" type="button" role="menuitem" t-att-data-rt-move="t['id']" t-att-data-order="s['order_id']" t-esc="t['label']"/></t>
-                  <button type="button" role="menuitem" data-rt-move="0" t-att-data-order="s['order_id']">Sin ruta · depósito</button>
-                  <button t-if="s.get('auto')" type="button" role="menuitem" data-rt-fix="" t-att-data-route="c['id']" t-att-data-order="s['order_id']">Dejar fijo en esta ruta</button>
-                </t>
-                <span t-else="" class="rt-mut">Ya está tildado en la carga: para moverlo, que lo destilden primero.</span>
-                <a role="menuitem" t-att-href="'/report/pdf/distri_pedido.remito_pedido_documento/%s' % s['order_id']" target="_blank" rel="noopener">Imprimir remito</a>
+    <t t-set="target" t-value="c['editable'] or c['on_road']"/>
+    <section t-att-class="'rt-lane' + ('' if c['editable'] else ' rt-lane--locked') + (' rt-lane--road' if c['on_road'] else '') + (' rt-lane--back' if not (c['draft'] or c['on_road']) else '') + (' rt-lane--full' if c['over_cap'] else '')"
+             t-att-data-route="c['id']" t-att-data-lane="c['id']" t-att-data-drop="c['id'] if target else None"
+             t-att-data-road="'1' if c['on_road'] else None" t-att-data-parcels="c['parcel_count']"
+             t-att-data-cap="c['cap'] or None" t-att-data-key="c['key'] or None"
+             t-att-data-title="c['title'] + (' · ' + c['driver_first'] if c['driver_first'] else '')"
+             t-att-aria-label="c['title'] + (' · ' + c['driver'] if c['driver'] else ' · sin repartidor')">
+      <div class="rt-lane__head">
+        <div class="rt-lane__top">
+          <span t-att-class="'rt-key dn-num' + ('' if c['key'] else ' rt-key--off')" t-att-title="'Tecla %s: manda acá lo elegido' % c['key'] if c['key'] else None" t-esc="c['number']"/>
+          <h2 class="rt-lane__title" t-att-title="c['title'] + (' · ' + c['driver'] if c['driver'] else '')"><t t-esc="c['title']"/> · <t t-if="c['driver_first']" t-esc="c['driver_first']"/><span t-else="" class="rt-nodriver">Sin repartidor</span></h2>
+          <details class="rt-lmenu">
+            <summary class="rt-kebab" t-att-aria-label="'Opciones de la %s' % c['title']" title="Opciones de la ruta">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></summary>
+            <div class="rt-lmenu__panel">
+              <div class="rt-driver">
+                <label t-att-for="'rt-drv-%s' % c['id']" class="rt-menu__lbl">Repartidor</label>
+                <select t-if="not c['driver_locked']" t-att-id="'rt-drv-%s' % c['id']" class="rt-inp" data-rt-driver="" t-att-data-route="c['id']">
+                  <option value="" t-att-selected="not c['driver_id']">Elegí el repartidor</option>
+                  <option t-foreach="c['drivers']" t-as="d" t-att-value="d['id']" t-att-selected="d['id'] == c['driver_id']" t-esc="d['name']"/>
+                </select>
+                <b t-else="" t-att-id="'rt-drv-%s' % c['id']" t-esc="c['driver'] or 'Sin repartidor'"/>
               </div>
-            </details></div>
-            <span t-if="s.get('address')" class="rt-meta rt-addr" t-esc="s['address']" t-att-title="s['address']"/>
-            <span class="rt-card__foot">
-              <span class="rt-meta rt-bits"><t t-foreach="s.get('meta_bits') or [s['meta']]" t-as="bit"><t t-if="not bit_first"> · </t><span t-esc="bit"/></t></span>
-              <span class="dn-num rt-amt" t-esc="s['amount']"/></span>
-            <span t-if="s.get('notice')" class="rt-notice" t-esc="s['notice']"/>
-            <span t-if="s['chip'][0]" class="rt-chips"><span t-att-class="'dn-chip' + (' dn-chip--%s' % s['chip'][1] if s['chip'][1] else '')" t-esc="s['chip'][0]"/></span>
-            <span t-if="s.get('parcel_chips')" class="rt-chips"><span t-foreach="s['parcel_chips']" t-as="pc" t-att-class="'dn-chip' + (' dn-chip--%s' % pc[1] if pc[1] else '')" t-esc="pc[0]"/></span>
-            <t t-call="distri_pedido.rutas_reparto_switch"><t t-set="x" t-value="s"/><t t-set="oid" t-value="s['order_id']"/></t>
-          </li>
-          <li t-if="not c['stops'] and c['editable']" class="rt-empty rt-empty--drop">
-            <b>Sin pedidos todavía</b>
-            <span class="rt-mut">Arrastrá pedidos acá o usá «Mover a…».</span>
-          </li>
-        </ol>
-        <div t-if="c['left']" class="rt-left rt-small">
-          <b>Quedan en el depósito:</b>
-          <span t-foreach="c['left']" t-as="l"><t t-esc="l['client']"/> (<t t-esc="l['order']"/>): <t t-esc="l['reason']"/>. </span>
-        </div>
-        <p t-if="c['draft'] and c['stops']" class="rt-mut rt-small">En orden alfabético: el orden de visita se arma al salir, al revés de la carga.</p>
-        <div t-if="c['locked']" class="rt-note" t-esc="c['locked']"/>
-        <details t-if="c['editable']" class="rt-zones">
-          <summary>Zonas y asignación automática</summary>
-          <form data-rt-form="zonas" class="rt-zones__form">
-            <input type="hidden" name="route_id" t-att-value="c['id']"/>
-            <div class="rt-zones__list">
-              <label t-foreach="c['zones_all']" t-as="z" class="rt-check">
-                <input type="checkbox" name="zone" t-att-value="z['id']" t-att-checked="z['id'] in c['zone_ids']"/>
-                <span t-esc="z['name']"/></label>
+              <div class="rt-lmenu__acts">
+                <!-- «Ruta sugerida» phase 2: the route map and its visit order -->
+                <a t-if="c['stops']" t-att-href="'/rutas/recorrido/%s' % c['id']" data-dn="down">Ver recorrido</a>
+                <a t-att-href="c['sheet_url']" target="_blank" rel="noopener">Imprimir hoja de ruta</a>
+                <a t-att-href="c['remitos_url']" target="_blank" rel="noopener">Imprimir remitos</a>
+                <a t-if="c['draft']" href="/despacho">Control de carga en Despacho ›</a>
+                <button t-if="c.get('auto_count')" type="button" data-rt-fix="" t-att-data-route="c['id']">Dejar fijos los <t t-esc="c['auto_count']"/> preasignados</button>
+                <button t-if="c['can_reopen_load']" type="button" data-rt-reopen="" t-att-data-route="c['id']" t-att-data-title="c['title']" t-att-data-controlled="c['controlled_text']">Reabrir carga</button>
+                <button t-if="c['next_trip']" type="button" data-rt-next="" t-att-data-trip="c['next_trip']" t-att-data-driver="c['driver_id']">Nuevo viaje <t t-esc="c['next_trip']"/> con <t t-esc="c['driver_first']"/></button>
+                <button t-if="c['can_delete']" type="button" class="rt-del" data-rt-delete="" t-att-data-route="c['id']">Borrar esta ruta</button>
+              </div>
+              <details t-if="c['editable']" class="rt-zones">
+                <summary>Zonas y asignación automática</summary>
+                <form data-rt-form="zonas" class="rt-zones__form">
+                  <input type="hidden" name="route_id" t-att-value="c['id']"/>
+                  <div class="rt-zones__list">
+                    <label t-foreach="c['zones_all']" t-as="z" class="rt-check">
+                      <input type="checkbox" name="zone" t-att-value="z['id']" t-att-checked="z['id'] in c['zone_ids']"/>
+                      <span t-esc="z['name']"/></label>
+                  </div>
+                  <div class="rt-row">
+                    <button type="submit" class="rt-btn rt-btn--ghost rt-btn--sm">Guardar zonas</button>
+                    <button type="button" class="rt-btn rt-btn--ghost rt-btn--sm" data-rt-assign="" t-att-data-route="c['id']">Asignar pedidos armados de las zonas</button>
+                  </div>
+                </form>
+              </details>
             </div>
-            <div class="rt-row">
-              <button type="submit" class="rt-btn rt-btn--ghost rt-btn--sm">Guardar zonas</button>
-              <button type="button" class="rt-btn rt-btn--ghost rt-btn--sm" data-rt-assign="" t-att-data-route="c['id']">Asignar pedidos armados de las zonas</button>
-            </div>
-          </form>
-        </details>
-        <div class="rt-row rt-col__foot">
-          <a t-if="c['draft']" class="dn-link" href="/despacho">Control de carga en Despacho ›</a>
-          <button t-if="c['next_trip']" type="button" class="rt-btn rt-btn--sm" data-rt-next="" t-att-data-trip="c['next_trip']" t-att-data-driver="c['driver_id']">Nuevo viaje <t t-esc="c['next_trip']"/> con <t t-esc="c['driver_first']"/></button>
-          <button t-if="c['can_delete']" type="button" class="dn-link rt-del" data-rt-delete="" t-att-data-route="c['id']">Borrar esta ruta</button>
+          </details>
         </div>
-      </section>
+        <span class="rt-lane__sub dn-num"><t t-esc="c['stop_count']"/> <t t-esc="'pedido' if c['stop_count'] == 1 else 'pedidos'"/> · <t t-esc="c['parcel_count']"/><t t-if="c['cap']"> de <t t-esc="c['cap']"/></t> bultos</span>
+        <span t-if="c['cap']" t-att-class="'rt-cap' + (' rt-cap--over' if c['over_cap'] else '')" role="img"
+              t-att-aria-label="'%s de %s bultos' % (c['parcel_count'], c['cap'])"><span t-att-style="'width:' + str(c['cap_pct']) + '%'"/></span>
+        <span t-if="c['on_road']" class="rt-lane__state rt-lane__state--ok">En reparto<t t-if="c['departed']"> · salió <t t-esc="c['departed']"/></t></span>
+        <span t-elif="not c['draft']" class="rt-lane__state" t-esc="c['state_label']"/>
+        <span t-elif="c['controlled']" class="rt-lane__state rt-lane__state--lock" t-esc="c['controlled_text']"/>
+        <span t-elif="c['old']" class="rt-lane__state rt-lane__state--warn">Del <t t-esc="c['day_short']"/>, sin salir</span>
+        <span t-elif="c.get('zone_label')" class="rt-lane__state rt-lane__state--zone" t-esc="c['zone_label']"/>
+        <button t-if="c['can_reopen_load']" type="button" class="rt-lane__act" data-rt-reopen="" t-att-data-route="c['id']" t-att-data-title="c['title']" t-att-data-controlled="c['controlled_text']">Reabrir carga</button>
+      </div>
+      <ol class="rt-lane__body">
+        <li t-foreach="c['stops']" t-as="s"
+            t-att-class="'rt-card rt-stop' + ('' if s['movable'] else ' rt-stop--fixed') + (' rt-stop--auto' if s.get('auto') else '') + (' rt-stop--added' if s.get('on_road_note') else '')"
+            t-att-tabindex="'0' if s['movable'] else None" t-att-role="'button' if s['movable'] else None"
+            t-att-aria-pressed="'false' if s['movable'] else None"
+            t-att-data-stop="s['id']" t-att-data-order="s['order_id'] if s['movable'] else None" t-att-data-from="c['id']"
+            t-att-data-parcels="s['parcels']" t-att-data-client="s['client']" t-att-data-search="s['search']"
+            t-att-title="s['tip']">
+          <input t-if="s['movable']" type="checkbox" class="rt-sel" tabindex="-1" aria-hidden="true"/>
+          <span class="rt-card__txt">
+            <b class="rt-card__name"><t t-if="s.get('auto')"><span class="rt-auto">auto</span> </t><t t-esc="s['client']"/></b>
+            <span class="rt-card__sub" t-esc="s.get('address') or s['order']"/>
+          </span>
+          <span t-if="s['fixed']" class="rt-card__lock" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span>
+          <span t-elif="s['chip'][0] and not c['draft']" t-att-class="'rt-dot' + (' rt-dot--%s' % s['chip'][1] if s['chip'][1] else '')" aria-hidden="true"/>
+          <span t-if="s['chip'][0]" class="dn-sr" t-esc="s['chip'][0]"/>
+          <t t-if="c['draft'] and s['movable']" t-call="distri_pedido.rutas_menu_pedido">
+            <t t-set="oid" t-value="s['order_id']"/><t t-set="oname" t-value="s['order']"/><t t-set="x" t-value="s"/>
+            <t t-set="from_id" t-value="c['id']"/><t t-set="depot" t-value="False"/>
+          </t>
+        </li>
+        <li t-if="not c['stops'] and target" class="rt-lane__empty">
+          <b>Soltá pedidos acá</b>
+          <span t-if="c['key']" class="rt-mut">o elegilos y apretá <kbd t-esc="c['key']"/></span>
+        </li>
+        <li t-if="not c['stops'] and not target" class="rt-lane__empty"><span class="rt-mut">Sin pedidos.</span></li>
+      </ol>
+      <div t-if="c.get('twin') or c.get('fiorino_over') or c.get('siblings') or c['left'] or c['locked'] or c.get('auto_count') or c['on_road']" class="rt-lane__notes">
+        <!-- 19.0.1.113.0: the same driver, date and trip on another route (never blocks) -->
+        <p t-if="c.get('twin')" class="rt-note rt-note--warn rt-twin" role="status" t-esc="c['twin']"/>
+        <!-- 19.0.1.129.116: the Fiorino over its limit (a customer kept together with a fixed order) -->
+        <p t-if="c.get('fiorino_over')" class="rt-note rt-note--warn rt-twin" role="status" t-esc="c['fiorino_over']"/>
+        <!-- 19.0.1.119.0: a customer of the route with another open order off it (never blocks) -->
+        <p t-foreach="c.get('siblings') or []" t-as="note" class="rt-note rt-note--warn rt-sib" role="status" t-esc="note"/>
+        <p t-if="c['left']" class="rt-note rt-note--warn"><b>Quedan en el depósito:</b>
+          <t t-foreach="c['left']" t-as="l"><t t-esc="l['client']"/> (<t t-esc="l['order']"/>): <t t-esc="l['reason']"/>. </t></p>
+        <!-- 19.0.1.129.115: pre-assigned orders, until the dispatcher fixes or moves them -->
+        <p t-if="c.get('auto_count')" class="rt-note"><span class="rt-auto">auto</span> <t t-esc="c['auto_count']"/> <t t-esc="'preasignado' if c['auto_count'] == 1 else 'preasignados'"/>: se mueven solos hasta que los dejes fijos.
+          <button type="button" class="dn-link rt-note__act" data-rt-fix="" t-att-data-route="c['id']">Dejar fijos</button></p>
+        <p t-if="c['on_road']" class="rt-note">Ya salió: un pedido que sueltes acá le llega al celular del repartidor como una visita más.</p>
+        <p t-elif="c['locked']" class="rt-note" t-esc="c['locked']"/>
+      </div>
+      <span class="rt-drop-badge dn-num" aria-hidden="true"/>
+    </section>
   </template>
 
   <!-- 19.0.1.129.120: «Pasar a reparto» / «Volver a encomienda» of a card.
-       Values: x (a depot card or a stop of _planning_board), oid (the order). -->
+       Values: x (a depot card or a stop of _planning_board), oid (the order).
+       19.0.1.129.125: the cards show both in their «Mover a…» menu
+       (rutas_menu_pedido); kept for whoever calls it. -->
   <template id="rutas_reparto_switch" name="Planificación: encomienda o reparto">
     <span t-if="x.get('to_delivery') or x.get('to_parcel')" class="rt-switch">
       <button t-if="x.get('to_delivery')" type="button" class="rt-btn rt-btn--ghost rt-btn--sm" t-att-data-rt-reparto="oid"

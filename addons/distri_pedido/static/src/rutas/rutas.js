@@ -1,95 +1,341 @@
 /* «Planificación de rutas» (19.0.1.110.0, controllers/rutas.py). Vanilla JS
  * on the kit (window.DN). Every change is one POST to /rutas/accion/<action>
  * answered with the board's HTML, which replaces #rt-board; the rules live
- * on the server (models/planificacion.py). Drag and drop on the PC; every
- * drag also has a button in the «Mover a…» menu of the card (touch and
- * keyboard). The board refreshes itself every 15 s while nobody is using it.
- * 19.0.1.129.115: «Pausa» / «Reanudar» of the automatic pre-assignment,
- * and «Dejar fijo(s)».
+ * on the server (models/planificacion.py). The board refreshes itself every
+ * 15 s while nobody is using it.
+ *
+ * 19.0.1.129.125 (owner-approved horizontal design):
+ * - Pick orders: a click toggles a card, Shift+click picks the range from
+ *   the last one in the same lane, Ctrl/Cmd+click adds. With something
+ *   picked a navy bar at the bottom offers «Mover a [1] [2] …»; the keys
+ *   1–9 send it to «Ruta N» (the lane's key badge), Esc lets it go. One
+ *   POST per batch (mover_varios): the server applies its rules order by
+ *   order and says what did not move.
+ * - «Deshacer» for 10 s after every move (also Ctrl+Z): the server moves
+ *   them back with the same rules (deshacer).
+ * - Drag with pointer events (mouse, pen, and touch after a long press):
+ *   a ghost «N pedidos · N bultos», the mouse wheel moves the page while
+ *   dragging, the page scrolls on its own near the edges (faster closer to
+ *   them), and the lane under the pointer says «Soltar: +X bultos → Y de
+ *   CAP» (amber over the vehicle's capacity). The «Mover a…» menu of every
+ *   card stays for touch and keyboard.
+ * - A route already «En reparto» takes orders after asking how the goods
+ *   reach the driver; «Reabrir carga» asks the reason.
+ * The pure helpers are window.DNRutas (tests/data/rutas_v129_125.js).
  */
 (function () {
   'use strict';
-  var REFRESH_MS = 15000;
   var doc = document;
+
+  // ------------------------------------------------------- pure helpers
+
+  /** 1234 -> «1.234» (Argentine thousands). */
+  function fmt(n) {
+    var v = Math.round(Number(n) || 0);
+    var s = String(Math.abs(v)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    return (v < 0 ? '−' : '') + s;
+  }
+  function plural(n, one, many) { return fmt(n) + ' ' + (Number(n) === 1 ? one : many); }
+
+  /** What a lane says while cards hover it. moving = {count, parcels} of
+   *  the cards not already there; parcels and cap of the lane (cap 0 =
+   *  unknown); kind: 'route', 'road' (on the road) or 'depot'. */
+  function dropBadge(moving, parcels, cap, kind) {
+    var after = (Number(parcels) || 0) + (Number(moving.parcels) || 0);
+    var plus = '+' + plural(moving.parcels, 'bulto', 'bultos');
+    var full = !!cap && kind !== 'depot' && after > cap;
+    var text;
+    if (kind === 'depot') {
+      text = 'Soltar: ' + plural(moving.count, 'pedido vuelve', 'pedidos vuelven') + ' a «Por asignar»';
+    } else {
+      text = (kind === 'road' ? 'Sumar en reparto: ' : 'Soltar: ') + plus + ' → ' +
+        (cap ? fmt(after) + ' de ' + fmt(cap) : plural(after, 'bulto', 'bultos'));
+    }
+    return { text: text, full: full };
+  }
+
+  /** The ids from `a` to `b` (both included) in the order of `ids`; just
+   *  [b] when `a` is not there. */
+  function rangeIds(ids, a, b) {
+    var i = ids.indexOf(a), j = ids.indexOf(b);
+    if (j < 0) { return []; }
+    if (i < 0) { return [b]; }
+    return ids.slice(Math.min(i, j), Math.max(i, j) + 1);
+  }
+
+  /** The ghost of a drag: «3 pedidos · 14 bultos» and «A, B y 1 más». */
+  function ghostLines(items) {
+    var parcels = items.reduce(function (t, x) { return t + (Number(x.parcels) || 0); }, 0);
+    var names = items.map(function (x) { return x.client || ''; });
+    var who = names.length <= 1 ? (names[0] || '') : names.length === 2 ? names[0] + ' y ' + names[1] :
+      names[0] + ', ' + names[1] + ' y ' + plural(names.length - 2, 'más', 'más');
+    return { title: plural(items.length, 'pedido', 'pedidos') + ' · ' + plural(parcels, 'bulto', 'bultos'),
+             names: who };
+  }
+
+  /** Auto-scroll while dragging: px per frame, negative upwards. Only
+   *  inside the `edge` px under `top` (the sticky block's bottom) or over
+   *  `bottom`; faster closer to the edge (quadratic), at most `max`. */
+  function edgeSpeed(y, top, bottom, edge, max) {
+    var d = 0;
+    if (y >= top && y < top + edge) { d = -(top + edge - y) / edge; }
+    else if (y > bottom - edge && y <= bottom + edge) { d = Math.min(1, (y - (bottom - edge)) / edge); }
+    if (!d) { return 0; }
+    var v = Math.ceil(max * d * d);
+    return d < 0 ? -v : v;
+  }
+
+  /** A wheel event's delta in px (lines and pages too). */
+  function wheelPixels(delta, mode, page) {
+    if (mode === 1) { return delta * 16; }
+    if (mode === 2) { return delta * (page || 800); }
+    return delta;
+  }
+
+  /** The lane id for key «1»–«9» among [{key, id}], else null. */
+  function keyLane(key, lanes) {
+    for (var i = 0; i < lanes.length; i += 1) {
+      if (String(lanes[i].key) === String(key)) { return lanes[i].id; }
+    }
+    return null;
+  }
+
+  window.DNRutas = { fmt: fmt, plural: plural, dropBadge: dropBadge, rangeIds: rangeIds,
+                     ghostLines: ghostLines, edgeSpeed: edgeSpeed, wheelPixels: wheelPixels,
+                     keyLane: keyLane };
+
   var board = doc.getElementById('rt-board');
   if (!board) { return; }
-  var fecha = doc.body.getAttribute('data-fecha') || '';
+
+  // ------------------------------------------------------------ state
+
+  var REFRESH_MS = 15000;
+  var UNDO_MS = 10000;
+  var DRAG_PX = 6;
+  var LONG_PRESS_MS = 380;
+  var EDGE = 96;
+  var EDGE_MAX = 28;
+  var body = doc.body;
+  var fecha = body.getAttribute('data-fecha') || '';
+  var selbar = doc.getElementById('rt-selbar');
+  var undoEl = doc.getElementById('rt-undo');
+  var live = doc.getElementById('rt-live');
+  var progress = doc.getElementById('rt-progress');
   var busy = false;
-  var drag = null;
+  var press = null;      // a pointer down on a card, not a drag yet
+  var drag = null;       // the drag in progress
+  var picked = {};       // order id -> true
+  var anchor = null;     // the last card clicked (Shift+click ranges)
+  var undo = null;       // {moves, timer}
+  var swallowClick = false;
+  var progressTimer = null;
   var lastTouch = Date.now();
+  var DESKTOP = window.matchMedia ? window.matchMedia('(min-width: 1024px)') : null;
+  var REDUCED = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+  function desktop() { return !!(DESKTOP && DESKTOP.matches); }
+  function reduced() { return !!(REDUCED && REDUCED.matches); }
 
   function ready(fn) {
     if (window.DN && DN.ready) { fn(); } else { doc.addEventListener('dn:ready', fn); }
   }
+  function h(v) { return window.DN ? DN.h(v) : String(v == null ? '' : v); }
   function toast(text, kind) {
     if (window.DN) { DN.toast(text, kind); } else if (text) { window.alert(text); }
   }
+  function say(text) { if (live) { live.textContent = text; } }
+  function typing() {
+    var el = doc.activeElement;
+    return !!el && /^(SELECT|INPUT|TEXTAREA)$/.test(el.tagName) && !el.classList.contains('rt-sel');
+  }
 
-  // ------------------------------------------------- bands (19.0.1.129.113)
-  // On the PC the depot and every route are full-width bands whose cards
-  // wrap onto rows (rutas.css); the page scrolls, nothing inside it does.
+  // the sticky block sits under the navy bar (its height wraps on small
+  // screens); the bottom bar of the role (ui_v2) lifts the floating bars
+  function layout() {
+    var bar = doc.querySelector('.rt-bar');
+    if (bar) { body.style.setProperty('--rt-top', bar.offsetHeight + 'px'); }
+    body.classList.toggle('rt-has-nav', !!doc.querySelector('.dn-bottom'));
+  }
 
-  var DESKTOP = window.matchMedia ? window.matchMedia('(min-width: 1024px)') : null;
-  function desktop() { return !!(DESKTOP && DESKTOP.matches); }
+  // ------------------------------------------------------------ cards
 
-  // while dragging near the top or bottom of the window, scroll the page so
-  // a card can travel from the depot band to a band further down
-  var EDGE = 72;
-  var EDGE_STEP = 20;
-  function edgeScroll(ev) {
-    if (!desktop()) { return; }
-    if (ev.clientY < EDGE + 56) { window.scrollBy(0, -EDGE_STEP); }
-    else if (ev.clientY > window.innerHeight - EDGE) { window.scrollBy(0, EDGE_STEP); }
+  function all(sel, el) { return Array.prototype.slice.call((el || board).querySelectorAll(sel)); }
+  function cards() { return all('.rt-card[data-order]'); }
+  function cardOf(id) { return board.querySelector('.rt-card[data-order="' + id + '"]'); }
+  function info(card) {
+    return { id: card.getAttribute('data-order'), from: card.getAttribute('data-from') || '0',
+             parcels: Number(card.getAttribute('data-parcels')) || 0,
+             client: card.getAttribute('data-client') || '' };
+  }
+  function depotLane() { return board.querySelector('.rt-lane--depot'); }
+  function laneById(id) {
+    return String(id) === '0' ? depotLane() : board.querySelector('.rt-lane[data-drop="' + id + '"]');
+  }
+  function laneTitle(lane) { return lane ? lane.getAttribute('data-title') || '' : ''; }
+  function targetLanes() {
+    return all('.rt-lane[data-drop]').filter(function (l) { return l.getAttribute('data-drop') !== '0'; });
+  }
+  function keyLanes() {
+    return targetLanes().map(function (l) {
+      return { key: l.getAttribute('data-key') || '', id: l.getAttribute('data-drop') };
+    });
+  }
+
+  // ------------------------------------------------------------ selection
+
+  function pickedCards() {
+    return cards().filter(function (c) { return picked[c.getAttribute('data-order')]; });
+  }
+  function setPicked(card, on) {
+    var id = card.getAttribute('data-order');
+    if (on) { picked[id] = true; } else { delete picked[id]; }
+    card.classList.toggle('is-sel', on);
+    card.setAttribute('aria-pressed', on ? 'true' : 'false');
+    var box = card.querySelector('.rt-sel');
+    if (box) { box.checked = on; }
+  }
+  function clearPicked() {
+    pickedCards().forEach(function (c) { setPicked(c, false); });
+    picked = {};
+    anchor = null;
+    renderPicked();
+  }
+  function pickedIds() { return pickedCards().map(function (c) { return c.getAttribute('data-order'); }); }
+
+  function renderPicked() {
+    // ids no longer on the board (moved by someone else) are let go
+    var list = pickedCards();
+    var now = {};
+    list.forEach(function (c) { now[c.getAttribute('data-order')] = true; });
+    picked = now;
+    body.classList.toggle('rt-picking', list.length > 0);
+    var depotCount = list.filter(function (c) { return c.getAttribute('data-from') === '0'; }).length;
+    var mark = board.querySelector('[data-rt-picked]');
+    if (mark) {
+      mark.hidden = !depotCount;
+      mark.textContent = plural(depotCount, 'elegido', 'elegidos');
+    }
+    if (!selbar) { return; }
+    if (!list.length) { selbar.hidden = true; selbar.innerHTML = ''; return; }
+    var items = list.map(info);
+    var lines = ghostLines(items);
+    var froms = {};
+    items.forEach(function (x) { froms[x.from] = true; });
+    var buttons = targetLanes().map(function (l) {
+      var id = l.getAttribute('data-drop');
+      var key = l.getAttribute('data-key');
+      var road = l.getAttribute('data-road') === '1';
+      return '<button type="button" class="rt-selbar__to' + (road ? ' rt-selbar__to--road' : '') + '" data-rt-to="' + h(id) +
+        '" title="' + h((road ? 'Sumar a la ' : 'Mover a la ') + laneTitle(l) + (road ? ' (en reparto)' : '')) + '">' +
+        (key ? '<kbd>' + h(key) + '</kbd>' : '') + h(laneTitle(l)) + (road ? ' · en reparto' : '') + '</button>';
+    });
+    if (Object.keys(froms).some(function (f) { return f !== '0'; })) {
+      buttons.push('<button type="button" class="rt-selbar__to" data-rt-to="0">Por asignar</button>');
+    }
+    selbar.innerHTML = '<span class="rt-selbar__count dn-num">' + h(lines.title) + '</span>' +
+      '<span class="rt-selbar__lbl">Mover a</span><span class="rt-selbar__routes">' +
+      (buttons.join('') || '<span class="rt-selbar__lbl">No hay rutas abiertas</span>') + '</span>' +
+      '<button type="button" class="rt-selbar__cancel" data-rt-cancel="">Cancelar <kbd>Esc</kbd></button>';
+    selbar.hidden = false;
+    say(lines.title + ' elegidos');
+  }
+
+  function toggleCard(card, ev) {
+    var id = card.getAttribute('data-order');
+    if (ev && ev.shiftKey && anchor && cardOf(anchor)) {
+      var lane = card.closest('.rt-lane');
+      var other = cardOf(anchor).closest('.rt-lane');
+      if (lane === other) {
+        var ids = all('.rt-card[data-order]', lane).filter(function (c) { return !c.hidden; })
+          .map(function (c) { return c.getAttribute('data-order'); });
+        rangeIds(ids, anchor, id).forEach(function (x) { setPicked(cardOf(x), true); });
+        renderPicked();
+        return;
+      }
+    }
+    setPicked(card, !picked[id]);
+    anchor = id;
+    renderPicked();
   }
 
   // ------------------------------------------------------------ server
 
-  function paint(html) {
-    if (typeof html !== 'string') { return; }
-    var q = doc.querySelector('[data-rt-buscar]');
-    var text = q ? q.value : '';
-    var on = doc.querySelector('.rt-zchip.on');
-    var zone = on ? on.getAttribute('data-rt-zona') : '';
-    var y = window.pageYOffset;
-    var outOpen = !!doc.querySelector('.rt-out[open]');
-    board.innerHTML = html;
-    var out = doc.querySelector('.rt-out');
-    if (out && outOpen) { out.setAttribute('open', ''); }
-    // 19.0.1.129.113: the page is long on the PC; a repaint keeps its place
-    if (window.pageYOffset !== y) { window.scrollTo(0, y); }
-    var q2 = doc.querySelector('[data-rt-buscar]');
-    if (q2 && text) { q2.value = text; }
-    if (zone) {
-      var chip = doc.querySelector('.rt-zchip[data-rt-zona="' + zone + '"]');
-      if (chip) { pickZone(chip); }
+  function setBusy(on) {
+    busy = on;
+    board.classList.toggle('rt-busy', on);
+    clearTimeout(progressTimer);
+    if (!progress) { return; }
+    if (on) {
+      progressTimer = setTimeout(function () { progress.hidden = false; }, 150);
+    } else {
+      progress.hidden = true;
     }
-    filter();
   }
 
-  function send(action, data) {
-    if (busy) { return Promise.resolve(); }
-    busy = true;
-    board.classList.add('rt-busy');
-    var body = new FormData();
-    body.append('fecha', fecha);
-    Object.keys(data || {}).forEach(function (k) { body.append(k, data[k]); });
-    return DN.api('/rutas/accion/' + action, { body: body }).then(function (j) {
+  function paint(html) {
+    if (typeof html !== 'string') { return; }
+    var q = board.querySelector('[data-rt-buscar]');
+    var text = q ? q.value : '';
+    var focused = q && doc.activeElement === q;
+    var caret = focused ? q.selectionStart : null;
+    var chip = board.querySelector('.rt-zchip.on');
+    var zone = chip ? chip.getAttribute('data-rt-zona') : '';
+    var depotBody = board.querySelector('.rt-lane--depot .rt-lane__body');
+    var depotY = depotBody ? depotBody.scrollTop : 0;
+    var outOpen = !!board.querySelector('.rt-out[open]');
+    var y = window.pageYOffset;
+    var keep = Object.keys(picked);
+    board.innerHTML = html;
+    var out = board.querySelector('.rt-out');
+    if (out && outOpen) { out.setAttribute('open', ''); }
+    var q2 = board.querySelector('[data-rt-buscar]');
+    if (q2 && text) { q2.value = text; }
+    if (q2 && focused) {
+      q2.focus();
+      try { q2.setSelectionRange(caret, caret); } catch (e) { /* type=search in old browsers */ }
+    }
+    if (zone) {
+      var chip2 = board.querySelector('.rt-zchip[data-rt-zona="' + zone + '"]');
+      if (chip2) { pickZone(chip2); }
+    }
+    var depotBody2 = board.querySelector('.rt-lane--depot .rt-lane__body');
+    if (depotBody2) { depotBody2.scrollTop = depotY; }
+    // the page is long: a repaint keeps its place
+    if (window.pageYOffset !== y) { window.scrollTo(0, y); }
+    picked = {};
+    keep.forEach(function (id) { var c = cardOf(id); if (c) { setPicked(c, true); } });
+    filter();
+    renderPicked();
+  }
+
+  /** One action. opts.undoable: the answer's `undo` goes to «Deshacer»;
+   *  opts.clear: the selection is let go when it worked. Resolves with the
+   *  answer, or null when it failed (the board is fetched again). */
+  function send(action, data, opts) {
+    opts = opts || {};
+    if (busy) { return Promise.resolve(null); }
+    setBusy(true);
+    var form = new FormData();
+    form.append('fecha', fecha);
+    Object.keys(data || {}).forEach(function (k) { form.append(k, data[k]); });
+    return DN.api('/rutas/accion/' + action, { body: form }).then(function (j) {
+      if (opts.clear) { picked = {}; anchor = null; }
       paint(j.html);
-      if (j.message) { toast(j.message, 'ok'); }
+      if (opts.undoable && j.undo) { showUndo(j.message, j.undo); } else if (j.message) { toast(j.message, 'ok'); }
+      return j;
     }, function (e) {
       DN.fail(e);
-      return refresh(true);
-    }).then(function () {
-      busy = false;
-      board.classList.remove('rt-busy');
+      return refresh(true).then(function () { return null; });
+    }).then(function (j) {
+      setBusy(false);
       lastTouch = Date.now();
+      return j;
     });
   }
 
   function idle() {
-    return !busy && !drag && !doc.querySelector('.rt-board details[open]:not(.rt-out), .rt-new[open]') &&
-      !(doc.activeElement && board.contains(doc.activeElement) &&
-        /^(SELECT|INPUT|TEXTAREA)$/.test(doc.activeElement.tagName));
+    return !busy && !drag && !press && !Object.keys(picked).length &&
+      !doc.querySelector('.rt-board details[open]:not(.rt-out), .dn-sheet.open') &&
+      !(doc.activeElement && board.contains(doc.activeElement) && typing());
   }
 
   function refresh(force) {
@@ -101,107 +347,410 @@
     }, function () { /* offline: the next refresh tries again */ });
   }
 
-  // ------------------------------------------------------- filter (depot)
+  // ------------------------------------------------------------ moving
+
+  /** The cards go to their lane at once (dimmed) while the server answers. */
+  function optimistic(ids, lane) {
+    var list = lane.querySelector('.rt-lane__body');
+    if (!list) { return; }
+    all('.rt-lane__empty, .rt-empty:not([data-rt-nomatch])', list).forEach(function (e) { e.remove(); });
+    var before = list.querySelector('[data-rt-nomatch]');
+    ids.forEach(function (id) {
+      var c = cardOf(id);
+      if (!c) { return; }
+      c.classList.remove('is-sel', 'is-lifted');
+      c.classList.add('is-pending');
+      list.insertBefore(c, before);
+    });
+  }
+
+  /** The orders `ids` to lane `laneId` ('0' = «Por asignar»). */
+  function moveTo(ids, laneId) {
+    var lane = laneById(laneId);
+    if (!lane || busy) { return; }
+    ids = ids.filter(function (id) {
+      var c = cardOf(id);
+      return c && c.getAttribute('data-from') !== String(laneId);
+    });
+    if (!ids.length) {
+      toast('Ya ' + (pickedIds().length === 1 ? 'está' : 'están') + ' en ' +
+        (String(laneId) === '0' ? '«Por asignar»' : 'la ' + laneTitle(lane)) + '.', 'ok');
+      return;
+    }
+    var road = lane.getAttribute('data-road') === '1';
+    function go(handoff) {
+      optimistic(ids, lane);
+      var data = { order_ids: ids.join(','), route_id: laneId };
+      if (handoff) { data.handoff = handoff; }
+      send('mover_varios', data, { undoable: !road, clear: true });
+    }
+    if (road) {
+      askHandoff(laneTitle(lane), ids.length).then(function (handoff) { if (handoff) { go(handoff); } });
+    } else {
+      go(null);
+    }
+  }
+
+  // ------------------------------------------------------------ «Deshacer»
+
+  function hideUndo() {
+    if (!undo) { return; }
+    clearTimeout(undo.timer);
+    undo = null;
+    if (undoEl) { undoEl.hidden = true; undoEl.innerHTML = ''; }
+  }
+  function showUndo(text, moves) {
+    hideUndo();
+    if (!undoEl) { toast(text, 'ok'); return; }
+    undo = { moves: moves, timer: setTimeout(hideUndo, UNDO_MS) };
+    undoEl.innerHTML = '<span class="rt-undo__txt">' + h(text) + '</span>' +
+      '<button type="button" class="rt-undo__btn" data-rt-undo="">Deshacer</button>' +
+      '<button type="button" class="rt-undo__x" data-rt-undo-x="" aria-label="Cerrar">×</button>' +
+      '<span class="rt-undo__bar" aria-hidden="true"></span>';
+    undoEl.hidden = false;
+  }
+  function runUndo() {
+    if (!undo || busy) { return; }
+    var moves = undo.moves;
+    hideUndo();
+    send('deshacer', { moves: moves }, { clear: true });
+  }
+
+  // ------------------------------------------------------------ dialogs
+
+  /** A bottom sheet of the kit; `setup(el, done)` wires it, done(value)
+   *  closes it and resolves with value (null when cancelled). */
+  function dialog(html, setup) {
+    return new Promise(function (resolve) {
+      var el = doc.createElement('div');
+      el.className = 'dn-sheet rt-dlg';
+      el.id = 'rt-dlg';
+      el.setAttribute('role', 'dialog');
+      el.setAttribute('aria-modal', 'true');
+      el.innerHTML = html;
+      doc.body.appendChild(el);
+      var sheet = DN.sheet(el);
+      var answer = null;
+      sheet.onclose = function () { el.remove(); resolve(answer); };
+      setup(el, function (value) { answer = value; sheet.close(); });
+      sheet.open();
+    });
+  }
+
+  function askHandoff(title, count) {
+    var what = count === 1 ? 'El pedido le llega' : 'Los ' + fmt(count) + ' pedidos le llegan';
+    return dialog(
+      '<h2>Sumar a la ' + h(title) + ', en reparto</h2>' +
+      '<p>La ruta ya salió. ' + what + ' al celular del repartidor como una visita más. ¿Cómo le llega la mercadería?</p>' +
+      '<div class="rt-dlg__choices">' +
+      '<button type="button" class="rt-dlg__choice" data-v="pickup"><b>Vuelve a buscarlo al depósito</b>' +
+      '<span>El repartidor pasa por el depósito a cargarlo.</span></button>' +
+      '<button type="button" class="rt-dlg__choice" data-v="bring"><b>Se lo alcanzamos</b>' +
+      '<span>Alguien se lo lleva en el camino.</span></button></div>' +
+      '<button type="button" class="dn-btn dn-btn--ghost" data-dn-close="">Cancelar</button>',
+      function (el, done) {
+        all('[data-v]', el).forEach(function (b) {
+          b.addEventListener('click', function () { done(b.getAttribute('data-v')); });
+        });
+      });
+  }
+
+  function askReopen(title, controlled) {
+    return dialog(
+      '<h2>Reabrir la carga de la ' + h(title) + '</h2>' +
+      '<p>' + (controlled ? h(controlled) + '. ' : '') + 'Al reabrirla podés sumar o sacar pedidos, y el depósito ' +
+      'la controla de nuevo antes de salir.</p>' +
+      '<label for="rt-dlg-motivo"><b>Motivo</b></label>' +
+      '<textarea id="rt-dlg-motivo" maxlength="200" placeholder="Por ejemplo: falta sumar un pedido que se armó tarde"></textarea>' +
+      '<span class="rt-dlg__err" hidden="hidden" role="alert">Escribí el motivo.</span>' +
+      '<div class="dn-grid2"><button type="button" class="dn-btn dn-btn--ghost" data-dn-close="">Cancelar</button>' +
+      '<button type="button" class="dn-btn" data-ok="">Reabrir carga</button></div>',
+      function (el, done) {
+        var area = el.querySelector('textarea');
+        var err = el.querySelector('.rt-dlg__err');
+        function ok() {
+          var reason = area.value.replace(/\s+/g, ' ').trim();
+          if (!reason) { err.hidden = false; area.focus(); return; }
+          done(reason);
+        }
+        el.querySelector('[data-ok]').addEventListener('click', ok);
+        area.addEventListener('keydown', function (ev) {
+          if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); ok(); }
+        });
+        setTimeout(function () { area.focus(); }, 0);
+      });
+  }
+
+  // ------------------------------------------------------------ filter
 
   function pickZone(chip) {
-    doc.querySelectorAll('.rt-zchip').forEach(function (c) {
+    all('.rt-zchip').forEach(function (c) {
       var on = c === chip;
       c.classList.toggle('on', on);
       c.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
   }
   function filter() {
-    var q = doc.querySelector('[data-rt-buscar]');
+    var q = board.querySelector('[data-rt-buscar]');
     var text = q ? q.value.trim().toLowerCase() : '';
-    var chip = doc.querySelector('.rt-zchip.on');
+    var chip = board.querySelector('.rt-zchip.on');
     var zone = chip ? chip.getAttribute('data-rt-zona') : '';
-    doc.querySelectorAll('.rt-group').forEach(function (g) {
-      var shown = 0;
-      g.querySelectorAll('.rt-ord').forEach(function (o) {
-        var ok = !text || (o.getAttribute('data-search') || '').indexOf(text) !== -1;
-        o.hidden = !ok;
-        if (ok) { shown += 1; }
-      });
-      g.hidden = (zone && g.getAttribute('data-zona') !== zone) || !shown;
+    var total = 0, shown = 0, dropped = false;
+    all('.rt-lane--depot .rt-card').forEach(function (c) {
+      total += 1;
+      var ok = (!text || (c.getAttribute('data-search') || '').indexOf(text) !== -1) &&
+        (!zone || c.getAttribute('data-zona') === zone);
+      c.hidden = !ok;
+      if (ok) { shown += 1; } else if (picked[c.getAttribute('data-order')]) { setPicked(c, false); dropped = true; }
+    });
+    var none = board.querySelector('[data-rt-nomatch]');
+    if (none) { none.hidden = !total || shown > 0; }
+    // the routes keep every stop on screen: what does not match fades
+    all('.rt-lanes .rt-card').forEach(function (c) {
+      c.classList.toggle('is-dim', !!text && (c.getAttribute('data-search') || '').indexOf(text) === -1);
+    });
+    if (dropped) { renderPicked(); }
+  }
+
+  // ------------------------------------------------------------ dragging
+
+  function cancelPress() {
+    if (press) { clearTimeout(press.timer); press = null; }
+  }
+
+  function clearOver() {
+    all('.rt-over').forEach(function (l) { l.classList.remove('rt-over'); });
+  }
+
+  function setOver(lane) {
+    if (drag.over === lane) { return; }
+    clearOver();
+    drag.over = lane;
+    if (!lane) { return; }
+    var id = lane.getAttribute('data-drop');
+    var moving = drag.items.filter(function (x) { return x.from !== id; });
+    var badge = lane.querySelector('.rt-drop-badge');
+    var kind = id === '0' ? 'depot' : lane.getAttribute('data-road') === '1' ? 'road' : 'route';
+    var b = dropBadge({ count: moving.length, parcels: moving.reduce(function (t, x) { return t + x.parcels; }, 0) },
+                      Number(lane.getAttribute('data-parcels')) || 0, Number(lane.getAttribute('data-cap')) || 0, kind);
+    if (badge) {
+      badge.textContent = b.text;
+      badge.classList.toggle('is-full', b.full);
+    }
+    lane.classList.add('rt-over');
+  }
+
+  function hitTest() {
+    if (!drag) { return; }
+    var el = doc.elementFromPoint(drag.x, drag.y);
+    var lane = el && el.closest ? el.closest('.rt-lane[data-drop]') : null;
+    if (lane) {
+      var id = lane.getAttribute('data-drop');
+      // the lane every dragged card comes from takes nothing
+      if (drag.items.every(function (x) { return x.from === id; })) { lane = null; }
+    }
+    setOver(lane);
+  }
+
+  function placeGhost() {
+    var t = 'translate(' + (drag.x + 14) + 'px,' + (drag.y + 12) + 'px)';
+    drag.ghost.style.transform = reduced() ? t : t + ' rotate(-2deg)';
+  }
+
+  function scrollEdges() {
+    if (!drag) { return; }
+    var head = desktop() ? doc.querySelector('.rt-head') : doc.querySelector('.rt-bar');
+    var top = head ? head.getBoundingClientRect().bottom : 0;
+    var bottom = window.innerHeight - (body.classList.contains('rt-has-nav') ? 76 : 0);
+    var v = edgeSpeed(drag.y, top, bottom, EDGE, EDGE_MAX);
+    if (v) {
+      var before = window.pageYOffset;
+      window.scrollBy(0, v);
+      if (window.pageYOffset !== before) { hitTest(); }
+    }
+    drag.raf = window.requestAnimationFrame(scrollEdges);
+  }
+
+  function startDrag(x, y) {
+    var p = press;
+    press = null;
+    clearTimeout(p.timer);
+    var card = p.card;
+    if (!card.isConnected || busy) { return; }
+    var id = card.getAttribute('data-order');
+    var group = picked[id] ? pickedCards() : [card];
+    closeMenus();
+    hideUndo();
+    var ghost = doc.createElement('div');
+    ghost.className = 'rt-ghost';
+    var lines = ghostLines(group.map(info));
+    ghost.innerHTML = '<b class="dn-num">' + h(lines.title) + '</b><span>' + h(lines.names) + '</span>';
+    body.appendChild(ghost);
+    drag = { pointerId: p.pointerId, cards: group, items: group.map(info), x: x, y: y, over: null,
+             ghost: ghost, raf: 0, card: card };
+    group.forEach(function (c) { c.classList.add('is-lifted'); });
+    body.classList.add('rt-dragging');
+    try { card.setPointerCapture(p.pointerId); } catch (e) { /* the pointer is gone */ }
+    if (p.type === 'touch' && navigator.vibrate) { navigator.vibrate(15); }
+    placeGhost();
+    hitTest();
+    drag.raf = window.requestAnimationFrame(scrollEdges);
+    say('Arrastrando ' + lines.title + '. Soltalo sobre una ruta; Esc cancela.');
+  }
+
+  function endDrag(drop) {
+    var d = drag;
+    if (!d) { return; }
+    drag = null;
+    window.cancelAnimationFrame(d.raf);
+    d.ghost.remove();
+    body.classList.remove('rt-dragging');
+    d.cards.forEach(function (c) { c.classList.remove('is-lifted'); });
+    try { d.card.releasePointerCapture(d.pointerId); } catch (e) { /* already released */ }
+    var lane = d.over;
+    clearOver();
+    // the click that follows the pointerup is not a pick
+    swallowClick = true;
+    setTimeout(function () { swallowClick = false; }, 60);
+    if (drop && lane) {
+      var id = lane.getAttribute('data-drop');
+      moveTo(d.items.filter(function (x) { return x.from !== id; }).map(function (x) { return x.id; }), id);
+    }
+  }
+
+  board.addEventListener('pointerdown', function (ev) {
+    if (busy || drag || ev.isPrimary === false) { return; }
+    if (ev.pointerType === 'mouse' && ev.button !== 0) { return; }
+    var card = ev.target.closest && ev.target.closest('.rt-card[data-order]');
+    if (!card || ev.target.closest('.rt-menu, button, a, select, summary, textarea')) { return; }
+    lastTouch = Date.now();
+    cancelPress();
+    press = { card: card, x: ev.clientX, y: ev.clientY, pointerId: ev.pointerId, type: ev.pointerType, timer: null };
+    if (ev.pointerType === 'touch') {
+      // a finger scrolls the page; a long press lifts the card
+      press.timer = setTimeout(function () { if (press) { startDrag(press.x, press.y); } }, LONG_PRESS_MS);
+    }
+  });
+
+  doc.addEventListener('pointermove', function (ev) {
+    if (drag) {
+      if (ev.pointerId !== drag.pointerId) { return; }
+      ev.preventDefault();
+      drag.x = ev.clientX;
+      drag.y = ev.clientY;
+      placeGhost();
+      hitTest();
+      return;
+    }
+    if (!press || ev.pointerId !== press.pointerId) { return; }
+    var dx = ev.clientX - press.x, dy = ev.clientY - press.y;
+    if (dx * dx + dy * dy < DRAG_PX * DRAG_PX) { return; }
+    if (press.type === 'touch') { cancelPress(); return; }
+    startDrag(ev.clientX, ev.clientY);
+  }, { passive: false });
+
+  doc.addEventListener('pointerup', function (ev) {
+    if (drag && ev.pointerId === drag.pointerId) {
+      drag.x = ev.clientX;
+      drag.y = ev.clientY;
+      hitTest();
+      endDrag(true);
+    }
+    cancelPress();
+  });
+  doc.addEventListener('pointercancel', function (ev) {
+    if (drag && ev.pointerId === drag.pointerId) { endDrag(false); }
+    cancelPress();
+  });
+  // a lifted card under a finger: the page does not scroll
+  doc.addEventListener('touchmove', function (ev) { if (drag) { ev.preventDefault(); } }, { passive: false });
+  board.addEventListener('contextmenu', function (ev) {
+    if (drag || (press && press.type === 'touch')) { ev.preventDefault(); }
+  });
+  // the wheel moves the page while dragging (the browser's own drag and
+  // drop did not let it), and the lane under the pointer follows
+  window.addEventListener('wheel', function (ev) {
+    if (!drag) { return; }
+    ev.preventDefault();
+    window.scrollBy(0, wheelPixels(ev.deltaY, ev.deltaMode, window.innerHeight));
+    window.requestAnimationFrame(hitTest);
+  }, { passive: false });
+  window.addEventListener('blur', function () { if (drag) { endDrag(false); } cancelPress(); });
+
+  // ------------------------------------------------------------ menus
+
+  function closeMenus(except) {
+    all('.rt-menu[open], .rt-lmenu[open], .rt-new[open]', doc).forEach(function (d) {
+      if (d !== except && !(except && d.contains(except))) { d.removeAttribute('open'); }
     });
   }
 
-  // ------------------------------------------------------------- dragging
-  // 19.0.1.129.113: a route is alphabetical until it leaves (the visit order
-  // is set at the departure), so a drop only says which route, not where in
-  // it, and there is no reorder inside a route any more.
+  // a card's menu may sit in the scrolling «Por asignar»: it opens fixed,
+  // next to its button, and closes when anything scrolls
+  doc.addEventListener('toggle', function (ev) {
+    var d = ev.target;
+    if (!d.classList || !d.classList.contains('rt-menu')) { return; }
+    var list = d.querySelector('.rt-menu__list');
+    if (!list) { return; }
+    if (!d.open) { list.removeAttribute('style'); return; }
+    var r = d.querySelector('summary').getBoundingClientRect();
+    list.style.position = 'fixed';
+    list.style.right = 'auto';
+    list.style.maxHeight = (window.innerHeight - 16) + 'px';
+    list.style.overflowY = 'auto';
+    var w = list.offsetWidth, ht = list.offsetHeight;
+    var left = Math.min(Math.max(8, r.right - w), window.innerWidth - w - 8);
+    var top = r.bottom + 4;
+    if (top + ht > window.innerHeight - 8 && r.top - ht - 4 > 8) { top = r.top - ht - 4; }
+    list.style.left = left + 'px';
+    list.style.top = Math.max(8, Math.min(top, window.innerHeight - ht - 8)) + 'px';
+  }, true);
+  doc.addEventListener('scroll', function () {
+    all('.rt-menu[open]', doc).forEach(function (d) { d.removeAttribute('open'); });
+  }, true);
 
-  function dropZone(el) { return el && el.closest ? el.closest('[data-drop]') : null; }
-  function clearOver() {
-    doc.querySelectorAll('.rt-over').forEach(function (z) { z.classList.remove('rt-over'); });
-  }
-
-  board.addEventListener('dragstart', function (ev) {
-    var el = ev.target.closest && ev.target.closest('[draggable="true"][data-order]');
-    if (!el) { return; }
-    drag = { el: el, order: el.getAttribute('data-order'), stop: el.getAttribute('data-stop') || '',
-             from: el.getAttribute('data-from') || '0' };
-    el.classList.add('rt-dragging');
-    ev.dataTransfer.effectAllowed = 'move';
-    try { ev.dataTransfer.setData('text/plain', drag.order); } catch (e) { /* old browsers */ }
-  });
-  board.addEventListener('dragend', function () {
-    if (drag && drag.el) { drag.el.classList.remove('rt-dragging'); }
-    clearOver();
-    drag = null;
-  });
-  board.addEventListener('dragover', function (ev) {
-    if (!drag) { return; }
-    edgeScroll(ev);
-    var zone = dropZone(ev.target);
-    if (!zone) { return; }
-    ev.preventDefault();
-    ev.dataTransfer.dropEffect = 'move';
-    doc.querySelectorAll('.rt-over').forEach(function (z) { if (z !== zone) { z.classList.remove('rt-over'); } });
-    zone.classList.add('rt-over');
-  });
-  board.addEventListener('dragleave', function (ev) {
-    var zone = dropZone(ev.target);
-    if (zone && !zone.contains(ev.relatedTarget)) { zone.classList.remove('rt-over'); }
-  });
-  board.addEventListener('drop', function (ev) {
-    if (!drag) { return; }
-    var zone = dropZone(ev.target);
-    if (!zone) { return; }
-    ev.preventDefault();
-    var target = zone.getAttribute('data-drop');
-    var d = drag;
-    clearOver();
-    if (target === d.from) { return; }
-    send('mover', { order_id: d.order, route_id: target });
-  });
-
-  // -------------------------------------------------------------- clicks
+  // ------------------------------------------------------------ clicks
 
   doc.addEventListener('click', function (ev) {
     var t = ev.target;
     var el;
     lastTouch = Date.now();
+    if (swallowClick) { ev.preventDefault(); ev.stopPropagation(); return; }
     // one menu open at a time; a click outside closes them
-    doc.querySelectorAll('.rt-menu[open], .rt-new[open]').forEach(function (d) {
+    all('.rt-menu[open], .rt-lmenu[open], .rt-new[open]', doc).forEach(function (d) {
       if (!d.contains(t)) { d.removeAttribute('open'); }
     });
-    if ((el = t.closest('[data-rt-move]'))) {
-      el.closest('details').removeAttribute('open');
-      send('mover', { order_id: el.getAttribute('data-order'), route_id: el.getAttribute('data-rt-move') });
+    if ((el = t.closest('[data-rt-undo]'))) {
+      runUndo();
+    } else if ((el = t.closest('[data-rt-undo-x]'))) {
+      hideUndo();
+    } else if ((el = t.closest('[data-rt-to]'))) {
+      moveTo(pickedIds(), el.getAttribute('data-rt-to'));
+    } else if ((el = t.closest('[data-rt-cancel]'))) {
+      clearPicked();
+    } else if ((el = t.closest('[data-rt-move]'))) {
+      closeMenus();
+      moveTo([el.getAttribute('data-order')], el.getAttribute('data-rt-move'));
     } else if ((el = t.closest('[data-rt-fix]'))) {
-      var menu = el.closest('details');
-      if (menu) { menu.removeAttribute('open'); }
+      closeMenus();
       send('fijar', { route_id: el.getAttribute('data-route'), order_id: el.getAttribute('data-order') || '' });
     } else if ((el = t.closest('[data-rt-reparto]'))) {
       // 19.0.1.129.120: one tap, the parcel is a normal delivery
+      closeMenus();
       send('reparto', { order_id: el.getAttribute('data-rt-reparto') });
     } else if ((el = t.closest('[data-rt-encomienda]'))) {
+      closeMenus();
       send('encomienda', { order_id: el.getAttribute('data-rt-encomienda') });
+    } else if ((el = t.closest('[data-rt-reopen]'))) {
+      closeMenus();
+      var route = el.getAttribute('data-route');
+      askReopen(el.getAttribute('data-title') || '', el.getAttribute('data-controlled') || '').then(function (reason) {
+        if (reason) { send('reabrir_carga', { route_id: route, motivo: reason }); }
+      });
     } else if ((el = t.closest('[data-rt-pause]'))) {
       var pause = el.getAttribute('data-rt-pause');
       if (pause === '1') {
-        DN.confirm('En pausa no se mueve nada y los pedidos que terminen el armado esperan en el depósito. ¿Pausar?',
+        DN.confirm('En pausa no se mueve nada y los pedidos que terminen el armado esperan en «Por asignar». ¿Pausar?',
                    'Sí, pausar').then(function (yes) { if (yes) { send('pausa', { paused: '1' }); } });
       } else {
         send('pausa', { paused: '0' });
@@ -219,7 +768,12 @@
         if (yes) { send('borrar', { route_id: el.getAttribute('data-route') }); }
       });
     } else if ((el = t.closest('[data-rt-next]'))) {
+      closeMenus();
       send('nueva', { trip: el.getAttribute('data-trip'), driver_id: el.getAttribute('data-driver') });
+    } else if ((el = t.closest('.rt-card[data-order]')) && board.contains(el) && !t.closest('.rt-menu')) {
+      // a click picks the card (Shift: a range, Ctrl/Cmd: one more)
+      ev.preventDefault();
+      toggleCard(el, ev);
     }
   });
 
@@ -242,25 +796,58 @@
     if (!kind) { return; }
     ev.preventDefault();
     if (kind === 'nueva') {
-      var d = form.closest('details');
-      if (d) { d.removeAttribute('open'); }
+      closeMenus();
       send('nueva', { trip: form.trip.value, driver_id: form.driver_id.value });
     } else if (kind === 'zonas') {
       var ids = Array.prototype.filter.call(form.querySelectorAll('input[name=zone]'), function (x) {
         return x.checked;
       }).map(function (x) { return x.value; });
+      closeMenus();
       send('zonas', { route_id: form.route_id.value, zone_ids: ids.join(',') });
     }
   });
 
+  // ------------------------------------------------------------ keys
+
   doc.addEventListener('keydown', function (ev) {
+    if (doc.querySelector('.dn-sheet.open')) { return; }
+    var card = ev.target.closest && ev.target.closest('.rt-card[data-order]');
     if (ev.key === 'Escape') {
-      doc.querySelectorAll('.rt-menu[open], .rt-new[open]').forEach(function (d) { d.removeAttribute('open'); });
+      if (drag) { endDrag(false); return; }
+      var open = doc.querySelector('.rt-menu[open], .rt-lmenu[open], .rt-new[open]');
+      if (open) { closeMenus(); return; }
+      if (Object.keys(picked).length) { clearPicked(); }
+      return;
     }
+    if (typing()) { return; }
+    if ((ev.key === ' ' || ev.key === 'Enter') && card && ev.target === card) {
+      ev.preventDefault();
+      toggleCard(card, ev);
+      return;
+    }
+    if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && (ev.key === 'z' || ev.key === 'Z') && undo) {
+      ev.preventDefault();
+      runUndo();
+      return;
+    }
+    if (ev.ctrlKey || ev.metaKey || ev.altKey || !/^[1-9]$/.test(ev.key)) { return; }
+    var ids = pickedIds();
+    if (!ids.length && card) { ids = [card.getAttribute('data-order')]; }
+    if (!ids.length) { return; }
+    var lane = keyLane(ev.key, keyLanes());
+    if (!lane) {
+      toast('No hay una ruta con la tecla ' + ev.key + '.', 'err');
+      return;
+    }
+    ev.preventDefault();
+    moveTo(ids, lane);
   });
 
   ready(function () {
+    layout();
     filter();
+    renderPicked();
+    window.addEventListener('resize', layout);
     setInterval(refresh, REFRESH_MS);
     doc.addEventListener('visibilitychange', function () {
       if (doc.visibilityState === 'visible') { refresh(); }
