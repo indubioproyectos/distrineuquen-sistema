@@ -316,9 +316,12 @@ class TestV129124BultosPorUnidad(HttpCase):
         self.env.invalidate_all()
         self.assertEqual((corona.distri_faltante, corona.product_uom_qty), (1, 1))
         self.assertIn("Faltan 10 · se entregan 10", res.json()["html"])
+        # «Faltantes del día» is used for purchasing: it stays in packs,
+        # with the full product name (owner's decision, 18/12)
         faltantes = self.url_open("/armado/faltantes").text
-        self.assertIn("Cerveza Corona V124 710 cc.", faltantes)
-        self.assertRegex(faltantes, r'<b>10</b>\s*<small class="ren__uni">BULTOS</small>')
+        self.assertIn(corona.product_id.name, faltantes)
+        self.assertRegex(faltantes, r'<b>1</b>')
+        self.assertNotIn("BULTOS", faltantes)
 
     def test_js_in_node(self):
         node = shutil.which("node") or shutil.which("nodejs")

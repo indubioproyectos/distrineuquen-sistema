@@ -775,9 +775,6 @@ class Armado(http.Controller):
         for linea in lineas:
             fila = por_producto.setdefault((linea.product_id, linea.product_uom_id), {
                 "producto": linea.product_id,
-                # 19.0.1.129.124: packs of closed boxes are shown in boxes
-                "nombre": linea._distri_nombre_armado(),
-                "factor": linea._distri_bultos_factor(),
                 "unidad": linea.product_uom_id.name or "",
                 "total": 0.0,
                 "pedidos": [],

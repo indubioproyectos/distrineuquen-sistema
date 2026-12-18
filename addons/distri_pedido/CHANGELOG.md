@@ -3122,8 +3122,9 @@ pack wording (models/bultos_por_unidad.py, `nombre_sin_pack`: «10 bultos
 …», «10 Pack …», «(10 bultos)», «x 10 bultos», «x 10 cajas», «Palet …»,  
 «(1palet)»; the full name when nothing sensible is left) and the chip «2  
 packs de 10 · así figura en la factura»; «FALTAN x», «x/y», «Listo, N»,  
-«Faltan todas», the order list's small orders, «Faltantes del día» and the  
-total («1 producto · 20 bultos») too. Pack lines sort by that name.  
+«Faltan todas», the order list's small orders and the total («1 producto  
+· 20 bultos») too. «Faltantes del día» stays in packs with the full name,  
+since it is also used for purchasing. Pack lines sort by that name.  
 «¿Cuántos bultos hay?» offers multiples of N and a typed count must be  
 whole packs («Contá packs enteros de N bultos.»), the same in «¿Cuántos  
 bultos faltan?»; the phone sends the boxes and the server checks them  

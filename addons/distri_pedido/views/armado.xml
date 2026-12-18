@@ -723,16 +723,16 @@
       <t t-foreach="filas" t-as="f">
         <div class="ren ren--falta arm-falt">
           <div class="ren__top">
-            <span class="ren__nom"><span class="ren__prod"><t t-esc="f['nombre']"/></span>
+            <span class="ren__nom"><span class="ren__prod"><t t-esc="f['producto'].name"/></span>
               <span class="ren__res">
                 <t t-foreach="f['pedidos']" t-as="x">
                   <t t-esc="x['pedido'].name"/> <t t-esc="x['pedido']._distri_nombre_cliente()"/>
-                  (<t t-esc="cant(x['faltan'] * f['factor'])"/>)<t t-if="not x_last">, </t>
+                  (<t t-esc="cant(x['faltan'])"/>)<t t-if="not x_last">, </t>
                 </t>
               </span>
             </span>
-            <span class="ren__cant dn-num"><b t-esc="cant(f['total'] * f['factor'])"/>
-              <small t-if="f['factor'] &gt; 1" class="ren__uni">BULTOS</small><small t-elif="f['unidad']" class="ren__uni" t-esc="f['unidad']"/></span>
+            <span class="ren__cant dn-num"><b t-esc="cant(f['total'])"/>
+              <small t-if="f['unidad']" class="ren__uni" t-esc="f['unidad']"/></span>
           </div>
         </div>
       </t>
