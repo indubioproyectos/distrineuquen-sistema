@@ -68,6 +68,11 @@ class TestPlanificacionCarriles(CarrilesMixin, HttpCase):
         self.assertIn('data-drop="%s"' % self.r1.id, lane)
         self.assertIn("En reparto", lane)
         self.assertIn("Sumado en reparto", lane, "the tooltip of the added stop")
+        # folded under «Rutas en reparto», never among the open lanes
+        board = self._planner()._planning_board()
+        self.assertIn(self.r1.id, [c["id"] for c in board["road"]])
+        self.assertNotIn(self.r1.id, [c["id"] for c in board["lanes"]])
+        self.assertIn('data-rt-out="road"', res["html"])
         menu = self._lane(res["html"], self.r2)
         self.assertNotIn("Sumar a la", menu, "no stops on the empty route")
         html = self.url_open("/rutas/tablero").json()["html"]

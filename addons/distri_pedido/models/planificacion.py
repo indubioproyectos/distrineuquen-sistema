@@ -866,7 +866,10 @@ class DistriRoutePlanning(models.Model):
             "road_targets": road_targets,
             # 19.0.1.129.125: the lanes: at the depot, then on the road; the
             # ones that came back are folded at the bottom
-            "lanes": [c for c in columns if c["draft"]] + [c for c in columns if c["on_road"]],
+            # 19.0.1.129.125: the routes on the road fold like the ones that
+            # came back (owner: they take room and invite a wrong drop)
+            "lanes": [c for c in columns if c["draft"]],
+            "road": [c for c in columns if c["on_road"]],
             "back": [c for c in columns if not (c["draft"] or c["on_road"])],
             "groups": groups,
             "free_count": len(free),

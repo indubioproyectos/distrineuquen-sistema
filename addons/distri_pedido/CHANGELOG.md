@@ -3201,6 +3201,10 @@ pre-assignment notice is now a toolbar button («Pausar preasignación» /
 «Preasignación en pausa · Reanudar», the explanation in its title); the
 selection bar and «Deshacer» hide while a dialog is open, so «Sumar a la
 Ruta N, en reparto» is never covered.
+The routes «En reparto» fold under «Rutas en reparto» (closed by default,
+its state kept across refreshes), so they take no room and no order is
+dropped on them by mistake; the «Mover a…» menu and the selection bar
+still reach them, always with the confirmation.
 
 «Sacar de la ruta en reparto» (owner, 18/12: «lo mismo con un pedido que
 ya salió»): a stop of a route «En reparto» still pending with nothing

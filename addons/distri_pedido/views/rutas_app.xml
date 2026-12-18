@@ -160,12 +160,18 @@
     </div>
 
     <div class="rt-lanes">
-      <div t-if="not b['columns']" class="rt-empty rt-empty--routes">
+      <div t-if="not b['lanes'] and not b['road'] and not b['back']" class="rt-empty rt-empty--routes">
         <b>Todavía no hay rutas para este día.</b>
         <span class="rt-mut" t-if="b['can_create']">Tocá «Nueva ruta»: una por repartidor y por viaje. Después arrastrá los pedidos o elegilos y apretá el número de la ruta.</span>
       </div>
       <t t-foreach="b['lanes']" t-as="c"><t t-call="distri_pedido.rutas_columna"/></t>
-      <details t-if="b['back']" class="rt-out" data-rt-out="">
+      <!-- 19.0.1.129.125: the routes on the road, folded: no drop by mistake -->
+      <details t-if="b['road']" class="rt-out rt-out--road" data-rt-out="road">
+        <summary class="rt-out__sum"><span class="rt-out__t">Rutas en reparto</span>
+          <span class="rt-mut"><t t-esc="', '.join(c['title'] + (' · ' + c['driver_first'] if c['driver_first'] else '') for c in b['road'])"/></span></summary>
+        <div class="rt-out__list"><t t-foreach="b['road']" t-as="c"><t t-call="distri_pedido.rutas_columna"/></t></div>
+      </details>
+      <details t-if="b['back']" class="rt-out" data-rt-out="back">
         <summary class="rt-out__sum"><span class="rt-out__t">Rutas que ya volvieron</span>
           <span class="rt-mut dn-num"><t t-esc="len(b['back'])"/> <t t-esc="'ruta' if len(b['back']) == 1 else 'rutas'"/> · para rendir o rendidas</span></summary>
         <div class="rt-out__list"><t t-foreach="b['back']" t-as="c"><t t-call="distri_pedido.rutas_columna"/></t></div>

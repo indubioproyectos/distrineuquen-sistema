@@ -283,12 +283,14 @@
     var zone = chip ? chip.getAttribute('data-rt-zona') : '';
     var depotBody = board.querySelector('.rt-lane--depot .rt-lane__body');
     var depotY = depotBody ? depotBody.scrollTop : 0;
-    var outOpen = !!board.querySelector('.rt-out[open]');
+    // the folded groups («Rutas en reparto», «Rutas que ya volvieron») keep their state
+    var outOpen = all('.rt-out[open]', board).map(function (d) { return d.getAttribute('data-rt-out'); });
     var y = window.pageYOffset;
     var keep = Object.keys(picked);
     board.innerHTML = html;
-    var out = board.querySelector('.rt-out');
-    if (out && outOpen) { out.setAttribute('open', ''); }
+    all('.rt-out', board).forEach(function (d) {
+      if (outOpen.indexOf(d.getAttribute('data-rt-out')) !== -1) { d.setAttribute('open', ''); }
+    });
     var q2 = board.querySelector('[data-rt-buscar]');
     if (q2 && text) { q2.value = text; }
     if (q2 && focused) {
