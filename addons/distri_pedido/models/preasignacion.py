@@ -444,13 +444,15 @@ class DistriRoutePreassign(models.Model):
     def _preassign_free(self, company):
         """The depot orders the rule may place: free, not held, never
         moved by the dispatcher, never on a route before (an order that came
-        back stays with him), not left at the depot from a route."""
+        back stays with him), not left at the depot from a route, not a
+        counter sale (19.0.1.129.126: the customer takes it at the depot;
+        the dispatcher may still drag it onto a route)."""
         free, _held = self.sudo()._planning_depot_orders()
         left = self.env["distri.route.left.order"].sudo().search(
             [("order_id", "in", free.ids)]).order_id
         return free.filtered(lambda o: not (
             o.distri_preassign_manual or o.distri_stop_ids or o in left
-            or o.company_id != company))
+            or o.distri_venta_mostrador or o.company_id != company))
 
     @api.model
     def _preassign_town_delivers(self, group, day):

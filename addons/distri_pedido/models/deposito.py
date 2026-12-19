@@ -109,6 +109,16 @@ def _check_admin(env):
 class SaleOrderDeposito(models.Model):
     _inherit = "sale.order"
 
+    # 19.0.1.129.126 (S01473, Chapelco 19/12): set by «Venta en mostrador»
+    # in the same transaction as its packing, so the automatic
+    # pre-assignment (models/preasignacion.py _preassign_free) never puts a
+    # counter sale on a route while the depot form is still open. Manual
+    # planning still may. Not `distri_entrega` «retira»: that would hide
+    # the sale from «pendientes de mostrador» the same day.
+    distri_venta_mostrador = fields.Boolean(
+        string="Venta de mostrador", default=False, copy=False, readonly=True,
+        help="Se vendió en mostrador: la preasignación automática no lo pone en una ruta.")
+
     def _distri_check_depot_delivery(self):
         """A packed, confirmed order of a real customer, not on a route."""
         self.ensure_one()
@@ -208,6 +218,8 @@ class SaleOrderDeposito(models.Model):
         confirmed = self.state == "sale"
         if not confirmed:
             self.action_confirm()
+        # before the packing: writing «armado» triggers the pre-assignment
+        self.write({"distri_venta_mostrador": True})
         error = self.distri_tomar() or self.distri_terminar(1)
         if error:
             raise UserError(error)

@@ -236,3 +236,4 @@ from . import test_v129_123_enlace_ubicacion
 from . import test_v129_124_bultos_por_unidad
 from . import test_v129_125_ruta_en_reparto
 from . import test_v129_125_planificacion_carriles
+from . import test_v129_126_venta_mostrador

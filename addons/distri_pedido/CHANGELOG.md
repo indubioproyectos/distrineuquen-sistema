@@ -3232,3 +3232,21 @@ rejected when it syncs («<cliente> (<pedido>) se sacó de tu ruta a las
 HH:MM …»): it stays open in «Cambios rechazados de la app» with its cash,
 on the phone and for administración, and the route is not settled until
 it is resolved; a «Llegué» for it is only noted. No «Deshacer».
+
+## 19.0.1.129.126
+
+«Venta en mostrador» never goes to a route by itself (S01473, Chapelco
+19/12; 8 of 40 counter sales since 15/12): `action_distri_counter_sale`
+packs and invoices the sale before the depot form is posted, and writing
+«armado» triggered the automatic pre-assignment, which ran a second later
+and put a Neuquén customer with a confirmed point on a route
+(«Preasignación automática: va en la Ruta N»); the depot then refused the
+delivery («El pedido está en la ruta …»). The sale is now marked
+`sale.order.distri_venta_mostrador` («Venta de mostrador») in the same
+transaction, before the packing, and the automatic pre-assignment
+(`distri.route._preassign_free`, the Neuquén zones and the towns' routes)
+skips it. It stays in «Por asignar» and the dispatcher may still drag it
+onto a route by hand. `distri_entrega` is not touched, so an unpaid
+counter sale is still listed in «pendientes de mostrador» the same day.
+«A armar» orders are pre-assigned as before. New column only, no
+migration (the old cases are delivered). Tests: test_v129_126_venta_mostrador.
