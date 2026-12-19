@@ -3345,3 +3345,21 @@ marks the guides sent, and migrations/19.0.1.129.129 marks the guides of
 parcels already notified (idempotent, only the new columns). New stored
 related `dispatched_at` and `partner_id` on the guide. Tests:
 test_v129_129_guias_encomiendas.
+**«Pasar a reparto» for counter sales and depot pickups** (Planificación,
+administración and gerencia; models/cambio_entrega.py). A «Venta de
+mostrador» card (chip «Venta de mostrador») offers «Pasar a reparto (era de
+mostrador)» in its «Mover a…» menu: `distri_venta_mostrador` is cleared, so
+the automatic pre-assignment and «Asignar pedidos armados de las zonas» take
+it like any packed order. «N para retirar ›» of «Por asignar» opens the
+orders «Retira en el depósito» (up to 60), each with «Pasar a reparto»:
+`distri_entrega` becomes «domicilio» and the order enters «Por asignar» (an
+interior zone makes it a parcel by its rule). Refused with the reason, so
+cash and caja stay consistent: delivered (at the depot, on a route, by
+parcel, outside the system), cancelled, on a route that left or was
+loaded, a payment registered on its invoice, or a customer of a zone
+«Retiran en el depósito» (no button; the zone would put it back). The
+pre-assignment runs after the switch; a chatter note says who did it.
+Board actions `/rutas/accion/mostrador` and `/rutas/accion/retiro`. The
+other transitions are studied in
+docs proyectos/cambios-modo-entrega.md (not implemented). Tests:
+test_v129_129_cambio_entrega.

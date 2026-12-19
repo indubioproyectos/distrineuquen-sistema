@@ -360,3 +360,7 @@ body:has(.dn-sheet.open) .rt-selbar,body:has(.dn-sheet.open) .rt-undo{visibility
   .rt-undo__bar{animation:none;display:none}
   .rt-progress::before{animation:none;left:0;width:100%;opacity:.5}
 }
+/* 19.0.1.129.129: «N para retirar ›» opens the list with «Pasar a reparto» */
+.rt-pickup{position:relative;display:inline-block}
+.rt-pickup>summary{cursor:pointer}
+.rt-pickup>.rt-menu__list{left:0;right:auto;top:26px;max-height:60vh;overflow:auto}

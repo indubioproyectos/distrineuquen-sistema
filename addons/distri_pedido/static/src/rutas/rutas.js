@@ -797,6 +797,13 @@
     } else if ((el = t.closest('[data-rt-encomienda]'))) {
       closeMenus();
       send('encomienda', { order_id: el.getAttribute('data-rt-encomienda') });
+    } else if ((el = t.closest('[data-rt-mostrador]'))) {
+      // 19.0.1.129.129: a counter sale or a depot pickup goes on the truck
+      closeMenus();
+      send('mostrador', { order_id: el.getAttribute('data-rt-mostrador') });
+    } else if ((el = t.closest('[data-rt-retiro]'))) {
+      closeMenus();
+      send('retiro', { order_id: el.getAttribute('data-rt-retiro') });
     } else if ((el = t.closest('[data-rt-reopen]'))) {
       closeMenus();
       var route = el.getAttribute('data-route');

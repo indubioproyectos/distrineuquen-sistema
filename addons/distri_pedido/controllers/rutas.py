@@ -51,7 +51,7 @@ PAGE = "distri_pedido.rutas_app"
 BOARD = "distri_pedido.rutas_tablero"
 ACTIONS = ("mover", "orden", "nueva", "repartidor", "zonas", "asignar", "borrar",
            "pausa", "fijar", "reparto", "encomienda", "mover_varios", "deshacer",
-           "reabrir_carga")
+           "reabrir_carga", "mostrador", "retiro")
 # 19.0.1.129.125: a selection is a day's worth of orders at most
 MAX_BATCH = 200
 
@@ -279,6 +279,18 @@ class Rutas(http.Controller):
                 return "%s pasó de encomienda a reparto." % order.name
             order.action_distri_reparto_a_encomienda()
             return "%s volvió a encomienda." % order.name
+        if action in ("mostrador", "retiro"):
+            # 19.0.1.129.129: a counter sale or a depot pickup to a delivery
+            order = env["sale.order"].browse(_int(form.get("order_id"))).exists()
+            if not order:
+                raise UserError("No se encontró el pedido: actualizá la pantalla.")
+            if action == "mostrador":
+                order.action_distri_mostrador_a_reparto()
+                return "%s pasó de venta de mostrador a reparto." % order.name
+            order.action_distri_retiro_a_reparto()
+            if order.sudo().distri_encomienda:
+                return "%s ya no se retira: sale por encomienda (su zona)." % order.name
+            return "%s ya no se retira en el depósito: pasó a reparto." % order.name
         if action == "mover":
             order = env["sale.order"].browse(_int(form.get("order_id"))).exists()
             if not order:

@@ -119,7 +119,20 @@
           <span class="rt-lane__sub dn-num"><t t-esc="b['free_count']"/> <t t-esc="'pedido' if b['free_count'] == 1 else 'pedidos'"/> · <t t-esc="b['free_parcels']"/> <t t-esc="'bulto' if b['free_parcels'] == 1 else 'bultos'"/></span>
           <span class="rt-lane__picked dn-num" data-rt-picked="" hidden="hidden"/>
           <span t-if="b['held_count']" class="rt-lane__state rt-lane__state--warn"><t t-esc="b['held_count']"/> <t t-esc="'retenido' if b['held_count'] == 1 else 'retenidos'"/></span>
-          <a t-if="b['pickup_count']" class="rt-lane__link" href="/deposito"><t t-esc="b['pickup_count']"/> para retirar ›</a>
+          <a t-if="b['pickup_count'] and not b.get('pickup_orders')" class="rt-lane__link" href="/deposito"><t t-esc="b['pickup_count']"/> para retirar ›</a>
+          <!-- 19.0.1.129.129: the orders «Retira en el depósito», each with «Pasar a reparto» -->
+          <details t-if="b.get('pickup_orders')" class="rt-menu rt-pickup">
+            <summary class="rt-lane__link"><t t-esc="b['pickup_count']"/> para retirar ›</summary>
+            <div class="rt-menu__list" role="menu">
+              <span class="rt-menu__lbl">Retiran en el depósito</span>
+              <t t-foreach="b['pickup_orders']" t-as="p">
+                <button t-if="p['switch']" type="button" role="menuitem" t-att-data-rt-retiro="p['id']"
+                        t-att-title="'%s ya no se retira: entra al reparto' % p['name']">Pasar a reparto: <t t-esc="p['client']"/> · <t t-esc="p['name']"/></button>
+                <span t-else="" class="rt-mut rt-menu__note"><t t-esc="p['client']"/> · <t t-esc="p['name']"/> (su zona retira en el depósito)</span>
+              </t>
+              <a role="menuitem" href="/deposito">Ir a entregas en depósito ›</a>
+            </div>
+          </details>
         </div>
         <div class="rt-lane__body" data-rt-cards="">
           <t t-foreach="b['groups']" t-as="g">
@@ -213,6 +226,9 @@
                 title="Deja de ser encomienda y entra al reparto como cualquier pedido">Pasar a reparto</button>
         <button t-if="x.get('to_parcel')" type="button" role="menuitem" t-att-data-rt-encomienda="oid"
                 title="Vuelve a salir por encomienda">Volver a encomienda</button>
+        <!-- 19.0.1.129.129: a counter sale goes on the truck -->
+        <button t-if="x.get('from_counter')" type="button" role="menuitem" t-att-data-rt-mostrador="oid"
+                title="Deja de ser venta de mostrador: la preasignación y «Asignar» lo toman como cualquier pedido">Pasar a reparto (era de mostrador)</button>
         <a t-if="depot" role="menuitem" t-att-href="'/deposito/entrega/%s' % oid">Entregar en el depósito</a>
         <a role="menuitem" t-att-href="'/report/pdf/distri_pedido.remito_pedido_documento/%s' % oid" target="_blank" rel="noopener">Imprimir remito</a>
       </div>
