@@ -1587,7 +1587,8 @@
           ["Concepto", h(L.online.concepto)],
           ["Tipo", h(L.online.tipo)],
           ["Id en Online", L.online.origen_id ? String(L.online.origen_id) : ""],
-        ]) + "</div>");
+        ]) + (L.online.detalle ? '<div class="label">Detalle</div><div class="detalle">' +
+          h(L.online.detalle) + "</div>" : "") + "</div>");
       }
       if (L.route_return) {
         var r = L.route_return;

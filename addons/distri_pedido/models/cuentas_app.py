@@ -1017,6 +1017,8 @@ class DistriAccountApp(models.AbstractModel):
                 "concepto": mov.concepto or "",
                 "tipo": dict(mov._fields["tipo"].selection).get(mov.tipo, ""),
                 "origen_id": mov.origen_id or False,
+                # 19.0.1.129.127: the order typed into the Online invoice
+                "detalle": mov.detalle or "",
             }
         elif row["res_model"] == "distri.route.return":
             ret = self.env["distri.route.return"].sudo().browse(row["res_id"])

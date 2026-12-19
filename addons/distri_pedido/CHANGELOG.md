@@ -3250,3 +3250,20 @@ onto a route by hand. `distri_entrega` is not touched, so an unpaid
 counter sale is still listed in «pendientes de mostrador» the same day.
 «A armar» orders are pre-assigned as before. New column only, no
 migration (the old cases are delivered). Tests: test_v129_126_venta_mostrador.
+
+## 19.0.1.129.127
+«Detalle» of a history row (`distri.cuenta.movimiento.detalle`, text,  
+read only, not copied). From 01/04/2026 the AgilPedido order was typed  
+into the note lines of the Online invoices; the owner (19/12) wants it  
+on the old invoice as an internal note, as text, never as products.  
+`scripts/online/cargar-detalle-facturas.sh <base> [--aplicar]` reads the  
+posted invoices and credit notes of `online_respaldo` (read-only  
+transaction), joins their non-empty note lines with « / » (the  
+«Términos y condiciones» default and repeats dropped) and writes them on  
+the row whose `origen_id` is the invoice's receivable line in Online and  
+whose comprobante is its number (`_distri_load_detalle`); none or  
+several such rows are skipped and listed. Dry run by default, no default  
+database, production also needs CONFIRMO=1, a filled «Detalle» is never  
+overwritten. «Cuentas» shows it under «Historia del sistema anterior»,  
+line breaks kept, only when there is one; «Cuenta corriente ›  
+Movimientos» has it as an optional column.

@@ -11,6 +11,7 @@
         <field name="comprobante"/>
         <field name="tipo"/>
         <field name="concepto" optional="hide"/>
+        <field name="detalle" optional="hide"/>
         <!-- 19.0.1.129.55: the footers add up every customer listed, only
              for grupo_total_deuda (security/grupos.xml) -->
         <field name="debe" sum="Total debe" groups="distri_pedido.grupo_total_deuda"/>
