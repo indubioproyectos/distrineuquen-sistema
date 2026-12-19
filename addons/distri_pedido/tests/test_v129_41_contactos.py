@@ -57,8 +57,12 @@ class V12941Mixin:
         # price lists are on in production (the customer's list is edited here)
         cls.env["res.config.settings"].create({"group_product_pricelist": True}).execute()
         # a production copy's default pricelist is of its own company, not of
-        # this test company: the customers here default to one they may use
-        base = cls.env["product.pricelist"].create({"name": "Lista base V141",
+        # this test company: the customers here default to one they may use.
+        # It is also the company's fallback list (first by sequence), as
+        # General is in production: a new contact whose default list is not
+        # the fallback one keeps it as his own, and a new delivery address
+        # pushes it up to its customer, over the list just saved
+        base = cls.env["product.pricelist"].create({"name": "Lista base V141", "sequence": -1,
                                                     "company_id": cls.env.company.id})
         cls.env["ir.default"].set("res.partner", "property_product_pricelist", base.id,
                                   company_id=cls.env.company.id)
