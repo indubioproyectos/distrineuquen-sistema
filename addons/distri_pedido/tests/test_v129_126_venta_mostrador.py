@@ -138,3 +138,26 @@ class TestV129126VentaMostrador(t101.V129101Case):
         self.assertEqual(self._on_route(venta).route_id, route)
         self._run()
         self.assertEqual(self._on_route(venta).route_id, route, "the rule never moves it")
+
+    def test_the_zone_button_skips_a_counter_sale(self):
+        """19.0.1.129.127: «Asignar pedidos armados de las zonas»
+        (action_assign_orders) does not take a counter sale either; a packed
+        order of the same zone is taken, and the counter sale is still in
+        «Por asignar» and may be dragged onto the route by hand."""
+        self.env["ir.config_parameter"].sudo().set_param(pre.PARAM_ON, "0")
+        venta = self._counter_sale()
+        normal = self._a_armar()
+        zone = venta._distri_route_zone()
+        self.assertTrue(zone, "the customer has a zone")
+        self.assertEqual(normal._distri_route_zone(), zone)
+        self.assertFalse(self._on_route(venta) | self._on_route(normal))
+        Route = self.env["distri.route"].with_user(self.admin)
+        route = Route.planning_create(today_ar(), "1", self.repartidor)
+        route.sudo().zone_ids = zone
+        route.with_user(self.admin).action_assign_orders()
+        self.assertEqual(self._on_route(normal).route_id, route, "a packed order is taken")
+        self.assertFalse(self._on_route(venta), "the counter sale is not taken")
+        free, _held = self.env["distri.route"]._planning_depot_orders()
+        self.assertIn(venta, free, "it is still in «Por asignar»")
+        Route.planning_move(venta.with_user(self.admin), route, None)
+        self.assertEqual(self._on_route(venta).route_id, route, "moved by hand")

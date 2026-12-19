@@ -3267,3 +3267,8 @@ database, production also needs CONFIRMO=1, a filled «Detalle» is never
 overwritten. «Cuentas» shows it under «Historia del sistema anterior»,  
 line breaks kept, only when there is one; «Cuenta corriente ›  
 Movimientos» has it as an optional column.
+«Asignar pedidos armados de las zonas» (`distri.route.action_assign_orders`,
+also the planning board's and the Rutas app's button) no longer takes a
+«Venta en mostrador» (`distri_venta_mostrador`, 129.126); it stays in «Por
+asignar» and can still be dragged onto a route by hand. Test:
+test_v129_126_venta_mostrador.test_the_zone_button_skips_a_counter_sale.

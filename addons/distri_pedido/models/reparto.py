@@ -407,9 +407,12 @@ class DistriRoute(models.Model):
             # an order the dispatcher left at the depot does not come back
             # on its own (despacho.py: «Deshacer» puts it back)
             left = route.left_order_ids.order_id
+            # a «Venta en mostrador» waits at the depot (19.0.1.129.127): never
+            # taken in bulk; «Por asignar» still lists it (the shared
+            # _free_orders_domain) and the dispatcher may drag it by hand
             orders = orders.filtered(
                 lambda o: o._distri_route_zone() in route.zone_ids and route._order_is_free(o)
-                and o not in left)
+                and o not in left and not o.distri_venta_mostrador)
             route._add_orders(orders)
         return True
 
