@@ -32,6 +32,15 @@ picks the parcel up at the terminal of their town with the guide number.
   It moves no money: the payment is registered as usual («Cobrar») when the
   money arrives. Not lost history: «pago en destino» was only ever a note
   in some customers' names, never a field (git log -S).
+- 19.0.1.129.128 (owner): one parcel can leave with several carrier guides
+  (distri.parcel.guide, one photo and number each; «Agregar otra guía» in
+  the app). The parcel's own photo and number stay as a copy of guide 1, so
+  every older reader keeps working; the WhatsApp text, the order's message
+  and the customer's page list every number. One total shipping cost per
+  parcel. And «El envío lo paga el cliente en destino»: the driver alone
+  marks it at the terminal (no cost, no expense, a note on the order for
+  administración). Not to be confused with «Pago en destino» above, which
+  is the goods.
 """
 import base64
 import re
@@ -405,30 +414,62 @@ class DistriParcel(models.Model):
     notified_by_id = fields.Many2one("res.users", string="Avisó", readonly=True)
     message_text = fields.Text(string="Mensaje para el cliente", compute="_compute_message_text")
     whatsapp_url = fields.Char(string="WhatsApp", compute="_compute_message_text")
+    # 19.0.1.129.128: every guide of the parcel (guide 1 = photo/guide_number above)
+    guide_ids = fields.One2many("distri.parcel.guide", "parcel_id", string="Guías")
+    guide_count = fields.Integer(string="Guías", compute="_compute_guide_numbers")
+    guide_numbers = fields.Char(string="N° de guías", compute="_compute_guide_numbers")
+    payer_by_driver = fields.Boolean(
+        string="Pago en destino marcado por el repartidor", readonly=True,
+        help="El repartidor marcó en la terminal que el envío lo paga el cliente en destino.")
 
     _stop_unique = models.Constraint("unique(stop_id)", "La visita ya tiene su encomienda.")
 
-    @api.depends("guide_number", "guide_number_read", "ocr_state")
+    @api.depends("guide_number", "guide_number_read", "ocr_state", "guide_ids.guide_review")
     def _compute_guide_review(self):
         for parcel in self:
-            typed = normalize_guide(parcel.guide_number)
-            read = normalize_guide(parcel.guide_number_read)
-            parcel.guide_review = (not typed) or (
-                parcel.ocr_state == "done" and bool(read) and read != typed)
+            parcel.guide_review = _review(parcel) or any(parcel.guide_ids.mapped("guide_review"))
+
+    @api.depends("guide_number", "guide_ids.guide_number")
+    def _compute_guide_numbers(self):
+        for parcel in self:
+            parcel.guide_count = len(parcel.guide_ids) or 1
+            numbers = parcel.guide_ids.mapped("guide_number") if parcel.guide_ids \
+                else [parcel.guide_number]
+            parcel.guide_numbers = ", ".join(n for n in numbers if n)
+
+    def _guide_numbers_text(self):
+        """«Guía N° 123», or «Guías N° 123, 456» with several guides; a
+        guide without a number is «(ver la foto)»."""
+        self.ensure_one()
+        numbers = [g.guide_number or "(ver la foto)" for g in self.guide_ids] or [
+            self.guide_number or "(ver la foto)"]
+        return "%s N° %s" % ("Guías" if len(numbers) > 1 else "Guía", ", ".join(numbers))
+
+    def write(self, vals):
+        """The number typed on the parcel is guide 1's number too."""
+        result = super().write(vals)
+        if "guide_number" in vals and not self.env.context.get("distri_guide_sync"):
+            for parcel in self:
+                first = parcel.guide_ids[:1]
+                if first and first.guide_number != parcel.guide_number:
+                    first.with_context(distri_guide_sync=True).write(
+                        {"guide_number": parcel.guide_number})
+        return result
 
     @api.depends("guide_number", "carrier_id", "town", "payer", "remito", "partner_id",
-                 "recipient", "cod_amount")
+                 "recipient", "cod_amount", "guide_ids.guide_number")
     def _compute_message_text(self):
         for parcel in self:
             name = parcel.partner_id._distri_app_name() if parcel.partner_id else ""
             payer = ("Envío pago." if parcel.payer == "distri"
                      else "Envío a pagar en destino.")
+            several = len(parcel.guide_ids) > 1
             parcel.message_text = (
-                "Hola %s, tu pedido %s salió hoy por %s. Guía N° %s. Lo retirás en la terminal "
-                "de %s con esta guía. %s" % (
+                "Hola %s, tu pedido %s salió hoy por %s. %s. Lo retirás en la terminal "
+                "de %s con %s. %s" % (
                     name, parcel.remito or parcel.order_id.name,
-                    parcel.carrier_id.name or "encomienda",
-                    parcel.guide_number or "(ver la foto)", parcel.town or "tu ciudad", payer))
+                    parcel.carrier_id.name or "encomienda", parcel._guide_numbers_text(),
+                    parcel.town or "tu ciudad", "estas guías" if several else "esta guía", payer))
             if parcel.recipient:
                 parcel.message_text += " Retira: %s." % parcel.recipient
             if parcel.cod_amount:
@@ -497,10 +538,18 @@ class DistriParcel(models.Model):
     # ------------------------------------------------------------ from the phone
 
     @api.model
-    def _distri_record(self, stop, values, photo, captured):
-        """Creates or updates the parcel of a stop (reparto_sync.py)."""
+    def _distri_record(self, stop, values, photo, captured, guides=None):
+        """Creates or updates the parcel of a stop (reparto_sync.py).
+
+        `guides`: [{"uuid", "guide_number", "photo" (base64 or None)}] in the
+        app's order (19.0.1.129.128); None is the old single-guide payload
+        (`photo` and values["guide_number"]), which only touches guide 1."""
         parcel = self.sudo().search([("stop_id", "=", stop.id)], limit=1)
         order = stop.order_id.sudo()
+        legacy = guides is None
+        if legacy:
+            guides = [{"uuid": False, "guide_number": values.get("guide_number") or False,
+                       "photo": photo or None}]
         vals = {
             "town": order._distri_parcel_town(),
             "recipient": order.distri_encomienda_retira or False,
@@ -508,36 +557,105 @@ class DistriParcel(models.Model):
             "carrier_id": order.distri_carrier_id.id,
             "payer": order.distri_envio_paga or "distri",
             "cod_amount": order._distri_pago_destino_importe(),
-            "guide_number": values.get("guide_number") or False,
             "cost": values.get("cost") or 0.0,
             "packages": values.get("packages") or order.distri_bultos,
             "comment": values.get("comment") or False,
             "dispatched_at": captured,
             "received_at": fields.Datetime.now(),
         }
+        if "payer_by_driver" in values:
+            vals["payer_by_driver"] = bool(values["payer_by_driver"])
         if not vals["cod_amount"]:
             if not parcel or parcel.cod_state == "pending":
                 vals["cod_state"] = False
         elif not parcel or not parcel.cod_state:
             vals["cod_state"] = "pending"
-        new_photo = photo and (not parcel or parcel.photo != photo)
-        if new_photo:
-            vals.update(photo=photo, ocr_state="pending", guide_number_read=False, ocr_text=False)
         if parcel:
-            parcel.write(vals)
+            parcel.with_context(distri_guide_sync=True).write(vals)
         else:
-            parcel = self.sudo().create(dict(vals, stop_id=stop.id))
-        if new_photo:
-            parcel._attach_photo()
+            parcel = self.sudo().with_context(distri_guide_sync=True).create(
+                dict(vals, stop_id=stop.id))
+        parcel._sync_guides(guides, keep_others=legacy)
         parcel._sync_expense()
         if not parcel.message_ids.filtered(lambda m: m.body and "Encomienda despachada" in m.body):
             parcel._notify_dispatch()
         return parcel
 
-    def _attach_photo(self):
-        """The guide photo as an attachment of the order and of the route:
-        the receipt that the customer needs never lives only in the phone."""
+    def _plan_guides(self, guides):
+        """Pairs (entry, existing guide or an empty record) for the guides
+        the phone sent: by the guide's id, else by its place in the list
+        among the guides the phone could not know by id (made by an older
+        page, or guide 1 of the migration)."""
+        lines = self.guide_ids if self else self.env["distri.parcel.guide"]
+        by_uuid = {g.uuid: g for g in lines if g.uuid}
+        claimed = self.env["distri.parcel.guide"]
+        plan = []
+        for entry in guides:
+            line = by_uuid.get(entry.get("uuid")) if entry.get("uuid") else None
+            plan.append([entry, line or None])
+            if line:
+                claimed |= line
+        free = list(lines - claimed)
+        for pair in plan:
+            if pair[1] is not None:
+                continue
+            # the old single-photo payload has no id: it is guide 1
+            pick = next((g for g in free if not pair[0].get("uuid") or not g.uuid
+                         or g.uuid.startswith("parcel-")), None)
+            if pick:
+                free.remove(pick)
+            pair[1] = pick or self.env["distri.parcel.guide"]
+        return plan
+
+    def _sync_guides(self, guides, keep_others=False):
+        """Writes the guides the phone sent and copies guide 1 on the parcel."""
         self.ensure_one()
+        Guide = self.env["distri.parcel.guide"].sudo().with_context(distri_guide_sync=True)
+        kept = Guide
+        for position, (entry, line) in enumerate(self._plan_guides(guides), start=1):
+            vals = {"sequence": position, "guide_number": entry.get("guide_number") or False}
+            if entry.get("uuid"):
+                vals["uuid"] = entry["uuid"]
+            new_photo = entry.get("photo") and (not line or line.photo != entry["photo"])
+            if new_photo:
+                vals.update(photo=entry["photo"], ocr_state="pending", guide_number_read=False,
+                            ocr_text=False)
+            if line:
+                line = line.with_context(distri_guide_sync=True)
+                line.write(vals)
+            else:
+                line = Guide.create(dict(vals, parcel_id=self.id))
+            if new_photo:
+                line._attach_photo()
+            kept |= line
+        if not keep_others:
+            (self.guide_ids - kept).sudo().unlink()
+        self._mirror_first_guide()
+
+    def _mirror_first_guide(self):
+        """Guide 1 on the parcel's own fields (photo, number, OCR, files)."""
+        self.invalidate_recordset(["guide_ids"])
+        for parcel in self:
+            first = parcel.guide_ids[:1]
+            if not first:
+                continue
+            vals = {}
+            for name in ("guide_number", "guide_number_read", "ocr_state", "ocr_text",
+                         "order_attachment_id", "route_attachment_id"):
+                if parcel[name] != first[name]:
+                    vals[name] = first[name].id if name.endswith("_id") else first[name]
+            if parcel.photo != first.photo:
+                vals["photo"] = first.photo
+            if vals:
+                parcel.with_context(distri_guide_sync=True).write(vals)
+
+    def _attach_photo(self):
+        """Older parcels without guide lines: guide 1 is the parcel itself."""
+        self.ensure_one()
+        if self.guide_ids:
+            self.guide_ids._attach_photo()
+            self._mirror_first_guide()
+            return
         Attachment = self.env["ir.attachment"].sudo()
         name = "Guía %s %s.jpg" % (self.order_id.name, self.guide_number or "")
         datas = self.photo
@@ -562,7 +680,8 @@ class DistriParcel(models.Model):
         expense = self.expense_id
         if self.payer == "distri" and self.cost > 0:
             vals = {"kind": "parcel", "amount": self.cost, "photo": self.photo,
-                    "comment": "Envío %s · guía %s" % (self.order_id.name, self.guide_number or "-"),
+                    "comment": "Envío %s · guía %s" % (self.order_id.name,
+                                                        self.guide_numbers or "-"),
                     "captured_at": self.dispatched_at, "state": "reported"}
             if expense:
                 if expense.amount != self.cost or expense.photo != self.photo:
@@ -586,17 +705,17 @@ class DistriParcel(models.Model):
         link = ('<a href="%s" target="_blank">Abrir WhatsApp con el mensaje</a>' % url
                 if url else "El cliente no tiene WhatsApp cargado.")
         body = (
-            "<p><b>Encomienda despachada</b> por %s: %s · Guía N° %s · %s · %s bultos.</p>"
+            "<p><b>Encomienda despachada</b> por %s: %s · %s · %s · %s bultos.</p>"
             "<p>Mensaje para el cliente:<br/><i>%s</i></p><p>%s. Después tocá «Marcar avisado» "
             "en Reparto › Encomiendas despachadas, o «Avisar encomienda» en el pedido.</p>" % (
-                self.driver_id.name, self.carrier_id.name or "-", self.guide_number or "(ver la foto)",
+                self.driver_id.name, self.carrier_id.name or "-", _html(self._guide_numbers_text()),
                 PAYER_LABELS.get(self.payer, ""), self.packages, _html(self.message_text), link))
         admin = self.env.ref("distri_pedido.grupo_administracion", raise_if_not_found=False)
         users = self.env["res.users"].sudo().search([
             ("all_group_ids", "in", admin.ids), ("share", "=", False)]) if admin else \
             self.env["res.users"]
         users = (users | order.user_id).filtered(lambda u: u.active and not u.share)
-        attachments = self.order_attachment_id.ids
+        attachments = (self.guide_ids.order_attachment_id or self.order_attachment_id).ids
         order.sudo().message_post(
             body=_markup(body), message_type="comment", subtype_xmlid="mail.mt_comment",
             partner_ids=users.partner_id.ids, attachment_ids=attachments)
@@ -611,7 +730,11 @@ class DistriParcel(models.Model):
 
     def _distri_read_guide(self):
         from .ocr_comprobante import ocr_image
-        for parcel in self.sudo().filtered(lambda p: p.ocr_state == "pending"):
+        with_guides = self.sudo().filtered("guide_ids")
+        for parcel in with_guides:
+            parcel.guide_ids.filtered(lambda g: g.ocr_state == "pending")._distri_read_guide()
+            parcel._mirror_first_guide()
+        for parcel in (self.sudo() - with_guides).filtered(lambda p: p.ocr_state == "pending"):
             text, _confidence = ocr_image(base64.b64decode(parcel.photo)) if parcel.photo else ("", 0)
             number = read_guide_number(text)
             vals = {"ocr_state": "done", "ocr_text": (text or "")[:20000],
@@ -619,6 +742,97 @@ class DistriParcel(models.Model):
             if number and not parcel.guide_number:
                 vals["guide_number"] = number
             parcel.write(vals)
+
+
+class DistriParcelGuide(models.Model):
+    """19.0.1.129.128: one carrier guide of a parcel (a parcel can leave
+    with several). Guide 1 is copied on the parcel's own fields."""
+
+    _name = "distri.parcel.guide"
+    _description = "Guía de encomienda"
+    _order = "parcel_id, sequence, id"
+    _rec_name = "guide_number"
+
+    parcel_id = fields.Many2one("distri.parcel", string="Encomienda", required=True,
+                                ondelete="cascade", index=True, readonly=True)
+    sequence = fields.Integer(default=1, readonly=True)
+    # the phone's id of the guide: a resend without the photo finds it
+    uuid = fields.Char(readonly=True, copy=False, index=True)
+    order_id = fields.Many2one(related="parcel_id.order_id", string="Pedido")
+    route_id = fields.Many2one(related="parcel_id.route_id", string="Ruta")
+    guide_number = fields.Char(string="N° de guía")
+    guide_number_read = fields.Char(string="N° leído en la foto", readonly=True)
+    guide_review = fields.Boolean(string="Revisar guía", compute="_compute_guide_review",
+                                  store=True)
+    ocr_state = fields.Selection([("pending", "Leyendo la foto"), ("done", "Leída")],
+                                 string="Lectura", default="pending", readonly=True)
+    ocr_text = fields.Text(string="Texto leído", readonly=True)
+    photo = fields.Image(string="Foto de la guía", max_width=2000, max_height=2000,
+                         attachment=True, readonly=True)
+    order_attachment_id = fields.Many2one("ir.attachment", string="Foto en el pedido",
+                                          readonly=True)
+    route_attachment_id = fields.Many2one("ir.attachment", string="Foto en la ruta",
+                                          readonly=True)
+
+    @api.depends("guide_number", "guide_number_read", "ocr_state")
+    def _compute_guide_review(self):
+        for guide in self:
+            guide.guide_review = _review(guide)
+
+    def write(self, vals):
+        """A number typed on guide 1 is the parcel's number too."""
+        result = super().write(vals)
+        if "guide_number" in vals and not self.env.context.get("distri_guide_sync"):
+            self.parcel_id.sudo()._mirror_first_guide()
+        return result
+
+    def unlink(self):
+        parcels = self.parcel_id.sudo()
+        files = (self.order_attachment_id | self.route_attachment_id).sudo()
+        result = super().unlink()
+        files.exists().unlink()
+        parcels.exists()._mirror_first_guide()
+        return result
+
+    def _attach_photo(self):
+        """The guide photo as an attachment of the order and of the route:
+        the receipt that the customer needs never lives only in the phone."""
+        Attachment = self.env["ir.attachment"].sudo()
+        for guide in self.sudo():
+            parcel = guide.parcel_id
+            name = "Guía %s %s.jpg" % (parcel.order_id.name, guide.guide_number or guide.sequence)
+            vals = {}
+            for field, model, res_id in (
+                    ("order_attachment_id", "sale.order", parcel.order_id.id),
+                    ("route_attachment_id", "distri.route", parcel.route_id.id)):
+                att = guide[field]
+                if att:
+                    att.write({"datas": guide.photo, "name": name})
+                else:
+                    vals[field] = Attachment.create({
+                        "name": name, "datas": guide.photo, "res_model": model,
+                        "res_id": res_id, "mimetype": "image/jpeg"}).id
+            if vals:
+                guide.with_context(distri_guide_sync=True).write(vals)
+
+    def _distri_read_guide(self):
+        from .ocr_comprobante import ocr_image
+        for guide in self.sudo().filtered(lambda g: g.ocr_state == "pending"):
+            text, _confidence = ocr_image(base64.b64decode(guide.photo)) if guide.photo else ("", 0)
+            number = read_guide_number(text)
+            vals = {"ocr_state": "done", "ocr_text": (text or "")[:20000],
+                    "guide_number_read": number or False}
+            if number and not guide.guide_number:
+                vals["guide_number"] = number
+            guide.with_context(distri_guide_sync=True).write(vals)
+        self.parcel_id.sudo()._mirror_first_guide()
+
+
+def _review(record):
+    """No number typed, or the photo reads another number."""
+    typed = normalize_guide(record.guide_number)
+    read = normalize_guide(record.guide_number_read)
+    return (not typed) or (record.ocr_state == "done" and bool(read) and read != typed)
 
 
 ACTIVITY_SUMMARY = "Avisar al cliente: encomienda despachada"

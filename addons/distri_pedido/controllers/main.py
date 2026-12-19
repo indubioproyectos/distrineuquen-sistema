@@ -1039,13 +1039,18 @@ class TomaDePedidos(http.Controller):
                      else "Envío a pagar en destino"),
         }
         if parcel:
+            # 19.0.1.129.128: every guide, each one downloadable
+            guias = parcel.guide_ids or parcel
             datos.update({
                 "transportista": parcel.carrier_id.name or "",
-                "guia": parcel.guide_number or "",
+                "guia": parcel.guide_numbers or "",
+                "varias": len(guias) > 1,
+                "guias": [{"n": n, "numero": g.guide_number or "", "descarga": bool(g.photo)}
+                          for n, g in enumerate(guias, start=1)],
                 "fecha": self._hora_local(parcel.dispatched_at)[:10],
                 "paga": ("Envío pago" if parcel.payer == "distri"
                          else "Envío a pagar en destino"),
-                "descarga": bool(parcel.photo),
+                "descarga": any(bool(g.photo) for g in guias),
             })
         return datos
 
@@ -1623,17 +1628,24 @@ class TomaDePedidos(http.Controller):
                 website=True, sitemap=False)
     def guia(self, token, **kw):
         """«Descargar comprobante de guía»: the photo of the carrier's guide,
-        only with the order's own link and only once it was dispatched."""
+        only with the order's own link and only once it was dispatched.
+        19.0.1.129.128: ?n=2 is the parcel's second guide (default the first)."""
         pedido = self._por_token(token) if token else None
         if not pedido or not token:
             return request.not_found()
         parcel = pedido.sudo().distri_parcel_ids[-1:]
-        if not parcel or not parcel.photo:
+        try:
+            n = int(kw.get("n") or 1)
+        except (TypeError, ValueError):
             return request.not_found()
+        guias = parcel.guide_ids or parcel
+        if not parcel or not 1 <= n <= len(guias) or not guias[n - 1].photo:
+            return request.not_found()
+        guia = guias[n - 1]
         import base64
-        data = base64.b64decode(parcel.photo)
+        data = base64.b64decode(guia.photo)
         mimetype = "image/png" if data.startswith(b"\x89PNG") else "image/jpeg"
-        nombre = "guia-%s-%s.%s" % (pedido.name, parcel.guide_number or "encomienda",
+        nombre = "guia-%s-%s.%s" % (pedido.name, guia.guide_number or "encomienda-%s" % n,
                                     "png" if mimetype == "image/png" else "jpg")
         return request.make_response(data, headers=[
             ("Content-Type", mimetype),

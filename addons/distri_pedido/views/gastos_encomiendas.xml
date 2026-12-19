@@ -166,7 +166,7 @@
             <field name="order_id"/>
             <field name="partner_id"/>
             <field name="carrier_id"/>
-            <field name="guide_number"/>
+            <field name="guide_numbers"/>
             <field name="payer"/>
             <field name="cost"/>
             <field name="notified" widget="boolean"/>
@@ -193,8 +193,10 @@
         <field name="recipient" optional="show"/>
         <field name="town"/>
         <field name="carrier_id"/>
-        <field name="guide_number"/>
+        <field name="guide_numbers"/>
+        <field name="guide_count" optional="hide"/>
         <field name="payer"/>
+        <field name="payer_by_driver" optional="hide"/>
         <field name="cost" optional="show"/>
         <field name="cod_amount" optional="show" invisible="not cod_state"/>
         <field name="cod_state" optional="show" widget="badge"
@@ -244,6 +246,7 @@
               <field name="town"/>
               <field name="carrier_id" options="{'no_create': True}"/>
               <field name="payer"/>
+              <field name="payer_by_driver" invisible="not payer_by_driver"/>
               <field name="cost"/>
               <field name="packages"/>
               <field name="cod_amount" invisible="not cod_state"/>
@@ -263,12 +266,25 @@
               <field name="notified_by_id" invisible="not notified"/>
               <field name="comment" invisible="not comment"/>
               <field name="guide_review" invisible="1"/>
+              <field name="guide_count" invisible="1"/>
               <field name="currency_id" invisible="1"/>
             </group>
           </group>
           <group string="Mensaje para el cliente">
             <field name="message_text" nolabel="1" colspan="2"/>
             <field name="whatsapp_url" widget="url" invisible="not whatsapp_url"/>
+          </group>
+          <!-- 19.0.1.129.128: several guides; guide 1 is the one above -->
+          <group string="Guías" invisible="guide_count &lt; 2">
+            <field name="guide_ids" nolabel="1" colspan="2">
+              <list create="0" delete="0" editable="bottom" decoration-danger="guide_review">
+                <field name="sequence" string="#" readonly="1"/>
+                <field name="photo" widget="image" options="{'size': [56, 56]}" string="Foto"/>
+                <field name="guide_number"/>
+                <field name="guide_number_read"/>
+                <field name="guide_review" column_invisible="1"/>
+              </list>
+            </field>
           </group>
           <field name="photo" widget="image" options="{'size': [0, 900]}" nolabel="1"/>
         </sheet>
@@ -282,7 +298,7 @@
     <field name="model">distri.parcel</field>
     <field name="arch" type="xml">
       <search>
-        <field name="guide_number"/>
+        <field name="guide_number" filter_domain="['|', ('guide_number', 'ilike', self), ('guide_ids.guide_number', 'ilike', self)]"/>
         <field name="order_id"/>
         <field name="partner_id"/>
         <field name="carrier_id"/>
@@ -429,7 +445,7 @@
             <field name="photo" widget="image" options="{'size': [56, 56]}" string="Guía"/>
             <field name="dispatched_at"/>
             <field name="carrier_id"/>
-            <field name="guide_number"/>
+            <field name="guide_numbers"/>
             <field name="payer"/>
             <field name="cod_state"/>
             <field name="notified" widget="boolean"/>

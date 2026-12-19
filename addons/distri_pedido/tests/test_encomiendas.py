@@ -176,6 +176,8 @@ class TestEncomiendas(EncomiendaMixin, AccountTestInvoicingCommon):
         route = self._route(order)
         self._dispatch(route, route.stop_ids)
         route.stop_ids.parcel_id.sudo().photo = False
+        # 19.0.1.129.128: and no photo in any of its guides
+        route.stop_ids.parcel_id.guide_ids.sudo().photo = False
         res = self._sync([self._event(route, "close", {})])
         self.assertEqual(res[0]["status"], "error")
         self.assertIn("Falta la foto de la guía", res[0]["error"])

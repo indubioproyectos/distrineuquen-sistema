@@ -47,6 +47,9 @@ NOT_DEPARTED = ("La ruta todavía no salió a repartir: cargá los pedidos y toc
 
 UUID_RE = re.compile(r"^[0-9a-fA-F-]{16,64}$")
 MAX_EVENTS = 200
+# 19.0.1.129.128: guides of one parcel, and the phone's id of each
+MAX_GUIDES = 10
+GUIDE_UUID_RE = re.compile(r"^[0-9A-Za-z-]{1,64}$")
 MAX_CASH = 1e9
 # 19.0.1.115.0: a visit never collects more than this many times the order
 # plus the previous debt, above this floor (_check_visit_amounts)
@@ -311,8 +314,10 @@ class DistriSyncEvent(models.Model):
         if no_reason:
             raise UserError("Falta el motivo de %s." % ", ".join(no_reason.order_id.mapped("name")))
         # parcel receipts must never get lost: no close without the guide photo
+        # (19.0.1.129.128: at least one of its guides)
         no_guide = route.stop_ids.filtered(
-            lambda s: s.state == "dispatched" and not (s.parcel_id and s.parcel_id.photo))
+            lambda s: s.state == "dispatched" and not (s.parcel_id and (
+                s.parcel_id.photo or any(s.parcel_id.guide_ids.mapped("photo")))))
         if no_guide:
             raise UserError("Falta la foto de la guía de %s." % ", ".join(
                 no_guide.order_id.mapped("name")))
@@ -431,13 +436,20 @@ class DistriSyncEvent(models.Model):
             return False
         if payload.get("outcome") != "dispatched":
             raise UserError("Falta indicar si se despachó.")
-        from .gasto import decode_photo
-        photo = payload.get("photo")
-        if photo:
-            photo = decode_photo(photo)
-        elif not stop.parcel_id.photo:
-            raise UserError("Falta la foto de la guía.")
-        payer = stop.order_id.distri_envio_paga or "distri"
+        # stop.parcel_id is computed without dependencies: read once here and
+        # forgotten after the dispatch so the parcel it creates is seen
+        parcel = self.env["distri.parcel"].sudo().search([("stop_id", "=", stop.id)], limit=1)
+        photo, guides = self._parcel_guides(parcel, payload)
+        order = stop.order_id.sudo()
+        # 19.0.1.129.128: «El envío lo paga el cliente en destino», marked by
+        # the driver alone at the terminal (an older page never sends it)
+        marked = parcel.payer_by_driver
+        by_driver = bool(payload.get("customer_pays")) if "customer_pays" in payload else marked
+        payer = order.distri_envio_paga or "distri"
+        if by_driver:
+            payer = "customer"
+        elif marked:
+            payer = "distri"
         cost = _number(payload.get("cost"))
         if payer == "distri" and cost <= 0:
             raise UserError("Poné cuánto pagaste el envío.")
@@ -451,13 +463,67 @@ class DistriSyncEvent(models.Model):
             raise UserError("Poné cuántos bultos despachaste.")
         stop.write(dict(common, state="dispatched", delivery_state="dispatched",
                         not_delivered_reason=False))
+        if by_driver != marked:
+            self._parcel_payer_by_driver(user, order, by_driver)
         self.env["distri.parcel"]._distri_record(stop, {
             "guide_number": _text(payload.get("guide_number"), 40),
             "cost": cost, "packages": packages,
             "comment": _text(payload.get("comment"), 250),
-        }, photo, captured)
+            "payer_by_driver": by_driver,
+        }, photo, captured, guides=guides)
+        stop.invalidate_recordset(["parcel_id"])
         self.env["distri.route.expense"]._trigger_read()
         return False
+
+    def _parcel_guides(self, parcel, payload):
+        """(photo, guides) of a dispatch: the list «guides» of 19.0.1.129.128
+        ([{uuid, guide_number, photo}], the photo only when new), or the old
+        single «photo» (guides None). Every guide needs its photo, sent now or
+        already on the server."""
+        from .gasto import decode_photo
+        raw = payload.get("guides")
+        if not isinstance(raw, list):
+            photo = payload.get("photo")
+            if photo:
+                return decode_photo(photo), None
+            if not parcel.photo:
+                raise UserError("Falta la foto de la guía.")
+            return None, None
+        if not raw:
+            raise UserError("Falta la foto de la guía.")
+        if len(raw) > MAX_GUIDES:
+            raise UserError("Son demasiadas guías (máximo %s)." % MAX_GUIDES)
+        guides = []
+        for item in raw:
+            if not isinstance(item, dict):
+                raise UserError("Guía inválida.")
+            guide_uuid = str(item.get("uuid") or "")
+            guides.append({
+                "uuid": guide_uuid if GUIDE_UUID_RE.match(guide_uuid) else False,
+                "guide_number": _text(item.get("guide_number"), 40) or False,
+                "photo": decode_photo(item["photo"]) if item.get("photo") else None,
+            })
+        missing = [str(n) for n, (entry, line) in enumerate(
+            parcel._plan_guides(guides), start=1) if not entry["photo"] and not line.photo]
+        if missing:
+            raise UserError("Falta la foto de la guía." if len(guides) == 1
+                            else "Falta la foto de la guía %s." % ", ".join(missing))
+        return None, guides
+
+    def _parcel_payer_by_driver(self, user, order, by_driver):
+        """The driver marked (or unmarked) that the customer pays the
+        shipping at destination: the order follows, without administración's
+        approval, and administración reads why in the order's chatter."""
+        if by_driver:
+            if order.distri_envio_paga != "customer":
+                order.write({"distri_envio_paga": "customer"})
+            body = "El repartidor %s marcó que el envío lo paga el cliente en destino." % user.name
+        else:
+            if order.distri_envio_paga != "distri":
+                order.write({"distri_envio_paga": "distri"})
+            body = ("El repartidor %s desmarcó que el envío lo paga el cliente en destino: "
+                    "lo paga Distrineuquén." % user.name)
+        order.message_post(body=body, message_type="comment", subtype_xmlid="mail.mt_note")
 
     def _apply_visit(self, user, route, payload, captured):
         stop = self._stop_for(route, payload)
@@ -910,6 +976,11 @@ def _without_photo(payload):
     payload = dict(payload or {}) if isinstance(payload, dict) else {}
     if payload.get("photo"):
         payload["photo"] = "(foto de %s caracteres)" % len(str(payload["photo"]))
+    # 19.0.1.129.128: the guides of a parcel, one photo each
+    if isinstance(payload.get("guides"), list):
+        payload["guides"] = [
+            dict(g, photo="(foto de %s caracteres)" % len(str(g["photo"])))
+            if isinstance(g, dict) and g.get("photo") else g for g in payload["guides"]]
     # the coordinates live only in distri.route.gps, purged after the
     # retention period (reparto_gps.py); the log never keeps them
     if "gps" in payload:

@@ -296,6 +296,9 @@ class DistriRouteExpense(models.Model):
         self.search([("ocr_state", "=", "pending")], limit=limit)._distri_read_amount()
         self.env["distri.parcel"].search([("ocr_state", "=", "pending")],
                                          limit=limit)._distri_read_guide()
+        # 19.0.1.129.128: the parcel's other guides
+        self.env["distri.parcel.guide"].search([("ocr_state", "=", "pending")],
+                                               limit=limit)._distri_read_guide()
 
     @api.model
     def _trigger_read(self):

@@ -1238,6 +1238,8 @@ class DistriRouteStop(models.Model):
             # 19.0.1.129.73: «Pago en destino», for the driver to tell the carrier
             "cod": cod,
             "cod_label": "Pago en destino: cobrar %s" % _money(cod) if cod else "",
+            # 19.0.1.129.128: the driver marked «lo paga el cliente en destino»
+            "payer_by_driver": bool(self.parcel_id.payer_by_driver),
         }
 
     def _app_visit(self):
@@ -1254,6 +1256,10 @@ class DistriRouteStop(models.Model):
                 "cost": parcel.cost,
                 "packages": parcel.packages,
                 "has_photo": bool(parcel.photo),
+                # 19.0.1.129.128: every guide, and «lo paga el cliente en destino»
+                "guides": [{"uuid": g.uuid or "", "guide_number": g.guide_number or "",
+                            "has_photo": bool(g.photo)} for g in parcel.guide_ids],
+                "customer_pays": bool(parcel.payer_by_driver),
                 "comment": self.comment or "",
                 "synced": True,
             }

@@ -454,13 +454,15 @@
       reader.readAsDataURL(file);
     });
   }
-  function photoField(d, label) {
+  // i: the guide of a parcel (19.0.1.129.128), undefined elsewhere
+  function photoField(d, label, i) {
+    var idx = i === undefined ? "" : ' data-i="' + i + '"';
     if (d.thumb) {
       return '<div class="photo"><img src="' + d.thumb + '" alt="Foto"><label class="opt second">' +
-        'Sacar otra foto<input type="file" accept="image/*" capture="environment" data-f="photo" hidden></label></div>';
+        'Sacar otra foto<input type="file" accept="image/*" capture="environment" data-f="photo"' + idx + ' hidden></label></div>';
     }
     return '<label class="btn photo-btn">' + ICON_CAMERA + h(label) +
-      '<input type="file" accept="image/*" capture="environment" data-f="photo" hidden></label>';
+      '<input type="file" accept="image/*" capture="environment" data-f="photo"' + idx + ' hidden></label>';
   }
 
   function customerOf(stop) {
@@ -850,6 +852,14 @@
       v.synced = !error;
       v.error = error || null;
       if (!error && ev.type === "parcel" && ev.payload.photo) v.has_photo = true;
+      // 19.0.1.129.128: each guide sent with its photo now has it on the server
+      if (!error && ev.type === "parcel" && ev.payload.guides && v.guides) {
+        ev.payload.guides.forEach(function (g) {
+          if (!g.photo) return;
+          v.guides.forEach(function (x) { if (x.uuid === g.uuid) x.has_photo = true; });
+          v.has_photo = true;
+        });
+      }
     }
   }
 
@@ -1835,7 +1845,8 @@
   }
   function parcelDiscardedText(d) {
     var parts = [];
-    if ((d.guide_number || "").trim()) parts.push("número de guía");
+    var numbers = d.guides ? guidesText(d.guides) : (d.guide_number || "").trim();
+    if (numbers) parts.push(d.guides && d.guides.length > 1 ? "números de guía" : "número de guía");
     if (d.cost > 0) parts.push("costo del envío " + money(d.cost));
     return parts.join(", ");
   }
@@ -2398,24 +2409,55 @@
 
   // --- parcel stop: dispatched at the bus terminal
 
+  // 19.0.1.129.128: a parcel can leave with several guides, each with its
+  // photo and number. A draft or visit saved before has a single one.
+  var MAX_GUIDES = 10;
+  function newGuide() {
+    return { uuid: uuid(), guide_number: "", photo: null, thumb: null, has_photo: false };
+  }
+  function parcelGuides(d) {
+    if (!d.guides || !d.guides.length) {
+      d.guides = [{ uuid: uuid(), guide_number: d.guide_number || "", photo: d.photo || null,
+                    thumb: d.thumb || null, has_photo: !!d.has_photo }];
+    }
+    d.guides.forEach(function (g) { if (!g.uuid) g.uuid = uuid(); });
+    return d.guides;
+  }
+  function guidesText(guides) {
+    return guides.map(function (g) { return (g.guide_number || "").trim(); }).filter(Boolean).join(", ");
+  }
+
   function newParcelDraft(stop) {
     var kept = keptDraft(stop.id);
-    if (kept) { delete kept.restored; return kept; }
+    if (kept) { delete kept.restored; parcelGuides(kept); return kept; }
     var v = visitOf(stop);
     if (v) {
       var d = JSON.parse(JSON.stringify(v));
       // an edit before the photo reached the server keeps that photo
       var pending = S.outbox.filter(function (e) { return e.key === "visit:" + stop.id; })[0];
       d.photo = pending && pending.payload.photo || null;
+      parcelGuides(d).forEach(function (g) {
+        var sent = pending && (pending.payload.guides || []).filter(function (x) { return x.uuid === g.uuid; })[0];
+        g.photo = sent && sent.photo || g.photo || null;
+      });
+      if (d.customer_pays === undefined) d.customer_pays = !!(stop.parcel && stop.parcel.payer_by_driver);
       return d;
     }
     return { visit_uuid: uuid(), stop_id: stop.id, outcome: "dispatched", reason: "", guide_number: "",
-             cost: 0, packages: stop.parcels || 1, comment: "", photo: null, thumb: null, has_photo: false };
+             cost: 0, packages: stop.parcels || 1, comment: "", photo: null, thumb: null, has_photo: false,
+             guides: [newGuide()], customer_pays: !!(stop.parcel && stop.parcel.payer_by_driver) };
   }
+
+  // «El envío lo paga el cliente en destino» is offered when Distrineuquén
+  // pays, or when the driver already marked it (to undo it)
+  function canMarkCustomerPays(p) { return p.payer === "distri" || !!p.payer_by_driver; }
+  function parcelPays(p, d) { return canMarkCustomerPays(p) ? !d.customer_pays : p.payer === "distri"; }
 
   function viewParcel(stop) {
     if (!draft || draft.stop_id !== stop.id) draft = newParcelDraft(stop);
-    var d = draft, p = stop.parcel, pays = p.payer === "distri";
+    var d = draft, p = stop.parcel, pays = parcelPays(p, d), guides = parcelGuides(d);
+    var payerLabel = canMarkCustomerPays(p)
+      ? (pays ? "Envío pago por Distrineuquén" : "Envío a pagar por el cliente en destino") : p.payer_label;
     var out = '<div class="head"><a class="back" href="#visitas">‹ Visitas</a><h1>' + h(stop.name) + "</h1>" +
       '<div class="sub">' + h([p.remito || stop.order, (stop.parcels || 0) + (stop.parcels === 1 ? " bulto" : " bultos")]
         .join(" · ")) + "</div></div>" +
@@ -2424,7 +2466,7 @@
       '<div class="parcel-hero"><div class="k">Encomienda · Terminal de ómnibus</div>' +
       '<div class="dest">Destino: terminal de <b>' + h(p.town) + "</b></div>" +
       '<div class="carrier">Transportista: <b>' + h(p.carrier || "a elegir en la terminal") + "</b></div>" +
-      '<div class="payer-big ' + (pays ? "distri" : "customer") + '">' + h(p.payer_label) + "</div>" +
+      '<div class="payer-big ' + (pays ? "distri" : "customer") + '">' + h(payerLabel) + "</div>" +
       (p.cod ? '<div class="payer-big customer">' + h(p.cod_label) + "</div>" : "") +
       (p.recipient ? '<div class="recipient"><span>Retira en destino</span><b>' + h(p.recipient) + "</b>" +
         (p.dni ? "<b>DNI " + h(p.dni) + "</b>" : "") + "</div>" : "") +
@@ -2444,14 +2486,31 @@
       '<div class="label">Despachar encomienda</div><div class="card" style="gap:12px">' +
       '<div class="q">Foto de la guía o ticket del transportista <small>Obligatoria</small></div>' +
       '<div class="card warn photo-warn">La foto tiene que mostrar el número de guía' +
-      (pays ? " y el importe" : "") + ", legibles." + (pays ? " El ticket en papel se entrega en la rendición." : "") + "</div>" +
-      photoField(d, d.has_photo && !d.thumb ? "Foto enviada · Sacar otra" : "Sacar foto de la guía") +
-      '<label class="stack">Número de guía<input class="inp" data-f="guide" inputmode="text" autocomplete="off" value="' +
-      h(d.guide_number) + '" placeholder="Si no se lee en la foto"></label>';
+      (pays ? " y el importe" : "") + ", legibles." + (pays ? " El ticket en papel se entrega en la rendición." : "") + "</div>";
+    guides.forEach(function (g, i) {
+      if (guides.length > 1) {
+        out += '<div class="split"><b>Guía ' + (i + 1) + "</b>" +
+          '<button class="link red" data-a="guide-del" data-i="' + i + '">Quitar</button></div>';
+      }
+      out += photoField(g, g.has_photo && !g.thumb ? "Foto enviada · Sacar otra" : "Sacar foto de la guía", i) +
+        '<label class="stack">Número de guía<input class="inp" data-f="guide" data-i="' + i +
+        '" inputmode="text" autocomplete="off" value="' + h(g.guide_number) + '" placeholder="Si no se lee en la foto"></label>';
+    });
+    if (guides.length < MAX_GUIDES) {
+      out += '<button class="opt" data-a="guide-add">+ Agregar otra guía</button>';
+    }
+    if (canMarkCustomerPays(p)) {
+      out += '<button class="opt' + (d.customer_pays ? " on" : "") + '" data-a="parcel-cpays">' +
+        "El envío lo paga el cliente en destino</button>";
+    }
     if (pays) {
-      out += '<label class="field">Costo del envío<input class="inp money" data-f="pcost" inputmode="decimal" placeholder="$ 0" value="' +
+      out += '<label class="field">' + (guides.length > 1 ? "Costo total del envío" : "Costo del envío") +
+        '<input class="inp money" data-f="pcost" inputmode="decimal" placeholder="$ 0" value="' +
         (d.cost ? h(money(d.cost)) : "") + '"></label>' +
-        '<div class="small muted">Pagado con el efectivo del día: se descuenta del efectivo a rendir como gasto «Encomienda».</div>';
+        '<div class="small muted">Pagado con el efectivo del día: se descuenta del efectivo a rendir como gasto «Encomienda».' +
+        (guides.length > 1 ? " Un solo importe: la suma de todas las guías." : "") + "</div>";
+    } else if (d.customer_pays) {
+      out += '<div class="small muted">No se carga costo: lo paga el cliente al retirar. Administración queda avisada.</div>';
     }
     out += '<label class="field">Bultos despachados<input class="inp bultos" data-f="packages" inputmode="numeric" value="' +
       h(d.packages || "") + '"></label>' +
@@ -2470,10 +2529,19 @@
   }
 
   function storeParcel(stop, d, gps) {
+    var guides = d.outcome === "dispatched" ? parcelGuides(d) : [];
     var visit = {
       visit_uuid: d.visit_uuid, stop_id: stop.id, outcome: d.outcome, reason: d.reason || "",
-      guide_number: (d.guide_number || "").trim(), cost: d.cost || 0, packages: d.packages || 0,
-      comment: d.comment || "", thumb: d.thumb || null, has_photo: !!d.has_photo,
+      // guide_number: every number, for the lists of this phone
+      guide_number: guides.length ? guidesText(guides) : (d.guide_number || "").trim(),
+      cost: d.cost || 0, packages: d.packages || 0, comment: d.comment || "",
+      thumb: guides.length ? guides[0].thumb || null : d.thumb || null,
+      has_photo: guides.length ? guides.some(function (g) { return g.has_photo; }) : !!d.has_photo,
+      guides: guides.map(function (g) {
+        return { uuid: g.uuid, guide_number: (g.guide_number || "").trim(), thumb: g.thumb || null,
+                 has_photo: !!g.has_photo };
+      }),
+      customer_pays: !!d.customer_pays,
       saved_at: new Date().toISOString(), synced: false, error: null,
     };
     S.local.visits[stop.id] = visit;
@@ -2482,7 +2550,16 @@
       visit_uuid: visit.visit_uuid, stop_id: stop.id, outcome: visit.outcome, reason: visit.reason,
       guide_number: visit.guide_number, cost: visit.cost, packages: visit.packages, comment: visit.comment,
     };
-    if (d.photo) payload.photo = d.photo;
+    if (d.outcome === "dispatched") {
+      // 19.0.1.129.128: the list of guides (a photo only when it is new) and
+      // who pays the shipping when the driver can mark it
+      payload.guides = guides.map(function (g) {
+        var x = { uuid: g.uuid, guide_number: (g.guide_number || "").trim() };
+        if (g.photo) x.photo = g.photo;
+        return x;
+      });
+      if (stop.parcel && canMarkCustomerPays(stop.parcel)) payload.customer_pays = !!d.customer_pays;
+    } else if (d.photo) payload.photo = d.photo;
     if (gps !== undefined) payload.gps = gps;
     return saveLocal().then(function () { return enqueue("parcel", payload, "visit:" + stop.id); });
   }
@@ -3002,8 +3079,12 @@
       rerender();
     },
     "parcel-save": function (el, stop) {
-      var d = draft, pays = stop.parcel.payer === "distri";
-      if (!d.photo && !d.thumb && !d.has_photo) return toast("Sacá la foto de la guía.", true);
+      var d = draft, pays = parcelPays(stop.parcel, d), guides = parcelGuides(d);
+      var noPhoto = [];
+      guides.forEach(function (g, i) { if (!g.photo && !g.thumb && !g.has_photo) noPhoto.push(i + 1); });
+      if (noPhoto.length) {
+        return toast(guides.length > 1 ? "Sacá la foto de la guía " + noPhoto.join(", ") + "." : "Sacá la foto de la guía.", true);
+      }
       if (pays && isNaN(d.cost)) return toast("El costo no es un número.", true);
       if (pays && !(d.cost > 0)) return toast("Poné cuánto pagaste el envío.", true);
       if (!(parseInt(d.packages, 10) >= 1)) return toast("Poné cuántos bultos despachaste.", true);
@@ -3015,10 +3096,28 @@
         go("#visitas");
       });
     },
+    "guide-add": function () {
+      var guides = parcelGuides(draft);
+      if (guides.length < MAX_GUIDES) guides.push(newGuide());
+      rerender();
+    },
+    "guide-del": function (el) {
+      var guides = parcelGuides(draft), i = +el.getAttribute("data-i");
+      var drop = function () { guides.splice(i, 1); rerender(); };
+      if (guides.length < 2) return;
+      if (!guides[i].photo && !guides[i].thumb && !guides[i].has_photo && !(guides[i].guide_number || "").trim()) return drop();
+      askConfirm({ title: "Quitar la guía " + (i + 1), danger: true, ok: "Sí, quitarla",
+                   text: "Se borra la foto y el número de esa guía.", onOk: drop });
+    },
+    "parcel-cpays": function () {
+      draft.customer_pays = !draft.customer_pays;
+      if (draft.customer_pays) draft.cost = 0;
+      rerender();
+    },
     "parcel-nd-save": function (el, stop) {
       var d = draft, lost = parcelDiscardedText(d);
       var save = function () {
-        d.cost = 0; d.guide_number = "";
+        d.cost = 0; d.guide_number = ""; d.guides = null; d.customer_pays = false;
         withGps("close_visit", "guardar la visita", function (gps) {
           storeParcel(stop, d, gps).then(function () { toast("Guardado en el celular: no se despachó."); });
           go("#visitas");
@@ -3343,7 +3442,10 @@
     } else if (f === "tamount") {
       draft.transfer_amount = parseMoney(el.value);
     } else if (f === "pcost") draft.cost = parseMoney(el.value);
-    else if (f === "guide") draft.guide_number = el.value;
+    else if (f === "guide") {
+      if (el.getAttribute("data-i") !== null && draft.guides) draft.guides[+el.getAttribute("data-i")].guide_number = el.value;
+      else draft.guide_number = el.value;
+    }
     else if (f === "packages") draft.packages = el.value.replace(/\D/g, "");
     else if (f === "exp-amount") expDraft.amount = parseMoney(el.value);
     else if (f === "exp-comment") expDraft.comment = el.value;
@@ -3386,6 +3488,10 @@
     if (f === "exp-amount" && expDraft) el.value = expDraft.amount ? money(expDraft.amount) : "";
     if (f === "photo" && el.files && el.files[0]) {
       var target = location.hash.indexOf("#gasto") === 0 ? expDraft : draft;
+      // 19.0.1.129.128: the photo of one guide of the parcel
+      if (target === draft && draft && draft.guides && el.getAttribute("data-i") !== null) {
+        target = draft.guides[+el.getAttribute("data-i")];
+      }
       if (!target) return;
       toast("Preparando la foto…");
       readPhoto(el.files[0]).then(function (res) {

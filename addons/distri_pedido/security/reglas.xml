@@ -163,6 +163,25 @@
       <field name="domain_force">[(1, '=', 1)]</field>
     </record>
 
+    <!-- 19.0.1.129.128: the guides of a parcel follow the parcel -->
+    <record id="regla_parcel_guide_vendedor" model="ir.rule">
+      <field name="name">Vendedor: guías de las encomiendas de sus pedidos</field>
+      <field name="model_id" ref="model_distri_parcel_guide"/>
+      <field name="groups" eval="[(4, ref('grupo_vendedor'))]"/>
+      <field name="domain_force">['|', ('parcel_id.salesperson_id', '=', user.id), ('parcel_id.salesperson_id', '=', False)]</field>
+      <field name="perm_read" eval="True"/>
+      <field name="perm_write" eval="False"/>
+      <field name="perm_create" eval="False"/>
+      <field name="perm_unlink" eval="False"/>
+    </record>
+
+    <record id="regla_parcel_guide_todas" model="ir.rule">
+      <field name="name">Administración y gerencia: todas las guías</field>
+      <field name="model_id" ref="model_distri_parcel_guide"/>
+      <field name="groups" eval="[(4, ref('grupo_administracion'))]"/>
+      <field name="domain_force">[(1, '=', 1)]</field>
+    </record>
+
     <!-- El cliente ve el remito, nunca la factura (models/remito.py). Reglas
          globales que solo filtran a los usuarios externos (portal y visitante
          web): sin facturas ni notas de credito de cliente, ni sus apuntes.

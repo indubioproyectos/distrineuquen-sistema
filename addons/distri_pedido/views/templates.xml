@@ -1127,12 +1127,20 @@
       <t t-if="encomienda['despachada']">
         <p class="enc-t">Despachado por encomienda</p>
         <p class="enc-d" t-if="encomienda['transportista']">Transportista: <b t-esc="encomienda['transportista']"/></p>
-        <p class="enc-d">Guía N° <b t-esc="encomienda['guia'] or 'en el comprobante'"/>
+        <p class="enc-d"><t t-if="encomienda['varias']">Guías N° </t><t t-else="">Guía N° </t><b t-esc="encomienda['guia'] or 'en el comprobante'"/>
           <t t-if="encomienda['fecha']"> · <t t-esc="encomienda['fecha']"/></t></p>
         <p class="enc-d"><b t-esc="encomienda['paga']"/></p>
         <p class="enc-d">Lo retirás en la terminal de <t t-esc="encomienda['localidad']"/> con
           esta guía<t t-if="encomienda['retira']">. Retira: <t t-esc="encomienda['retira']"/></t>.</p>
-        <a class="btn" t-if="encomienda['descarga']" t-att-href="'/pedido/%s/guia' % token">Descargar comprobante de guía</a>
+        <t t-if="not encomienda['varias']">
+          <a class="btn" t-if="encomienda['descarga']" t-att-href="'/pedido/%s/guia' % token">Descargar comprobante de guía</a>
+        </t>
+        <t t-else="">
+          <!-- 19.0.1.129.128: one button per guide -->
+          <t t-foreach="encomienda['guias']" t-as="g">
+            <a class="btn" t-if="g['descarga']" t-att-href="'/pedido/%s/guia?n=%s' % (token, g['n'])">Descargar guía <t t-esc="g['n']"/><t t-if="g['numero']"> (N° <t t-esc="g['numero']"/>)</t></a>
+          </t>
+        </t>
       </t>
       <t t-else="">
         <p class="enc-t">Sale por encomienda</p>

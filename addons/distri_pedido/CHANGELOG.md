@@ -3272,3 +3272,36 @@ also the planning board's and the Rutas app's button) no longer takes a
 «Venta en mostrador» (`distri_venta_mostrador`, 129.126); it stays in «Por
 asignar» and can still be dragged onto a route by hand. Test:
 test_v129_126_venta_mostrador.test_the_zone_button_skips_a_counter_sale.
+
+## 19.0.1.129.128
+
+Parcels («encomiendas»), owner 19/12. **Several guides per parcel**: a
+parcel that leaves in more than one carrier ticket keeps every guide in
+`distri.parcel.guide` (`distri.parcel.guide_ids`: photo, number, OCR and its
+own attachments on the order and the route). Guide 1 is still copied on the
+parcel's own `photo` / `guide_number` / OCR fields / attachments, so every
+older reader keeps working; the WhatsApp text and the order's «Encomienda
+despachada» message say «Guías N° A, B» and attach every guide, the
+customer's page lists all numbers with one «Descargar guía N» button each
+(`/pedido/<token>/guia?n=N`, default 1), the expense comment lists them,
+the parcel form shows the guides and the search finds any number. The
+route closes with at least one guide photo. Driver app (app3.js):
+«+ Agregar otra guía» (photo and number each, «Quitar» from the second on,
+at most 10); the dispatch event sends `guides: [{uuid, guide_number,
+photo}]` (the photo only when new); the server matches by the guide's id,
+else by its place, drops the guides the phone no longer has, and still
+takes the old single `photo` payload (cached pages, offline queue), which
+only touches guide 1. **One total cost** per parcel when Distrineuquén
+pays: one «Encomienda» expense. **«El envío lo paga el cliente en
+destino»**: a switch on the dispatch screen when Distrineuquén pays (or
+when the driver marked it, to undo it). The driver decides alone: the
+order's «Paga el envío» goes to «Cliente en destino» through the dispatch
+(the admin-only toggle is not used), the parcel has cost 0 and
+`payer_by_driver`, no expense, and the order gets an internal note «El
+repartidor X marcó que el envío lo paga el cliente en destino» (unmarking
+posts the opposite and Distrineuquén pays again, cost mandatory). An older
+page never sends the switch and keeps the mark. The offline queue carries
+it inside the event. Not `distri_pago_destino` (the goods), untouched.
+migrations/19.0.1.129.128 creates guide 1 of every existing parcel from its
+own fields (attachments shared, idempotent). Tests:
+test_v129_128_encomienda_guias.

@@ -60,6 +60,9 @@ access_expense_sistema,distri.route.expense sistema,model_distri_route_expense,b
 access_parcel_admin,distri.parcel admin,model_distri_parcel,distri_pedido.grupo_administracion,1,1,0,0
 access_parcel_vendedor,distri.parcel vendedor,model_distri_parcel,distri_pedido.grupo_vendedor,1,0,0,0
 access_parcel_sistema,distri.parcel sistema,model_distri_parcel,base.group_system,1,1,1,1
+access_parcel_guide_admin,distri.parcel.guide admin,model_distri_parcel_guide,distri_pedido.grupo_administracion,1,1,0,0
+access_parcel_guide_vendedor,distri.parcel.guide vendedor,model_distri_parcel_guide,distri_pedido.grupo_vendedor,1,0,0,0
+access_parcel_guide_sistema,distri.parcel.guide sistema,model_distri_parcel_guide,base.group_system,1,1,1,1
 access_carrier_user,distri.carrier usuario,model_distri_carrier,base.group_user,1,0,0,0
 access_carrier_admin,distri.carrier admin,model_distri_carrier,distri_pedido.grupo_administracion,1,1,1,1
 access_carrier_sistema,distri.carrier sistema,model_distri_carrier,base.group_system,1,1,1,1
