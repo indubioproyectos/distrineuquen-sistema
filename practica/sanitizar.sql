@@ -105,6 +105,21 @@ UPDATE account_move_line l SET name = 'Movimiento (texto borrado en práctica)' 
 UPDATE distri_cuenta_movimiento m SET concepto = 'Movimiento (texto borrado en práctica)'
   WHERE m.concepto IS NOT NULL
   AND EXISTS (SELECT 1 FROM orig_names o WHERE position(o.orig IN lower(m.concepto)) > 0);
+-- 19.0.1.129.127: «Detalle» copied from the Online invoice notes. Many start with
+-- the AgilPedido greeting (real name and delivery address): keep only product
+-- lines («N x …») and totals; any other line becomes a placeholder.
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM information_schema.columns
+             WHERE table_name = 'distri_cuenta_movimiento' AND column_name = 'detalle') THEN
+    UPDATE distri_cuenta_movimiento m SET detalle = (
+      SELECT string_agg(CASE WHEN (t.ln ~* '^\s*([-*•]\s*)?\d+([.,]\d+)?\s*x\s' OR t.ln ~* '^\s*total\M'
+                                   OR btrim(t.ln) = '')
+                              AND t.ln !~* '(siguiente pedido|\msoy\M|\mhacia\M)'
+                             THEN t.ln ELSE '(texto borrado en práctica)' END, E'\n' ORDER BY t.ord)
+      FROM regexp_split_to_table(m.detalle, E'\n') WITH ORDINALITY AS t(ln, ord))
+      WHERE m.detalle IS NOT NULL;
+  END IF;
+END $$;
 UPDATE distri_online_payment p SET move_name = 'Pago ' || p.id WHERE p.move_name IS NOT NULL
   AND EXISTS (SELECT 1 FROM orig_names o WHERE position(o.orig IN lower(p.move_name)) > 0);
 UPDATE mail_activity SET note = NULL, summary = NULL, res_name = NULL;
