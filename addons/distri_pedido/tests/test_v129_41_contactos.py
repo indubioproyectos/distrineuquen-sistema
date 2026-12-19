@@ -192,7 +192,9 @@ class TestV12941Contactos(V12941Mixin, AccountTestInvoicingHttpCommon):
             self.assertIn("Almacen Pelado V141", self._names(q=typed), typed)
         self.assertEqual(self._names(q="20-12345678-6"), ["Almacen Pelado V141"])
         self.assertEqual(self._names(q="belgrano%20141"), ["Almacen Pelado V141"])
-        self.assertEqual(self._names(q="C-0141"), ["Almacen Pelado V141"])
+        # the code's digits also search the phones: a real contact may hold «0141»
+        self.assertEqual([n for n in self._names(q="C-0141") if "V141" in n],
+                         ["Almacen Pelado V141"])
         row = self._buscar(q="pelado")["filas"][0]
         self.assertEqual(row["localidad"], "Plottier")
         self.assertEqual(row["whatsapp"], "+5492994140140")
