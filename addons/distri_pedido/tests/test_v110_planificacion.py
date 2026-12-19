@@ -33,9 +33,12 @@ class PlanningMixin(RepartoMixin):
         # the copy of production has routes of today: out of the way (to a far
         # future day), so the board of today holds only the test's routes
         far = fields.Date.add(today_ar(), days=400)
-        cls.env["distri.route"].sudo().search([
-            ("kind", "=", "route"), "|", ("state", "=", "draft"),
-            ("date", ">=", fields.Date.subtract(today_ar(), days=2))]).write({"date": far})
+        # one by one: each moved route takes the next free «Ruta N» of that day
+        # (written together, the numbered ones would all reach it as number 0)
+        for route in cls.env["distri.route"].sudo().search([
+                ("kind", "=", "route"), "|", ("state", "=", "draft"),
+                ("date", ">=", fields.Date.subtract(today_ar(), days=2))]):
+            route.write({"date": far})
 
         def user(login, name, groups):
             return new_test_user(cls.env, login=login, name=name, groups=groups,
