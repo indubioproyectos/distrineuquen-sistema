@@ -17,7 +17,11 @@
 # scripts/online/aplicar_online_body.py imported it) and whose comprobante is
 # the invoice number; none or several such rows: skipped and listed.
 # The code loaded is the one of lab.sh for that database (LAB_ADDONS=<dir>
-# overrides it, for example a worktree under test).
+# overrides it, for example a worktree under test). distri_practica lives in
+# its own Postgres (compose project odoo-practica, /srv/odoo-lab/practica),
+# which lab.sh cannot reach: it runs in a one-off container of that project,
+# with the practice code. Its nightly reset restores the golden copy, so what
+# is written there lasts until the next reset.
 set -euo pipefail
 DB=${1:-}
 [[ -n "$DB" && "$DB" != -* ]] || { echo "usage: $0 <base> [--aplicar]" >&2; exit 1; }
@@ -54,7 +58,15 @@ PAYLOAD=$(docker exec -e PGOPTIONS='-c default_transaction_read_only=on' odoo-la
   psql -U odoo -d "$SOURCE" -v ON_ERROR_STOP=1 -AtX -c "$SQL" | base64 -w0)
 [[ -n "$PAYLOAD" ]] || { echo "ERROR: nothing read from $SOURCE" >&2; exit 1; }
 
-NAME=distri-detalle-$$ DO_COMMIT=$COMMIT \
-  "$HERE/../l10n_ar/lab.sh" odoo shell -d "$DB" --no-http --log-level=warn \
+if [[ "$DB" == distri_practica ]]; then
+  PRACTICA=/srv/odoo-lab/practica
+  RUN=(docker compose --project-directory "$PRACTICA" -f "$PRACTICA/compose.yaml"
+       run --rm --no-deps -T -e DO_COMMIT="$COMMIT" odoo
+       odoo shell -d "$DB" --db_host=db --db_port=5432 --no-http --log-level=warn)
+else
+  RUN=(env NAME=distri-detalle-$$ DO_COMMIT="$COMMIT"
+       "$HERE/../l10n_ar/lab.sh" odoo shell -d "$DB" --no-http --log-level=warn)
+fi
+"${RUN[@]}" \
   < <(echo "import base64, json; PAYLOAD = json.loads(base64.b64decode('$PAYLOAD'))"; \
       cat "$HERE/cargar_detalle_body.py") 2>&1 | rg '^(RESULT|SKIPPED|COMMITTED|NOT COMMITTED)|Traceback|Error'
