@@ -443,6 +443,9 @@ class TestV12930NuevaVenta(PedidoAbiertoMixin, RepartoMixin, AccountTestInvoicin
         self._flag()
         self._login(self.admin)
         csrf, _envio = self._tokens()
+        # a production copy keeps the imports people made: only new ones count
+        Importar = self.env["distri.importar.pedido"]
+        before = Importar.search([])
         mensaje = ("Hola! Mi pedido:\n- 2 x Gaseosa NV130 ($ 80.000,00)\n"
                    "- 1 x Producto que no existe zzz ($ 1.000,00)\n")
         res = self.url_open("/nueva-venta/pegar", data={"csrf_token": csrf, "mensaje": mensaje},
@@ -451,7 +454,7 @@ class TestV12930NuevaVenta(PedidoAbiertoMixin, RepartoMixin, AccountTestInvoicin
         data = res.json()
         self.assertEqual(data["renglones"], [{"id": self.p1.id, "cantidad": 2}])
         self.assertEqual(len(data["sin_identificar"]), 1)
-        self.assertFalse(self.env["distri.importar.pedido"].search([]), "nothing kept")
+        self.assertFalse(Importar.search([]) - before, "nothing kept")
         self._login(self.vendedor)
         csrf, _envio = self._tokens()
         res = self.url_open("/nueva-venta/pegar", data={"csrf_token": csrf, "mensaje": mensaje},
