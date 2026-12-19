@@ -3318,3 +3318,11 @@ the unique constraint refused the whole write. It is now dropped as NULL
 together are numbered one after the other without counting the ones still
 waiting (three routes to an empty day are Ruta 1, 2, 3, not 3, 4, 5); one
 route moved alone and a write on the same date behave as before. Tests: test_v129_129_fecha_rutas.
+Flaky test fixed: `TestRevisarSinVentana.test_saturday_order_is_still_there_on_monday`
+dated its orders with a raw UPDATE right after `action_confirm`, which
+writes `date_order = now` through the ORM. When that write was still pending,
+`invalidate_recordset()` flushed it over the UPDATE and the confirmed
+«Saturday» order came back dated with the real clock (listed as today's,
+19/12). The helper flushes first and checks the date stuck; test_revisar's
+`_fechar` does the same. Test: test_v129_129_fecha_pedido_prueba. No code
+change.

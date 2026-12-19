@@ -188,8 +188,16 @@ class RevisarDatos:
             order.action_confirm()
         if cancel:
             order.action_cancel()
+        # 19.0.1.129.129: confirming writes date_order = now in the ORM cache;
+        # whether that write reached the database before the raw UPDATE
+        # depended on what action_confirm happened to flush. When it had not,
+        # invalidate_recordset() flushed it afterwards and the order came
+        # back dated with the real clock (a confirmed «Saturday» order listed
+        # as today's). Flush first, then date it, and check it stuck.
+        order.flush_recordset()
         cls.env.cr.execute("UPDATE sale_order SET date_order = %s WHERE id = %s", (when, order.id))
         order.invalidate_recordset(["date_order"])
+        assert order.date_order == when, "the test date must stick (%s)" % order.date_order
         return order
 
     def _listed(self, orders):

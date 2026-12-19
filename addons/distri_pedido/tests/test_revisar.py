@@ -404,6 +404,9 @@ class TestRevisar(RepartoMixin, AccountTestInvoicingCommon):
     # ------------------------------------------------------------ the list
 
     def _fechar(self, order, cuando):
+        # 19.0.1.129.129: a pending ORM write of date_order (a confirmation)
+        # would be flushed over the raw UPDATE by invalidate_recordset()
+        order.flush_recordset()
         self.env.cr.execute("UPDATE sale_order SET date_order = %s WHERE id = %s",
                             (cuando, order.id))
         order.invalidate_recordset(["date_order"])

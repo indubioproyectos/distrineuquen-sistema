@@ -240,3 +240,4 @@ from . import test_v129_125_planificacion_carriles
 from . import test_v129_126_venta_mostrador
 from . import test_v129_128_encomienda_guias
 from . import test_v129_129_fecha_rutas
+from . import test_v129_129_fecha_pedido_prueba
