@@ -151,10 +151,20 @@ class DistriRoutePlanning(models.Model):
             day = fields.Date.to_date(vals["date"])
             moved = self.filtered(lambda r: r.kind == "route" and r.day_number and r.date != day)
         if moved:
-            super(DistriRoutePlanning, moved).write({"day_number": False})
+            # 19.0.1.129.129: NULL, not the ORM's False. An Integer False is
+            # stored as 0, so two routes moved together both held
+            # (company, date, 0) and the unique constraint refused the write.
+            # NULLs never collide.
+            self.env.cr.execute("UPDATE distri_route SET day_number = NULL WHERE id IN %s",
+                                (tuple(moved.ids),))
+            moved.invalidate_recordset(["day_number"])
+            moved.modified(["day_number"])
         result = super().write(vals)
-        for route in moved.filtered("date"):
-            route._planning_set_number()
+        # routes moved together are numbered one after the other, each
+        # counting the ones already numbered, not the ones still waiting
+        pending = moved.filtered("date")
+        for route in pending:
+            route.with_context(distri_day_number_pending=pending.ids)._planning_set_number()
         return result
 
     def _planning_set_number(self, attempts=20):
@@ -195,6 +205,8 @@ class DistriRoutePlanning(models.Model):
         others = self.sudo().search([("kind", "=", "route"), ("date", "=", self.date),
                                      ("company_id", "=", self.company_id.id),
                                      ("id", "!=", self.id)])
+        pending = set(self.env.context.get("distri_day_number_pending") or ())
+        others = others.filtered(lambda r: r.day_number or r.id not in pending)
         return max([len(others)] + others.mapped("day_number")) + 1
 
     def action_mark_controlled(self):

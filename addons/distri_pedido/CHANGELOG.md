@@ -3305,3 +3305,16 @@ it inside the event. Not `distri_pago_destino` (the goods), untouched.
 migrations/19.0.1.129.128 creates guide 1 of every existing parcel from its
 own fields (attachments shared, idempotent). Tests:
 test_v129_128_encomienda_guias.
+
+## 19.0.1.129.129
+
+**Changing the date of several routes at once** (the routes list,
+Planificación) failed with «Ese número de ruta ya existe ese día.». A
+numbered route moved to another day drops its «Ruta N» and takes the next
+one there; it was dropped with the ORM's False, which an Integer column
+stores as 0, so two routes moved together both held (company, date, 0) and
+the unique constraint refused the whole write. It is now dropped as NULL
+(`distri.route.write`, models/planificacion.py), and the routes moved
+together are numbered one after the other without counting the ones still
+waiting (three routes to an empty day are Ruta 1, 2, 3, not 3, 4, 5); one
+route moved alone and a write on the same date behave as before. Tests: test_v129_129_fecha_rutas.
