@@ -29,7 +29,7 @@
              "views/entradas_viejas.xml", "views/venta_flexible.xml",
              "views/deuda_alerta.xml", "views/ubicacion.xml",
              "data/caja_gerencia.xml", "views/caja_gerencia.xml",
-             "data/preasignacion_cron.xml"],
+             "data/preasignacion_cron.xml", "views/encomienda_guias.xml"],
     "assets": {
         "web.assets_frontend_lazy": [
             "distri_pedido/static/src/js/cache_buster.js",

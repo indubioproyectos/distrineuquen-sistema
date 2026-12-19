@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+
+  <!-- 19.0.1.129.129: «Guías de encomiendas», one row per carrier guide
+       (models/encomienda_guias.py) -->
+
+  <record id="view_parcel_guide_send_list" model="ir.ui.view">
+    <field name="name">distri.parcel.guide.list.send</field>
+    <field name="model">distri.parcel.guide</field>
+    <field name="priority">20</field>
+    <field name="arch" type="xml">
+      <list string="Guías de encomiendas" create="0" delete="0" edit="0"
+            default_order="dispatched_at desc, parcel_id, sequence"
+            decoration-warning="not wa_sent_at" decoration-danger="guide_review">
+        <field name="photo" widget="image" options="{'size': [48, 48]}" string="Foto"/>
+        <field name="dispatched_at" string="Fecha"/>
+        <field name="order_id"/>
+        <field name="remito" optional="hide"/>
+        <field name="partner_id"/>
+        <field name="town"/>
+        <field name="carrier_id" optional="show"/>
+        <field name="guide_number"/>
+        <field name="sequence" string="Guía #" optional="hide"/>
+        <field name="payer"/>
+        <field name="wa_sent_at" optional="show"/>
+        <field name="wa_sent_by_id" optional="show"/>
+        <field name="wa_digits" string="WhatsApp" optional="show" placeholder="Sin WhatsApp"/>
+        <field name="guide_review" column_invisible="1"/>
+        <button name="action_download" type="object" string="Descargar" icon="fa-download"
+                invisible="not photo"/>
+        <button name="action_send_whatsapp" type="object" string="Enviar por WhatsApp"
+                icon="fa-whatsapp" class="btn-link text-success" invisible="not wa_digits"/>
+        <button name="action_mark_sent" type="object" string="Marcar enviada" icon="fa-check"
+                invisible="wa_digits or wa_sent_at"/>
+      </list>
+    </field>
+  </record>
+
+  <record id="view_parcel_guide_send_form" model="ir.ui.view">
+    <field name="name">distri.parcel.guide.form.send</field>
+    <field name="model">distri.parcel.guide</field>
+    <field name="priority">20</field>
+    <field name="arch" type="xml">
+      <form string="Guía de encomienda" create="0" delete="0" edit="0">
+        <header>
+          <button name="action_send_whatsapp" type="object" string="Enviar por WhatsApp"
+                  class="btn-primary" invisible="not wa_digits"/>
+          <button name="action_mark_sent" type="object" string="Marcar enviada"
+                  invisible="wa_sent_at"/>
+          <button name="action_download" type="object" string="Descargar la guía"
+                  invisible="not photo"/>
+        </header>
+        <sheet>
+          <div class="alert alert-warning" role="alert" invisible="wa_digits">
+            El cliente no tiene WhatsApp cargado: cargalo en el contacto, o mandale la guía por
+            otro medio y tocá «Marcar enviada».
+          </div>
+          <div class="oe_title"><h1>Guía <field name="guide_number" readonly="1"/></h1></div>
+          <group>
+            <group>
+              <field name="dispatched_at"/>
+              <field name="order_id"/>
+              <field name="remito"/>
+              <field name="partner_id"/>
+              <field name="town"/>
+            </group>
+            <group>
+              <field name="carrier_id"/>
+              <field name="payer"/>
+              <field name="parcel_id"/>
+              <field name="wa_sent_at"/>
+              <field name="wa_sent_by_id" invisible="not wa_sent_at"/>
+              <field name="wa_digits" invisible="1"/>
+            </group>
+          </group>
+          <field name="photo" widget="image" options="{'size': [0, 900]}" nolabel="1"/>
+        </sheet>
+      </form>
+    </field>
+  </record>
+
+  <record id="view_parcel_guide_send_search" model="ir.ui.view">
+    <field name="name">distri.parcel.guide.search.send</field>
+    <field name="model">distri.parcel.guide</field>
+    <field name="arch" type="xml">
+      <search>
+        <field name="guide_number"/>
+        <field name="partner_id"/>
+        <field name="order_id"/>
+        <filter name="not_sent" string="Sin enviar" domain="[('wa_sent_at', '=', False)]"/>
+        <filter name="sent" string="Enviadas" domain="[('wa_sent_at', '!=', False)]"/>
+        <separator/>
+        <filter name="date" string="Fecha" date="dispatched_at"/>
+        <group>
+          <filter name="by_day" string="Día" context="{'group_by': 'dispatched_at:day'}"/>
+          <filter name="by_partner" string="Cliente" context="{'group_by': 'partner_id'}"/>
+        </group>
+      </search>
+    </field>
+  </record>
+
+  <record id="action_parcel_guide_send" model="ir.actions.act_window">
+    <field name="name">Guías de encomiendas</field>
+    <field name="res_model">distri.parcel.guide</field>
+    <field name="view_mode">list,form</field>
+    <field name="view_ids" eval="[(5, 0, 0),
+        (0, 0, {'view_mode': 'list', 'view_id': ref('view_parcel_guide_send_list')}),
+        (0, 0, {'view_mode': 'form', 'view_id': ref('view_parcel_guide_send_form')})]"/>
+    <field name="search_view_id" ref="view_parcel_guide_send_search"/>
+    <field name="help" type="html">
+      <p>Cada guía de las encomiendas despachadas. «Enviar por WhatsApp» abre el chat del
+         cliente con los números de guía y el link de su pedido para descargarlas, y deja
+         anotado quién la envió y cuándo.</p>
+    </field>
+  </record>
+
+  <menuitem id="menu_reparto_parcel_guides" name="Guías de encomiendas" parent="menu_reparto_root"
+            action="action_parcel_guide_send" sequence="24"
+            groups="distri_pedido.grupo_administracion"/>
+
+</odoo>

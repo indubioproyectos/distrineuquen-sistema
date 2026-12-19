@@ -3326,3 +3326,22 @@ writes `date_order = now` through the ORM. When that write was still pending,
 19/12). The helper flushes first and checks the date stuck; test_revisar's
 `_fechar` does the same. Test: test_v129_129_fecha_pedido_prueba. No code
 change.
+**«Guías de encomiendas»** (Reparto › Guías de encomiendas, administración
+and gerencia; models/encomienda_guias.py, views/encomienda_guias.xml): one
+row per carrier guide (`distri.parcel.guide`, 129.128) with the day, order,
+customer, town, carrier, number, who pays the shipping, the photo and
+«Descargar». «Enviar por WhatsApp» opens wa.me with the customer's
+WhatsApp (the parcel's, else the order's number) and the parcel's message
+with every guide number plus «Descargá la(s) guía(s) desde tu pedido:» and
+the order's personal link (/p/<token>, where each guide downloads). One
+message per parcel: all of its guides get `wa_sent_at` / `wa_sent_by_id`,
+the parcel is «Cliente avisado» and the order gets an internal note («Guías
+N° … enviada al cliente por WhatsApp por X.»). Without a WhatsApp on file the
+button is not shown and the server refuses it with a clear message;
+«Marcar enviada» records a guide sent by other means. Filters: «Sin
+enviar», «Enviadas», «Fecha», customer, number, order; group by day or
+customer. The older «Avisar por WhatsApp» of «Encomiendas despachadas» also
+marks the guides sent, and migrations/19.0.1.129.129 marks the guides of
+parcels already notified (idempotent, only the new columns). New stored
+related `dispatched_at` and `partner_id` on the guide. Tests:
+test_v129_129_guias_encomiendas.
