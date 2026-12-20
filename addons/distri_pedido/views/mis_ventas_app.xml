@@ -133,8 +133,8 @@
     </div>
     <p class="mv-legend" data-mv-nada="" hidden="hidden">Ningún pedido coincide con la búsqueda.</p>
     <t t-foreach="rows" t-as="r"><t t-call="distri_pedido.mis_ventas_card"/></t>
-    <p t-if="full" class="mv-legend">Se muestran los últimos 300 pedidos (los totales son de esos): elegí un
-      período más corto o buscá el cliente.</p>
+    <p t-if="full" class="mv-legend">Se muestran los últimos 300 pedidos; los totales de arriba son de todo
+      el período. Para ver los demás, elegí un período más corto o buscá el cliente.</p>
     <p class="mv-legend">Los totales no cuentan los pedidos cancelados. «Cobrado» y «A cobrar» son de lo ya
       facturado.</p>
   </main>

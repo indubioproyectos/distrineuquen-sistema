@@ -189,6 +189,40 @@ def fila(order):
     return row
 
 
+def _totales(orders, rows):
+    """The totals of every order of `orders` (19.0.1.129.132), not only of
+    the `rows` drawn: the same sums as the cards (fila), cancelled ones
+    left out; «Cobrado» and «A cobrar» are of what is already invoiced."""
+    drawn = {r["id"]: r for r in rows}
+    n = cancelados = 0
+    importe = facturado = a_cobrar = 0.0
+    for order in orders:
+        row = drawn.get(order.id)
+        if row is None:
+            vivo = order.state != "cancel"
+            amount = order.amount_total if vivo else 0.0
+            invoiced = residual = 0.0
+            if order.state == "sale":
+                invoiced, residual = _pago(order)[2:]
+        else:
+            vivo = not row["cancelado"]
+            amount, invoiced, residual = row["amount_raw"], row["facturado"], row["a_cobrar"]
+        if not vivo:
+            cancelados += 1
+            continue
+        n += 1
+        importe += amount
+        facturado += invoiced
+        a_cobrar += residual
+    return {
+        "n": n,
+        "importe": _money(importe),
+        "cobrado": _money(facturado - a_cobrar),
+        "a_cobrar": _money(a_cobrar),
+        "cancelados": cancelados,
+    }
+
+
 def de_vendedor(user_id):
     """The orders of one seller: the one the customer picked in «Mi vendedor
     es» (distri.vendedor.web linked to a user) wins over the salesperson
@@ -246,13 +280,13 @@ def buscar(env, q="", periodo=DEFAULT_PERIODO, estado=DEFAULT_ESTADO, vendedor=N
                    | Domain("distri_nombre", "ilike", q) | Domain("distri_comercio", "ilike", q)
                    | Domain("client_order_ref", "ilike", q))
     # sudo: the domain above is the access (own orders, or Gerencia)
-    orders = env["sale.order"].sudo().search(domain, order="date_order desc, id desc",
-                                             limit=LIMIT + 1)
+    # 19.0.1.129.132: LIMIT caps only the cards drawn; the totals count every
+    # order of the period (a month of 800 orders showed the totals of its last
+    # 300, about the same as the week)
+    orders = env["sale.order"].sudo().search(domain, order="date_order desc, id desc")
     full = len(orders) > LIMIT
     rows = [fila(o) for o in orders[:LIMIT]]
-    vivas = [r for r in rows if not r["cancelado"]]
-    facturado = sum(r["facturado"] for r in vivas)
-    a_cobrar = sum(r["a_cobrar"] for r in vivas)
+    totales = _totales(orders, rows)
     return {
         "rows": rows,
         "full": full,
@@ -264,11 +298,5 @@ def buscar(env, q="", periodo=DEFAULT_PERIODO, estado=DEFAULT_ESTADO, vendedor=N
         "gerencia": gerencia,
         "vendedor_id": vendedor_id,
         "borradores_n": env["sale.order"].sudo().search_count(borradores),
-        "totales": {
-            "n": len(vivas),
-            "importe": _money(sum(r["amount_raw"] for r in vivas)),
-            "cobrado": _money(facturado - a_cobrar),
-            "a_cobrar": _money(a_cobrar),
-            "cancelados": len(rows) - len(vivas),
-        },
+        "totales": totales,
     }

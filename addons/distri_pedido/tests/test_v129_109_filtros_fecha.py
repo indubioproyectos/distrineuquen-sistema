@@ -3,7 +3,8 @@
 - «Mis ventas» (models/mis_ventas.py): the periods «Mes pasado» (the whole
   previous calendar month, Argentine time) and «Todo» (no date limit); a
   search (`q`) ignores the period, still within the status, the seller
-  scoping and LIMIT; the totals are those of what is listed.
+  scoping and LIMIT; the totals are those of what is listed (19.0.1.129.132:
+  of every order found, also past LIMIT).
 - The customer sheet (/clientes/<id>, controllers/fichas.py): «Ver todas sus
   ventas» (?todas=1) lists more than the last RECENT_ORDERS orders.
 - «Pedidos para revisar» (models/revisar.py): an order still not confirmed

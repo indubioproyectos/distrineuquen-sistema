@@ -3411,3 +3411,13 @@ through an access-checked route (`/encomiendas/guia/<id>`). The Inicio
 tile «Encomiendas» now opens `/encomiendas` (Sistemas sees it too); the
 backend menus Reparto › Encomiendas stay as they were. Tests:
 test_v129_131_encomiendas_page.
+
+## 19.0.1.129.132
+
+«Mis ventas»: the totals (Pedidos, Importe, Cobrado, A cobrar) count every
+order of the period. LIMIT (300) caps only the cards drawn: a month of
+800 orders showed the totals of its last 300, about the same as the week.
+The legend under the cards says the totals are of the whole period; typing
+in the search box still recomputes them from the cards shown, and emptying
+it brings back the server totals. No migration. Tests:
+test_v129_132_totales_periodo.

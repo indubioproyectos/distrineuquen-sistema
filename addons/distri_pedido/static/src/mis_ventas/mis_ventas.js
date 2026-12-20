@@ -3,7 +3,8 @@
  * only: nothing is sent but the filters (plain links and a GET form).
  *
  * - [data-mv-buscar]: filters the loaded cards by order number or customer
- *   as you type and recomputes the totals. 19.0.1.129.109: Enter sends the
+ *   as you type and recomputes the totals (of the cards shown; emptied, the
+ *   server totals of the whole period come back, 19.0.1.129.132). 19.0.1.129.109: Enter sends the
  *   search to the server, which looks in every date (the loaded cards are
  *   only the chosen period); [data-mv-enter] says so while the typed text
  *   is not the one the server searched.
@@ -36,9 +37,22 @@
       if (el) { el.textContent = value; }
     }
 
+    // 19.0.1.129.132: the server totals count the whole period, also the
+    // orders past the cards drawn; with nothing typed they come back as sent
+    var server = {};
+    ['[data-mv-n]', '[data-mv-importe]', '[data-mv-cobrado]', '[data-mv-acobrar]'].forEach(
+      function (sel) { var el = DN.$(sel); server[sel] = el ? el.textContent : ''; });
+
     function apply() {
       typed = input ? input.value.trim() : '';
       var words = norm(typed).split(/\s+/).filter(Boolean);
+      if (!words.length) {
+        cards.forEach(function (card) { card.hidden = false; });
+        Object.keys(server).forEach(function (sel) { set(sel, server[sel]); });
+        if (nada) { nada.hidden = true; }
+        if (enter) { enter.hidden = !typed || typed === sent; }
+        return;
+      }
       var n = 0, importe = 0, facturado = 0, acobrar = 0, shown = 0;
       cards.forEach(function (card) {
         var text = norm(card.getAttribute('data-buscar'));
