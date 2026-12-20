@@ -66,7 +66,8 @@ class TestV129130TileEncomiendas(TransactionCase):
             self.assertEqual((tile["title"], tile["subtitle"], tile["glyph"]),
                              ("Encomiendas", "Guías despachadas y envío por WhatsApp", "box"))
             self.assertEqual(tile["menu_id"], guides.id)
-            self.assertEqual(tile["url"], "/odoo?menu_id=%s" % guides.id)
+            # 19.0.1.129.131: the tile opens /encomiendas (the menu stays its own)
+            self.assertEqual(tile["url"], "/encomiendas")
         for user in (self.seller, self.driver):
             self.assertNotIn("encomiendas", self._keys(user), user.login)
 

@@ -65,6 +65,7 @@ KIT_PREFIXES = (
     "/rutas", "/verificacion", "/mis-ventas", "/clientes", "/pedidos", "/facturas",
     "/reparto", "/nueva-venta", "/contactos", "/rendiciones", "/equipo", "/armado",
     "/agilpedido", "/asignar", "/tablero", "/proyecto", "/listas", "/novedades",
+    "/encomiendas",
 )
 
 

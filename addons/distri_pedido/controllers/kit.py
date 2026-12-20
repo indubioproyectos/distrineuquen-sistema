@@ -148,6 +148,9 @@ FILES = {
     # Leaflet 1.9.4, vendored (lib/leaflet/LICENSE)
     "recorrido.css": ("rutas/recorrido.css", "text/css; charset=utf-8"),
     "recorrido.js": ("rutas/recorrido.js", "text/javascript; charset=utf-8"),
+    # 19.0.1.129.131: «Encomiendas» (controllers/encomiendas.py)
+    "encomiendas.css": ("encomiendas/encomiendas.css", "text/css; charset=utf-8"),
+    "encomiendas.js": ("encomiendas/encomiendas.js", "text/javascript; charset=utf-8"),
     "leaflet.css": ("lib/leaflet/leaflet.css", "text/css; charset=utf-8"),
     "leaflet.js": ("lib/leaflet/leaflet.js", "text/javascript; charset=utf-8"),
 }
@@ -239,6 +242,8 @@ SCREEN_PARENTS = {
     "/deposito/caja": ("/deposito",),
     "/deposito/caja/<id>": ("/deposito",),
     "/despacho": (HOME,),
+    # 19.0.1.129.131: «Encomiendas» (controllers/encomiendas.py)
+    "/encomiendas": (HOME,),
     # cash
     "/caja": (HOME,),
     "/caja/rendicion": ("/caja",),
@@ -430,6 +435,8 @@ NAV_ITEMS = {
     "contactos": ("Contactos", "user"),
     # 19.0.1.129.42: /deposito («Entregas»), in the depot bar
     "entregas": ("Entregas", "store"),
+    # 19.0.1.129.131: in no role's list; shown, marked, while on «Encomiendas»
+    "encomiendas": ("Encomiendas", "box"),
 }
 # screens that come in a group: /armado's two tabs travel together
 NAV_GROUPS = {"armado": ("armado", "faltantes"), "faltantes": ("armado", "faltantes")}

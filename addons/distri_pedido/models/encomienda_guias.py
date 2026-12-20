@@ -19,12 +19,22 @@ from odoo import api, fields, models
 from odoo.exceptions import UserError
 
 ADMIN_GROUP = "distri_pedido.grupo_administracion"
+# 19.0.1.129.131: Sistemas sends them too (the /encomiendas audience)
+SYSTEM_GROUP = "base.group_system"
+SENT_HOW = [("whatsapp", "por WhatsApp"), ("other", "por otro medio")]
 NO_WHATSAPP = ("%s no tiene WhatsApp cargado. Cargalo en el contacto, o mandale la guía por otro "
                "medio y tocá «Marcar enviada».")
 
 
+def may_send_guides(user):
+    """Who sends the guides: administración (gerencia implies it) and
+    Sistemas, never a portal or public user (19.0.1.129.131)."""
+    return bool(user) and not user.share and (
+        user.has_group(ADMIN_GROUP) or user.has_group(SYSTEM_GROUP))
+
+
 def _check_admin(env):
-    if not (env.su or env.user.has_group(ADMIN_GROUP)):
+    if not (env.su or may_send_guides(env.user)):
         raise UserError("Solo administración y gerencia envían las guías.")
 
 
@@ -40,6 +50,8 @@ class DistriParcelGuideSend(models.Model):
     remito = fields.Char(related="parcel_id.remito", string="Remito")
     wa_sent_at = fields.Datetime(string="Enviada al cliente", readonly=True, copy=False)
     wa_sent_by_id = fields.Many2one("res.users", string="Envió", readonly=True, copy=False)
+    # 19.0.1.129.131: how the last send went (/encomiendas «Avisó X por WhatsApp»)
+    wa_sent_how = fields.Selection(SENT_HOW, string="Cómo se envió", readonly=True, copy=False)
     wa_digits = fields.Char(string="WhatsApp del cliente", compute="_compute_wa_digits")
 
     @api.depends("parcel_id.partner_id")
@@ -77,13 +89,13 @@ class DistriParcelGuideSend(models.Model):
         if not digits:
             raise UserError(NO_WHATSAPP % (guide.partner_id.name or "El cliente"))
         url = "https://wa.me/%s?text=%s" % (digits, quote(guide._send_message()))
-        guide._mark_sent("por WhatsApp")
+        guide._mark_sent("whatsapp")
         return {"type": "ir.actions.act_url", "url": url, "target": "new"}
 
     def action_mark_sent(self):
         """«Marcar enviada»: sent by other means (no WhatsApp on file)."""
         _check_admin(self.env)
-        self.sudo()._mark_sent("por otro medio")
+        self.sudo()._mark_sent("other")
         return True
 
     def action_download(self):
@@ -95,15 +107,17 @@ class DistriParcelGuideSend(models.Model):
 
     def _mark_sent(self, how):
         """Every guide of the parcels of `self` is sent now, by this user; a
-        note on each order and the parcel «Cliente avisado»."""
+        note on each order and the parcel «Cliente avisado». `how` is a
+        SENT_HOW key."""
         now, user = fields.Datetime.now(), self.env.user
+        how_text = dict(SENT_HOW)[how]
         for parcel in self.parcel_id:
             guides = parcel.guide_ids or self.filtered(lambda g: g.parcel_id == parcel)
-            guides.write({"wa_sent_at": now, "wa_sent_by_id": user.id})
+            guides.write({"wa_sent_at": now, "wa_sent_by_id": user.id, "wa_sent_how": how})
             parcel._mark_notified()
             parcel.order_id.message_post(
                 body="%s enviada al cliente %s por %s." % (
-                    parcel._guide_numbers_text(), how, user.name),
+                    parcel._guide_numbers_text(), how_text, user.name),
                 message_type="comment", subtype_xmlid="mail.mt_note")
 
 

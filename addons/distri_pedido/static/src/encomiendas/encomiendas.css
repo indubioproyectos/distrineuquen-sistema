@@ -1,0 +1,47 @@
+/* 19.0.1.129.131: «Encomiendas» (controllers/encomiendas.py), mockup
+   «PantallaEncomiendas». The bars, page head and ⋯ menu are /rendiciones'
+   (kit/rendiciones_v2.css), the chips, segmented control and search the
+   design system's (kit/cuentas_v2.css); here only the parcel card and the
+   page layout. Phone first; from 1024 px the cards go in a grid. */
+.enc-search{margin:0}
+.enc-tools{display:flex;flex-direction:column;gap:10px}
+.enc-list{display:flex;flex-direction:column;gap:12px}
+
+/* the card */
+.enc-head{display:flex;align-items:flex-start;gap:12px}
+.enc-head__txt{flex:1;min-width:0}
+.enc-head__txt b{display:block;font-size:17px;font-weight:800;color:var(--dn-ink);line-height:1.25;overflow-wrap:anywhere}
+.enc-head__txt span{display:block;margin-top:2px;font-size:14px;color:var(--dn-muted)}
+.enc-head>.dn-chip{flex:none}
+.enc-tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.enc-tags:empty{display:none}
+.enc-guides{display:flex;gap:10px;margin-top:12px;overflow-x:auto;padding-bottom:2px}
+.enc-guide{flex:none;display:flex;flex-direction:column;align-items:center;gap:4px;color:inherit;text-decoration:none}
+.enc-guide__img{display:block;width:72px;height:72px;object-fit:cover;border-radius:8px;border:1px solid var(--dn-line);
+  background:var(--dn-info-bg)}
+.enc-guide__img--none{display:flex;align-items:center;justify-content:center;color:var(--dn-muted)}
+a.enc-guide:focus-visible .enc-guide__img{outline:3px solid var(--dn-turq);outline-offset:2px}
+.enc-guide__n{font-size:13px;font-weight:700;color:var(--dn-ink);font-variant-numeric:tabular-nums}
+.enc-actions{display:flex;flex-direction:column;gap:8px;margin-top:14px}
+.enc-actions form{margin:0}
+.enc-actions__row{display:flex;gap:8px}
+.enc-actions__row>*{flex:1;min-width:0}
+.enc-actions__row .dn-btn{width:100%}
+.enc-actions .dn-btn .dn-i{margin-right:6px}
+.enc-more>summary.dn-btn{display:flex;align-items:center;justify-content:center}
+.enc-more .dn-menu{left:0;right:auto}
+.enc-done{margin:12px 0 0;font-size:14px;color:var(--dn-muted)}
+.enc-note{margin:12px 0 0;padding:10px 12px;border-radius:8px;background:var(--dn-amber-bg);color:var(--dn-amber-text);
+  font-size:14px;font-weight:600}
+.enc-more-note{margin:0;text-align:center;font-size:14px;color:var(--dn-muted)}
+
+/* the guide, big */
+.enc-zoom__img{display:block;width:100%;max-height:70vh;object-fit:contain;border-radius:8px;background:var(--dn-bg)}
+
+@media (min-width:1024px){
+  .enc-tools{flex-direction:row;flex-wrap:wrap;align-items:center;gap:12px}
+  .enc-tools .dn-chips{flex:1 1 360px}
+  .enc-tools .enc-dias{flex:0 0 300px}
+  .enc-pc-search{flex:0 1 340px;min-width:0}
+  .enc-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:16px;align-items:start}
+}

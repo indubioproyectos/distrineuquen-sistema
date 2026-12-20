@@ -3384,3 +3384,30 @@ menu bar on top («Despachadas» one click away); its root is the «Reparto»
 app the «reparto» tile already takes, so «Todas las aplicaciones» does not
 list it again. A saved per-user order without the key puts it after the
 listed tiles.
+
+## 19.0.1.129.131
+
+**«Encomiendas»** on the design system (`/encomiendas`,
+controllers/encomiendas.py, views/encomiendas_app.xml,
+static/src/encomiendas/), owner-approved mockup «PantallaEncomiendas»:
+one card per dispatched parcel with customer, city, order, when and by
+which driver it left, carrier («Vía X»), who pays the shipping («Paga
+Distri · $ N» / «Paga el cliente en destino») and a thumbnail of every
+guide with its number (tap: the guide big, «Descargar»). Quick filters
+«Sin avisar» (default), «Avisadas», «Todas» with counters, «Hoy», «7 días»
+(default), «30 días», and search by customer, order or guide number.
+«Enviar por WhatsApp» runs the 129.129 action (wa.me with every guide and
+the order link, guides sent with who and when, «Cliente avisado», note on
+the order); «Marcar avisada» is 129.129's «Marcar enviada»; without a
+WhatsApp the card says so and «Marcar avisada» is the main button; a
+notified card says who notified, how and when, with «Reenviar». The
+guides now keep how they were sent (`wa_sent_how`: WhatsApp or other
+means; new column, no migration). Phone first, with the bars, page head
+and ⋯ menu of /rendiciones; on the PC the cards go in a grid.
+Audience: administración, gerencia and, new, Sistemas (the guide actions
+accept Sistemas too, `may_send_guides`); everyone else gets 403. Every
+POST carries the CSRF token and checks access on the server; the photos go
+through an access-checked route (`/encomiendas/guia/<id>`). The Inicio
+tile «Encomiendas» now opens `/encomiendas` (Sistemas sees it too); the
+backend menus Reparto › Encomiendas stay as they were. Tests:
+test_v129_131_encomiendas_page.

@@ -1,0 +1,169 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+  <!-- 19.0.1.129.131: «Encomiendas» (controllers/encomiendas.py,
+       static/src/encomiendas/), mockup «PantallaEncomiendas». The bars, page
+       head, ⋯ menu and banners are /rendiciones' (views/rendiciones_v2.xml,
+       kit/rendiciones_v2.css); the filters, search and chips the design
+       system's (kit/cuentas_v2.css). Phone first; from 1024 px the cards go
+       in a grid under the app bar. Every action is a plain form post with
+       the CSRF token; encomiendas.js only opens WhatsApp in a new tab, shows
+       a guide big and keeps the filters in place. -->
+
+  <!-- one card: c (encomiendas.parcel_card), e (page_data) -->
+  <template id="encomiendas_card" name="Encomiendas: tarjeta">
+    <article t-att-class="'dn-card enc-card' + (' enc-card--done' if c['notified'] else '')"
+             t-att-id="'enc-%s' % c['id']" t-att-data-enc-card="c['id']">
+      <div class="enc-head">
+        <div class="enc-head__txt">
+          <b t-esc="c['customer']"/>
+          <span><t t-if="c['town']"><t t-esc="c['town']"/> · </t><t t-esc="c['order']"/> · despachada <t t-esc="c['dispatched']"/><t t-if="c['driver']"> por <t t-esc="c['driver']"/></t></span>
+        </div>
+        <span t-if="c['notified']" class="dn-chip dn-chip--ok">Avisada</span>
+        <span t-else="" class="dn-chip dn-chip--warn">Sin avisar</span>
+      </div>
+      <div class="enc-tags">
+        <span t-if="c['carrier']" class="dn-chip dn-chip--neutral">Vía <t t-esc="c['carrier']"/></span>
+        <span t-if="c['payer']" t-att-class="'dn-chip' + (' dn-chip--%s' % c['payer'][1] if c['payer'][1] != 'info' else '')"
+              t-esc="c['payer'][0]"/>
+      </div>
+      <div t-if="c['guides']" class="enc-guides">
+        <t t-foreach="c['guides']" t-as="g">
+          <a t-if="g['photo']" class="enc-guide" t-att-href="g['full']" target="_blank" rel="noopener"
+             t-att-data-enc-zoom="g['full']" t-att-data-enc-download="g['download']" t-att-data-enc-number="g['number']"
+             t-att-aria-label="'Ver guía %s' % g['number']">
+            <img class="enc-guide__img" t-att-src="g['thumb']" alt="" loading="lazy" width="72" height="72"/>
+            <span class="enc-guide__n" t-esc="g['number']"/>
+          </a>
+          <span t-else="" class="enc-guide">
+            <span class="enc-guide__img enc-guide__img--none"><t t-call="distri_pedido.dn_icon"><t t-set="i" t-value="'image'"/></t></span>
+            <span class="enc-guide__n" t-esc="g['number']"/>
+          </span>
+        </t>
+      </div>
+      <p t-if="c['notified']" class="enc-done">Avisó <t t-esc="c['who'] or 'alguien'"/><t t-if="c['how']"> <t t-esc="c['how']"/></t><t t-if="c['when']"> · <t t-esc="c['when']"/></t></p>
+      <p t-elif="not c['whatsapp']" class="enc-note" role="note">El cliente no tiene WhatsApp cargado. Avisale por otro medio y marcala como avisada.</p>
+
+      <div class="enc-actions">
+        <form t-if="c['whatsapp'] and not c['notified']" method="post" target="_blank"
+              t-att-action="'/encomiendas/%s/whatsapp' % c['id']" data-fetch="" data-enc-wa="">
+          <t t-call="distri_pedido.encomiendas_hidden"/>
+          <button type="submit" class="dn-btn">
+            <t t-call="distri_pedido.dn_icon"><t t-set="i" t-value="'chat'"/></t>Enviar por WhatsApp</button>
+        </form>
+        <div class="enc-actions__row">
+          <t t-set="n" t-value="len(c['downloads'])"/>
+          <a t-if="n == 1" class="dn-btn dn-btn--secondary dn-btn--sm" t-att-href="c['downloads'][0]['download']" download="">
+            <t t-call="distri_pedido.dn_icon"><t t-set="i" t-value="'download'"/></t>Descargar guía</a>
+          <details t-elif="n &gt; 1" class="rd-more enc-more">
+            <summary class="dn-btn dn-btn--secondary dn-btn--sm">
+              <t t-call="distri_pedido.dn_icon"><t t-set="i" t-value="'download'"/></t>Descargar guías (<t t-esc="n"/>)</summary>
+            <nav class="dn-menu" aria-label="Descargar guías">
+              <a t-foreach="c['downloads']" t-as="g" class="dn-menu__item" t-att-href="g['download']" download="">
+                <t t-call="distri_pedido.dn_icon"><t t-set="i" t-value="'download'"/></t>Guía <t t-esc="g['number']"/></a>
+            </nav>
+          </details>
+          <form t-if="c['notified'] and c['whatsapp']" method="post" target="_blank"
+                t-att-action="'/encomiendas/%s/whatsapp' % c['id']" data-fetch="" data-enc-wa="">
+            <t t-call="distri_pedido.encomiendas_hidden"/>
+            <button type="submit" class="dn-btn dn-btn--ghost dn-btn--sm">Reenviar</button>
+          </form>
+          <form t-if="not c['notified']" method="post" t-att-action="'/encomiendas/%s/avisada' % c['id']">
+            <t t-call="distri_pedido.encomiendas_hidden"/>
+            <button type="submit" t-att-class="'dn-btn dn-btn--sm' + (' dn-btn--ghost' if c['whatsapp'] else '')">Marcar avisada</button>
+          </form>
+        </div>
+      </div>
+    </article>
+  </template>
+
+  <!-- the filters travel with every post, so the answer comes back to the same list -->
+  <template id="encomiendas_hidden" name="Encomiendas: campos ocultos">
+    <input type="hidden" name="csrf_token" t-att-value="csrf_token"/>
+    <input type="hidden" name="estado" t-att-value="e['estado']"/>
+    <input type="hidden" name="dias" t-att-value="e['dias']"/>
+    <input type="hidden" name="q" t-att-value="e['q']"/>
+  </template>
+
+  <!-- the search (phone: under the bar; PC: in the page head), sid = input id -->
+  <template id="encomiendas_search" name="Encomiendas: buscador">
+    <form class="enc-search" method="get" action="/encomiendas" role="search">
+      <input t-if="e['estado'] != 'sin_avisar'" type="hidden" name="estado" t-att-value="e['estado']"/>
+      <input t-if="e['dias'] != 7" type="hidden" name="dias" t-att-value="e['dias']"/>
+      <div class="dn-search">
+        <t t-call="distri_pedido.dn_icon"><t t-set="i" t-value="'search'"/></t>
+        <input t-att-id="sid" class="dn-input" type="search" name="q" t-att-value="e['q']" maxlength="80"
+               placeholder="Buscar cliente o número de guía" aria-label="Buscar cliente o número de guía"
+               autocomplete="off"/>
+      </div>
+    </form>
+  </template>
+
+  <template id="encomiendas_page" name="Encomiendas">&lt;!DOCTYPE html&gt;
+<html lang="es">
+<head>
+  <title>Encomiendas · Distri Neuquén</title>
+  <t t-set="manifest" t-value="'/tablero/manifest.webmanifest'"/>
+  <t t-call="distri_pedido.dn_head"/>
+</head>
+<body class="rd2 enc" t-att-data-parent="inicio" data-page="encomiendas" data-v2="1">
+  <t t-set="pendientes" t-value="[s['n'] for s in e['estados'] if s['key'] == 'sin_avisar'][0]"/>
+  <t t-set="dias_txt" t-value="[d['label'] for d in e['dias_opts'] if d['on']][0]"/>
+  <t t-set="pc_sub" t-value="'%s sin avisar · %s' % (pendientes, 'hoy' if e['dias'] == 1 else 'últimos %s' % dias_txt)"/>
+  <t t-set="menu" t-value="[('Ver la lista en el sistema', backend_url, 'external'), ('Actualizar', refresh_url, 'refresh')]"/>
+  <t t-call="distri_pedido.rendiciones_v2_bars">
+    <t t-set="volver" t-value="inicio"/>
+    <t t-set="kicker" t-value="'Reparto'"/>
+    <t t-set="titulo" t-value="'Encomiendas'"/>
+    <t t-set="sub" t-value="''"/>
+  </t>
+  <main class="rd-main enc-main" id="enc-main">
+    <t t-call="distri_pedido.rendiciones_v2_pagehead">
+      <t t-set="volver" t-value="inicio"/>
+      <t t-set="volver_txt" t-value="'Inicio'"/>
+      <t t-set="titulo" t-value="'Encomiendas'"/>
+      <t t-set="sub" t-value="pc_sub"/>
+      <div class="enc-pc-search"><t t-call="distri_pedido.encomiendas_search"><t t-set="sid" t-value="'enc-q-pc'"/></t></div>
+    </t>
+    <t t-call="distri_pedido.rendiciones_v2_banners"/>
+
+    <div class="rd-phone"><t t-call="distri_pedido.encomiendas_search"><t t-set="sid" t-value="'enc-q'"/></t></div>
+
+    <div class="enc-tools">
+      <nav class="dn-chips" aria-label="Estado del aviso">
+        <a t-foreach="e['estados']" t-as="s" t-att-class="'dn-fchip' + (' on' if s['on'] else '')"
+           t-att-href="s['url']" t-att-aria-current="'page' if s['on'] else None"
+           t-att-data-enc-estado="s['key']"><t t-esc="s['label']"/> <b t-esc="s['n']"/></a>
+      </nav>
+      <nav class="dn-seg rd-tabs enc-dias" aria-label="Fecha de despacho">
+        <a t-foreach="e['dias_opts']" t-as="d" t-att-href="d['url']" t-att-aria-current="'page' if d['on'] else None"
+           t-att-data-enc-dias="d['n']" t-esc="d['label']"/>
+      </nav>
+    </div>
+
+    <div t-if="not e['cards']" class="dn-empty">
+      <t t-call="distri_pedido.dn_icon"><t t-set="i" t-value="'box'"/></t>
+      <p t-if="e['q']">Ninguna encomienda coincide con «<t t-esc="e['q']"/>».</p>
+      <p t-elif="e['estado'] == 'sin_avisar'">No quedan encomiendas sin avisar en estos días.</p>
+      <p t-else="">No hay encomiendas despachadas en estos días.</p>
+    </div>
+    <div t-else="" class="enc-list">
+      <t t-foreach="e['cards']" t-as="c"><t t-call="distri_pedido.encomiendas_card"/></t>
+    </div>
+    <p t-if="e['more']" class="enc-more-note">Se muestran las 200 más recientes. Buscá por cliente o número de guía para encontrar otra.</p>
+  </main>
+
+  <!-- the guide, big (encomiendas.js); without JavaScript the thumbnail opens the photo -->
+  <div class="dn-sheet enc-zoom" id="enc-zoom" role="dialog" aria-label="Guía" hidden="">
+    <h2>Guía <span data-enc-zoom-n=""/></h2>
+    <img class="enc-zoom__img" alt="Foto de la guía" data-enc-zoom-img=""/>
+    <div class="dn-grid2">
+      <button type="button" class="dn-btn dn-btn--ghost" data-dn-close="">Cerrar</button>
+      <a class="dn-btn" href="#" download="" data-enc-zoom-dl="">
+        <t t-call="distri_pedido.dn_icon"><t t-set="i" t-value="'download'"/></t>Descargar</a>
+    </div>
+  </div>
+  <t t-call="distri_pedido.dn_page_nav"/>
+</body>
+</html>
+  </template>
+</odoo>

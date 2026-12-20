@@ -84,8 +84,11 @@ TILES = [
     # that menu, so the «Reparto» menu bar stays on top with «Despachadas»
     # one click away. Its root is the «Reparto» app of the «reparto» tile:
     # tile_roots() keeps it out of «Todas las aplicaciones» either way.
-    ("encomiendas", "distri_pedido.menu_reparto_parcel_guides", "Encomiendas",
-     "Guías despachadas y envío por WhatsApp", IMG + "despacho.png", "box", None),
+    # 19.0.1.129.131: it opens /encomiendas (controllers/encomiendas.py), for
+    # the same audience plus Sistemas; SPECIAL_MENUS keeps «Guías» as its
+    # menu, so the «Reparto» root stays taken. The backend menus stay.
+    ("encomiendas", "encomiendas", "Encomiendas",
+     "Guías despachadas y envío por WhatsApp", IMG + "despacho.png", "box", "/encomiendas"),
     # 19.0.1.110.0: controllers/rutas.py, administración and gerencia (PC)
     ("rutas", "rutas", "Planificación de rutas", "Pedidos armados a cada ruta del día",
      IMG + "reparto.png", "pin", "/rutas"),
@@ -158,7 +161,9 @@ def ordered_tiles(order=DEFAULT_TILE_ORDER):
 
 
 # 19.0.1.120.0: the root menu of a special tile (one not shown by its menu)
-SPECIAL_MENUS = {"cuentas": "distri_pedido.menu_cuentas_root"}
+SPECIAL_MENUS = {"cuentas": "distri_pedido.menu_cuentas_root",
+                 # 19.0.1.129.131
+                 "encomiendas": "distri_pedido.menu_reparto_parcel_guides"}
 
 
 def _special_visible(env, key):
@@ -189,6 +194,9 @@ def _special_visible(env, key):
     if key == "misventas":
         from ..models.mis_ventas import puede_ver_mis_ventas
         return puede_ver_mis_ventas(user)
+    if key == "encomiendas":
+        from .encomiendas import installed as encomiendas_installed, may_open
+        return may_open(user) and encomiendas_installed(env)
     if key == "cobro":
         from ..models.cobrar import can_collect
         return not user.share and can_collect(user)
