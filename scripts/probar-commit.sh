@@ -119,6 +119,12 @@ for _ in $(seq 1 30); do docker exec "$ID-db" psql -U odoo -d postgres -Atqc 'se
 echo "3/6 restaurar la base de prueba"
 docker exec "$ID-db" createdb -U odoo probar
 docker exec -i "$ID-db" pg_restore -U odoo --no-owner --no-privileges --exit-on-error -d probar < "$DUMP"
+# the golden of práctica carries distri_practica installed (practica/actualizar.sh
+# dumps it after -u distri_practica); its code is not in this world, so Odoo
+# logs «inconsistent states» as an ERROR and no stamp is written: mark it
+# uninstalled here (only in this throwaway copy)
+docker exec "$ID-db" psql -U odoo -d probar -qc \
+  "UPDATE ir_module_module SET state = 'uninstalled' WHERE name = 'distri_practica'"
 
 echo "4/6 carpeta de datos descartable ($ID-data)"
 docker volume create "$ID-data" >/dev/null
