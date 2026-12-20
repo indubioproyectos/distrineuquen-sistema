@@ -11,10 +11,11 @@ moved, «Pausa» / «Reanudar», «Plottier – Senillosa» and the parcels."""
 import json
 import math
 import os
+from datetime import timedelta
 from unittest.mock import patch
 
 from odoo import fields
-from odoo.tests import TransactionCase, tagged
+from odoo.tests import TransactionCase, freeze_time, tagged
 
 from odoo.addons.distri_pedido.models import preasignacion as pre
 from odoo.addons.distri_pedido.models import preasignacion_regla as regla
@@ -23,6 +24,13 @@ from odoo.addons.distri_pedido.tests.test_v110_planificacion import PlanningMixi
 
 P = dict(regla.DEFAULT_PARAMS)
 DAYS = ("dia_lunes", "dia_martes", "dia_miercoles", "dia_jueves", "dia_viernes", "dia_sabado")
+# 19.0.1.129.130: TestPreasignacion runs on a Wednesday. On a Sunday no town
+# delivers (distri.zona.reparte_el), so _delivers_today() could not make one
+# deliver and the town tests failed. The next Wednesday after the real date,
+# never today: a future day holds no route of the production copy. 12:00 in
+# Argentina; the clock ticks (orders are sorted by when they were packed).
+_WEDNESDAY = today_ar() + timedelta(days=(2 - today_ar().weekday()) % 7 or 7)
+PINNED_NOW = "%s 15:00:00" % _WEDNESDAY.isoformat()
 
 
 def item(i, proj=0.0, bultos=2, lane=None, kind="pending", parcel=False):
@@ -118,6 +126,7 @@ class TestPreasignacionRegla(TransactionCase):
                          {"a": [1, 2], "b": [1, 2]})
 
 
+@freeze_time(PINNED_NOW, tick=True)
 @tagged("post_install", "-at_install", "distri_v129_115", "distri_v129_115_preasignacion")
 class TestPreasignacion(PlanningMixin, TransactionCase):
 
