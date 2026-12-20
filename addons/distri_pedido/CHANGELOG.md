@@ -3376,3 +3376,11 @@ SISTEMAS_ONLY_MENUS). The moved menus keep their xml ids
 working; «Gastos del repartidor» is general and stays under Reparto. The
 parcel note on the order now points to «Reparto › Encomiendas ›
 Despachadas». Tests: test_v129_130_menu_encomiendas.
+Inicio gets a tile **«Encomiendas»** («Guías despachadas y envío por
+WhatsApp», controllers/tablero.py), shown by the «Guías» menu
+(administración, gerencia), right after «Despacho» in the default order and
+in the «Reparto» group. It opens «Guías» in the backend with the Reparto
+menu bar on top («Despachadas» one click away); its root is the «Reparto»
+app the «reparto» tile already takes, so «Todas las aplicaciones» does not
+list it again. A saved per-user order without the key puts it after the
+listed tiles.

@@ -79,6 +79,13 @@ TILES = [
      IMG + "armado.png", "box", "/armado"),
     ("despacho", "distri_pedido.menu_reparto_despacho", "Despacho", "Salida de los repartos",
      IMG + "despacho.png", "truck", "/despacho"),
+    # 19.0.1.129.130 (owner): Reparto › Encomiendas had no way in from Inicio.
+    # Shown by the «Guías» menu (administración, gerencia); url None opens
+    # that menu, so the «Reparto» menu bar stays on top with «Despachadas»
+    # one click away. Its root is the «Reparto» app of the «reparto» tile:
+    # tile_roots() keeps it out of «Todas las aplicaciones» either way.
+    ("encomiendas", "distri_pedido.menu_reparto_parcel_guides", "Encomiendas",
+     "Guías despachadas y envío por WhatsApp", IMG + "despacho.png", "box", None),
     # 19.0.1.110.0: controllers/rutas.py, administración and gerencia (PC)
     ("rutas", "rutas", "Planificación de rutas", "Pedidos armados a cada ruta del día",
      IMG + "reparto.png", "pin", "/rutas"),
@@ -138,7 +145,7 @@ TILES = [
 # «Cobro en efectivo». A key missing here goes after the listed ones.
 DEFAULT_TILE_ORDER = (
     "pedido", "misventas", "agilpedido", "revisar", "armado", "deposito", "rutas", "despacho",
-    "mireparto", "reparto", "cobro", "caja", "comprobantes", "cuentas", "historial",
+    "encomiendas", "mireparto", "reparto", "cobro", "caja", "comprobantes", "cuentas", "historial",
     "cobros", "novedades", "capacitacion",
 )
 
@@ -720,7 +727,8 @@ def tile_roots(env, tiles):
 # too). A tile of no group goes to «Sistema».
 TILE_GROUPS = (
     ("Ventas", ("nuevaventa", "pedido", "misventas", "agilpedido", "revisar")),
-    ("Reparto", ("armado", "deposito", "rutas", "despacho", "mireparto", "reparto")),
+    ("Reparto", ("armado", "deposito", "rutas", "despacho", "encomiendas", "mireparto",
+                 "reparto")),
     ("Cobros y caja", ("cobro", "caja", "comprobantes", "historial", "cobros", "verificacion",
                        "tablerocobros", "reportemp")),
     ("Clientes", ("contactos", "cuentas", "listas")),
