@@ -114,8 +114,9 @@
     </field>
   </record>
 
-  <menuitem id="menu_reparto_parcel_guides" name="Guías de encomiendas" parent="menu_reparto_root"
-            action="action_parcel_guide_send" sequence="24"
+  <!-- 19.0.1.129.130: under Reparto › Encomiendas (views/gastos_encomiendas.xml) -->
+  <menuitem id="menu_reparto_parcel_guides" name="Guías" parent="menu_reparto_encomiendas"
+            action="action_parcel_guide_send" sequence="20"
             groups="distri_pedido.grupo_administracion"/>
 
 </odoo>

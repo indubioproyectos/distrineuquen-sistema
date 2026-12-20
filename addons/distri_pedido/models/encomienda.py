@@ -707,7 +707,7 @@ class DistriParcel(models.Model):
         body = (
             "<p><b>Encomienda despachada</b> por %s: %s · %s · %s · %s bultos.</p>"
             "<p>Mensaje para el cliente:<br/><i>%s</i></p><p>%s. Después tocá «Marcar avisado» "
-            "en Reparto › Encomiendas despachadas, o «Avisar encomienda» en el pedido.</p>" % (
+            "en Reparto › Encomiendas › Despachadas, o «Avisar encomienda» en el pedido.</p>" % (
                 self.driver_id.name, self.carrier_id.name or "-", _html(self._guide_numbers_text()),
                 PAYER_LABELS.get(self.payer, ""), self.packages, _html(self.message_text), link))
         admin = self.env.ref("distri_pedido.grupo_administracion", raise_if_not_found=False)

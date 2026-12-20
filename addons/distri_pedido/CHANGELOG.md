@@ -3363,3 +3363,16 @@ Board actions `/rutas/accion/mostrador` and `/rutas/accion/retiro`. The
 other transitions are studied in
 docs proyectos/cambios-modo-entrega.md (not implemented). Tests:
 test_v129_129_cambio_entrega.
+
+## 19.0.1.129.130
+
+**Reparto › Encomiendas** groups the parcel screens in one submenu (no
+action of its own): «Despachadas» (was «Encomiendas despachadas»),
+«Guías» (was «Guías de encomiendas», administración only as before) and
+«Transportistas» (parcel carriers, still Sistemas-only with ui_v2 through
+SISTEMAS_ONLY_MENUS). The moved menus keep their xml ids
+(`menu_reparto_parcels`, `menu_reparto_parcel_guides`,
+`menu_reparto_carriers`), actions and groups, so links and bookmarks keep
+working; «Gastos del repartidor» is general and stays under Reparto. The
+parcel note on the order now points to «Reparto › Encomiendas ›
+Despachadas». Tests: test_v129_130_menu_encomiendas.

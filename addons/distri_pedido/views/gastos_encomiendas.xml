@@ -484,11 +484,16 @@
 
   <!-- ========================================================== menus -->
 
-  <menuitem id="menu_reparto_parcels" name="Encomiendas despachadas" parent="menu_reparto_root"
-            action="action_parcel" sequence="25"/>
+  <!-- 19.0.1.129.130: Reparto › Encomiendas groups the parcel screens; the
+       moved menus keep their xml ids (links, bookmarks, SISTEMAS_ONLY_MENUS).
+       «Guías» (views/encomienda_guias.xml) also hangs from it. -->
+  <menuitem id="menu_reparto_encomiendas" name="Encomiendas" parent="menu_reparto_root"
+            sequence="25"/>
+  <menuitem id="menu_reparto_parcels" name="Despachadas" parent="menu_reparto_encomiendas"
+            action="action_parcel" sequence="10"/>
+  <menuitem id="menu_reparto_carriers" name="Transportistas" parent="menu_reparto_encomiendas"
+            action="action_carrier" sequence="30"/>
   <menuitem id="menu_reparto_expenses" name="Gastos del repartidor" parent="menu_reparto_root"
             action="action_expense" sequence="26"/>
-  <menuitem id="menu_reparto_carriers" name="Transportistas" parent="menu_reparto_root"
-            action="action_carrier" sequence="55"/>
 
 </odoo>
