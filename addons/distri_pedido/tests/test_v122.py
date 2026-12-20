@@ -237,7 +237,8 @@ class TestRearmar(RepartoMixin, AccountTestInvoicingCommon):
 class TestInicioOrden(TransactionCase):
 
     ORDEN = ["Tomar un pedido", "Mis ventas", "AgilPedido", "Pedidos para revisar", "Armado", "Depósito",
-             "Planificación de rutas", "Despacho", "Mi reparto", "Rendiciones y casos",
+             "Planificación de rutas", "Despacho", "Encomiendas", "Mi reparto",
+             "Rendiciones y casos",
              "Cobrar", "Caja del día", "Comprobantes", "Cuentas",
              "Historial de cajas", "Cobros", "Novedades", "Capacitación"]
 
