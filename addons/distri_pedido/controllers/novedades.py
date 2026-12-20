@@ -33,6 +33,11 @@ INDEX_TEMPLATE = "distri_pedido.novedades_index"
 
 # (slug, date, title, summary, template), newest first.
 ENTRIES = (
+    # 19.0.1.129.131
+    ("encomiendas", date(2026, 12, 20), "Encomiendas: avisar al cliente desde el celular",
+     "Una pantalla con cada encomienda despachada, sus guías y el botón «Enviar por WhatsApp». "
+     "Para administración y gerencia.",
+     "distri_pedido.novedades_encomiendas"),
     ("rutas", date(2026, 12, 15), "Asignación automática de rutas",
      "Los pedidos armados de Neuquén se precargan en Zona A o Zona B para armar las rutas "
      "más fácil. El despachante decide la planificación final.",

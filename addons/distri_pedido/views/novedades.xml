@@ -476,4 +476,41 @@
 </body>
 </html>
   </template>
+  <!-- 19.0.1.129.131: «Encomiendas» (controllers/encomiendas.py) -->
+  <template id="novedades_encomiendas" name="Novedades: Encomiendas">&lt;!DOCTYPE html&gt;
+<html lang="es">
+<head>
+  <title>Encomiendas · Distri Neuquén</title>
+  <meta name="robots" content="noindex, nofollow"/>
+  <t t-set="manifest" t-value="'/tablero/manifest.webmanifest'"/>
+  <t t-call="distri_pedido.dn_head"/>
+</head>
+<body class="dp nv" data-parent="/novedades" data-page="novedades-encomiendas">
+  <t t-call="distri_pedido.deposito_top">
+    <t t-set="volver" t-value="'/novedades'"/>
+    <t t-set="kicker" t-value="'Reparto · %s' % entry['date_text']"/>
+    <t t-set="titulo" t-value="'Encomiendas: avisar al cliente desde el celular'"/>
+    <t t-set="sub" t-value="'Para administración y gerencia: el tablero de Inicio «Encomiendas».'"/>
+  </t>
+  <main class="dn-main" id="arriba">
+    <section class="nv-sec">
+      <h2 class="dn-label">Qué es</h2>
+      <div class="nv-navy">
+        <p><b class="nv-mint">Una tarjeta por encomienda.</b> Cliente, ciudad, pedido, quién la despachó, el transportista, quién paga el envío y la foto de cada guía con su número.</p>
+      </div>
+      <ul class="nv-rows">
+        <li><span class="nv-when">Sin avisar</span><span>Entra mostrando las encomiendas de los últimos 7 días que todavía no se avisaron. Arriba están «Avisadas», «Todas» y el buscador por cliente o número de guía.</span></li>
+        <li><span class="nv-when">WhatsApp</span><span>«Enviar por WhatsApp» abre el chat del cliente con el mensaje y el link para descargar las guías, y la deja avisada con tu nombre y la hora.</span></li>
+        <li><span class="nv-when">Sin WhatsApp</span><span>La tarjeta lo dice. Avisale por otro medio y tocá «Marcar avisada».</span></li>
+        <li><span class="nv-when">Guías</span><span>Tocá la foto para verla grande o «Descargar guía» para guardarla.</span></li>
+      </ul>
+      <a class="dn-btn" href="/encomiendas">Abrir Encomiendas</a>
+    </section>
+    <t t-call="distri_pedido.novedades_compartir"/>
+  </main>
+  <t t-call="distri_pedido.dn_page_nav"/>
+</body>
+</html>
+  </template>
+
 </odoo>

@@ -136,8 +136,9 @@ class TestV12954Novedades(HttpCase):
 
     def test_registry_and_badge(self):
         rows = novedades.entries()
-        # 19.0.1.129.118: «rutas» (15/12) is the newest, «venta» (26/11) next
-        self.assertEqual([r["slug"] for r in rows[:2]], ["rutas", "venta"])
+        # 19.0.1.129.131: «encomiendas» (20/12) is the newest, then «rutas»
+        # (15/12, 19.0.1.129.118) and «venta» (26/11)
+        self.assertEqual([r["slug"] for r in rows[:3]], ["encomiendas", "rutas", "venta"])
         self.assertEqual([r["date"] for r in rows], sorted((r["date"] for r in rows),
                                                            reverse=True))
         self.assertEqual(screen_parents("/novedades"), ("inicio",))

@@ -288,3 +288,12 @@ class TestV129131EncomiendasPage(GuiasMixin, AccountTestInvoicingHttpCommon):
         self.assertIn("attachment", res.headers.get("Content-Disposition", ""))
         self.assertIn("000444-4", res.headers.get("Content-Disposition", ""))
         self.assertEqual(self.url_open("/encomiendas/guia/999999").status_code, 404)
+
+    def test_novedades_entry(self):
+        self._login(self.vendedor)
+        html = self.url_open("/novedades").text
+        self.assertIn('href="/novedades/encomiendas"', html)
+        res = self.url_open("/novedades/encomiendas")
+        self.assertEqual(res.status_code, 200)
+        self.assertIn('href="/encomiendas"', res.text)
+        self.assertIn('data-parent="/novedades"', res.text)
