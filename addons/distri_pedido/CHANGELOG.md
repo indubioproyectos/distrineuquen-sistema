@@ -3462,3 +3462,14 @@ Faster catalog («Nueva venta» and /pedido).
 - The catalog thumbnails carry `?unique=<write_date>`, so Odoo sends them
   with a one-year cache instead of «no-cache» (≈4000 image requests a day).
 No migration. Tests: test_v129_135_catalogo_rapido.
+
+## 19.0.1.129.136
+
+«Mis ventas» faster: the totals of the period (129.132) built each order's
+payment label, whose «saldo a favor» part read every invoice's lines and
+reconciliations (~4 queries per invoice: «Este mes» ran ~3000 queries,
+2–3 s). The totals now take only the amounts (`_importes`), and the cards
+of the page read their invoices, lines and reconciliations in one go
+(`_precargar`). Same output (checked on the production data: 4 users, every
+period, 2 states, 2 pages, 0 differences); «Este mes» 3064 → 99 queries,
+about 0.5 s. No migration. Tests: test_v129_136_mis_ventas_rapido.

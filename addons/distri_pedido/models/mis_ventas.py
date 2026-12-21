@@ -126,14 +126,41 @@ def _cliente(order):
     return order.partner_id.name or ""
 
 
+def _facturas(order):
+    return order.invoice_ids.filtered(
+        lambda m: m.state == "posted" and m.move_type == "out_invoice")
+
+
+def _importes(order):
+    """(invoiced, residual) of the order's posted invoices: what the totals
+    need, without the label (19.0.1.129.136: the label of «Pagado con saldo
+    a favor» read every invoice's reconciliations, ~4 queries per invoice of
+    the whole period)."""
+    invoices = _facturas(order)
+    return (sum(invoices.mapped("amount_total_signed")),
+            sum(invoices.mapped("amount_residual_signed")))
+
+
+def _precargar(orders):
+    """19.0.1.129.136: reads in a few queries what fila() and _pago() read
+    of `orders` (their invoices, receivable lines and reconciliations), so
+    the cards of a page do not query order by order."""
+    invoices = orders.sudo().invoice_ids.filtered(
+        lambda m: m.state == "posted" and m.move_type == "out_invoice")
+    invoices.mapped("amount_residual_signed")
+    lines = invoices.line_ids
+    lines.mapped("account_id.account_type")
+    lines.matched_credit_ids.mapped("amount")
+    lines.matched_credit_ids.mapped("distri_saldo_a_favor")
+    orders.order_line.mapped("distri_faltante")
+
+
 def _pago(order):
     """(label, kind, invoiced, residual) from the order's posted invoices."""
-    invoices = order.invoice_ids.filtered(
-        lambda m: m.state == "posted" and m.move_type == "out_invoice")
+    invoices = _facturas(order)
     if not invoices:
         return ("Sin facturar", "neutral", 0.0, 0.0)
-    invoiced = sum(invoices.mapped("amount_total_signed"))
-    residual = sum(invoices.mapped("amount_residual_signed"))
+    invoiced, residual = _importes(order)
     states = set(invoices.mapped("payment_state"))
     # 19.0.1.129.121: what applied credit paid says so (models/saldo_a_favor.py)
     if states <= set(PAGO_PAID) or residual <= 0.005:
@@ -205,7 +232,7 @@ def _totales(orders, rows):
             amount = order.amount_total if vivo else 0.0
             invoiced = residual = 0.0
             if order.state == "sale":
-                invoiced, residual = _pago(order)[2:]
+                invoiced, residual = _importes(order)
         else:
             vivo = not row["cancelado"]
             amount, invoiced, residual = row["amount_raw"], row["facturado"], row["a_cobrar"]
@@ -295,7 +322,9 @@ def buscar(env, q="", periodo=DEFAULT_PERIODO, estado=DEFAULT_ESTADO, vendedor=N
     except (TypeError, ValueError):
         pagina = 1
     desde = (pagina - 1) * LIMIT
-    rows = [fila(o) for o in orders[desde:desde + LIMIT]]
+    page = orders[desde:desde + LIMIT]
+    _precargar(page)
+    rows = [fila(o) for o in page]
     full = paginas > 1
     totales = _totales(orders, rows)
     return {
