@@ -1,7 +1,7 @@
 """«Mis ventas» on the phone (19.0.1.129.18, pendiente 78): /mis-ventas.
 
     /tablero (staff home, tile «Mis ventas»; also in «Ajustes»)
-      /mis-ventas?q=&periodo=&estado=&vendedor=   GET, read only
+      /mis-ventas?q=&periodo=&estado=&vendedor=&pagina=   GET, read only
 
 Who and what is decided in models/mis_ventas.py (own orders, Gerencia all
 of them): this file only translates HTTP. A portal or public user gets 403
@@ -26,17 +26,19 @@ class MisVentas(http.Controller):
 
     @http.route("/mis-ventas", type="http", auth="user", methods=["GET"], sitemap=False)
     def page(self, q="", periodo=mis_ventas.DEFAULT_PERIODO, estado=mis_ventas.DEFAULT_ESTADO,
-             vendedor="", **kw):
+             vendedor="", pagina="1", **kw):
         env = request.env
         user = env.user
         if not mis_ventas.puede_ver_mis_ventas(user):
             raise Forbidden()
-        data = mis_ventas.buscar(env, q=q, periodo=periodo, estado=estado, vendedor=vendedor)
+        data = mis_ventas.buscar(env, q=q, periodo=periodo, estado=estado, vendedor=vendedor,
+                                 pagina=pagina)
         current = {"q": data["q"], "periodo": data["periodo"], "estado": data["estado"],
                    "vendedor": data["vendedor_id"] or ""}
 
         def url(**changes):
-            """/mis-ventas with the current filters and `changes`."""
+            """/mis-ventas with the current filters and `changes`; the page is
+            not kept (a new filter starts on page 1), only `pagina=` sets it."""
             params = {k: v for k, v in dict(current, **changes).items() if v}
             return "/mis-ventas" + ("?" + urlencode(params) if params else "")
 

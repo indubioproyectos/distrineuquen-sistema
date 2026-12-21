@@ -3421,3 +3421,13 @@ The legend under the cards says the totals are of the whole period; typing
 in the search box still recomputes them from the cards shown, and emptying
 it brings back the server totals. No migration. Tests:
 test_v129_132_totales_periodo.
+
+## 19.0.1.129.133
+
+«Mis ventas»: every order is reachable, the whole history included («Todo»).
+The cards come in pages of LIMIT (now 100), newest first, with «‹ Anterior»
+/ «Siguiente ›» and «Página 2 de 13 · Pedidos 101–200 de 1.261» under them
+(`?pagina=`; a bad or out-of-range page shows the nearest one). Changing a
+filter, the seller or the search starts on page 1. The totals stay those of
+the whole period on every page (129.132). No migration. Tests:
+test_v129_132_totales_periodo (TestMisVentasPaginas, TestMisVentasPaginasHttp).

@@ -30,7 +30,9 @@ GERENCIA_GROUP = "distri_pedido.grupo_gerencia"
 # gerencia): every sale and the «Vendedor» select
 TODAS_GROUP = "distri_pedido.grupo_ventas_todas"
 
-LIMIT = 300
+# 19.0.1.129.133: the cards of one page; every order of the period is reachable
+# page by page (`pagina`), the totals count all of them (129.132)
+LIMIT = 100
 # 19.0.1.129.109: «Mes pasado» and «Todo» (no date limit), so an older sale
 # can be found (and annulled from its sheet); a search ignores the period
 PERIODOS = [("hoy", "Hoy"), ("semana", "Esta semana"), ("mes", "Este mes"),
@@ -242,7 +244,8 @@ def _vendedor_nombre(order):
     return order.user_id.name or ""
 
 
-def buscar(env, q="", periodo=DEFAULT_PERIODO, estado=DEFAULT_ESTADO, vendedor=None, now=None):
+def buscar(env, q="", periodo=DEFAULT_PERIODO, estado=DEFAULT_ESTADO, vendedor=None, now=None,
+           pagina=1):
     """The orders of the page and its totals. `vendedor` (a res.users id)
     counts only for who sees every sale (`ve_todas`: administración,
     gerencia); anybody else always gets his own orders. The key `gerencia`
@@ -282,14 +285,27 @@ def buscar(env, q="", periodo=DEFAULT_PERIODO, estado=DEFAULT_ESTADO, vendedor=N
     # sudo: the domain above is the access (own orders, or Gerencia)
     # 19.0.1.129.132: LIMIT caps only the cards drawn; the totals count every
     # order of the period (a month of 800 orders showed the totals of its last
-    # 300, about the same as the week)
+    # 300, about the same as the week). 19.0.1.129.133: LIMIT is a page.
     orders = env["sale.order"].sudo().search(domain, order="date_order desc, id desc")
-    full = len(orders) > LIMIT
-    rows = [fila(o) for o in orders[:LIMIT]]
+    # 19.0.1.129.133: LIMIT cards per page, newest first; a page past the
+    # last one shows the last one
+    paginas = max(1, -(-len(orders) // LIMIT))
+    try:
+        pagina = min(max(int(pagina or 1), 1), paginas)
+    except (TypeError, ValueError):
+        pagina = 1
+    desde = (pagina - 1) * LIMIT
+    rows = [fila(o) for o in orders[desde:desde + LIMIT]]
+    full = paginas > 1
     totales = _totales(orders, rows)
     return {
         "rows": rows,
         "full": full,
+        "pagina": pagina,
+        "paginas": paginas,
+        "desde": desde + 1 if rows else 0,
+        "hasta": desde + len(rows),
+        "total_pedidos": len(orders),
         "q": q,
         "periodo": periodo,
         # 19.0.1.129.109: the period does not apply to a search

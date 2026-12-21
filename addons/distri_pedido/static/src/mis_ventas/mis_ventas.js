@@ -4,7 +4,8 @@
  *
  * - [data-mv-buscar]: filters the loaded cards by order number or customer
  *   as you type and recomputes the totals (of the cards shown; emptied, the
- *   server totals of the whole period come back, 19.0.1.129.132). 19.0.1.129.109: Enter sends the
+ *   server totals of the whole period come back, 19.0.1.129.132; the cards
+ *   are one page of the period, 19.0.1.129.133). 19.0.1.129.109: Enter sends the
  *   search to the server, which looks in every date (the loaded cards are
  *   only the chosen period); [data-mv-enter] says so while the typed text
  *   is not the one the server searched.

@@ -133,8 +133,18 @@
     </div>
     <p class="mv-legend" data-mv-nada="" hidden="hidden">Ningún pedido coincide con la búsqueda.</p>
     <t t-foreach="rows" t-as="r"><t t-call="distri_pedido.mis_ventas_card"/></t>
-    <p t-if="full" class="mv-legend">Se muestran los últimos 300 pedidos; los totales de arriba son de todo
-      el período. Para ver los demás, elegí un período más corto o buscá el cliente.</p>
+    <!-- 19.0.1.129.133: every order of the period, LIMIT per page -->
+    <nav t-if="full" class="mv-pager" aria-label="Páginas de pedidos" data-mv-pager="">
+      <a t-if="pagina &gt; 1" class="dn-btn dn-btn--outline dn-btn--auto" t-att-href="url(pagina=pagina - 1)"
+         rel="prev">‹ Anterior</a>
+      <span t-else="" class="dn-btn dn-btn--outline dn-btn--auto dn-btn--off" aria-disabled="true">‹ Anterior</span>
+      <span class="mv-pager__info">Página <b t-esc="pagina"/> de <b t-esc="paginas"/>
+        <small>Pedidos <t t-esc="desde"/>–<t t-esc="hasta"/> de <t t-esc="total_pedidos"/></small></span>
+      <a t-if="pagina &lt; paginas" class="dn-btn dn-btn--outline dn-btn--auto" t-att-href="url(pagina=pagina + 1)"
+         rel="next">Siguiente ›</a>
+      <span t-else="" class="dn-btn dn-btn--outline dn-btn--auto dn-btn--off" aria-disabled="true">Siguiente ›</span>
+    </nav>
+    <p t-if="full" class="mv-legend">Los totales de arriba son de todo el período, no solo de esta página.</p>
     <p class="mv-legend">Los totales no cuentan los pedidos cancelados. «Cobrado» y «A cobrar» son de lo ya
       facturado.</p>
   </main>
