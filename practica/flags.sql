@@ -32,7 +32,7 @@ SELECT k, '1', 1, 1, now() AT TIME ZONE 'utc', now() AT TIME ZONE 'utc'
 FROM unnest(ARRAY['distri_pedido.caja_v2', 'distri_pedido.reparto_v2',
                   'distri_pedido.reparto_v2_exento_cc', 'distri_pedido.ui_v2',
                   'distri_pedido.nueva_venta', 'distri_pedido.verificacion_v2',
-                  'distri_pedido.venta_flexible']) AS k
+                  'distri_pedido.venta_flexible', 'distri_pedido.armado_zonas']) AS k
 ON CONFLICT (key) DO UPDATE SET value = '1', write_date = now() AT TIME ZONE 'utc';
 
 -- the verification cut (models/verificacion.py PARAM_SINCE, a UTC datetime):
