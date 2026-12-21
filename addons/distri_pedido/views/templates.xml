@@ -313,7 +313,7 @@
             <div class="fila" t-att-data-id="prod['id']" t-att-data-precio="prod['precio']"
                  t-att-data-sinprecio="'1' if prod['sin_precio'] else ''"
                  t-att-data-nombre="prod['nombre'].lower()">
-              <img t-att-src="'/web/image/product.template/%s/image_128' % prod['id']"
+              <img t-att-src="prod.get('foto') or '/web/image/product.template/%s/image_128' % prod['id']"
                    t-att-alt="prod['nombre']" loading="lazy"/>
               <div class="datos">
                 <div class="pnom"><t t-esc="prod['nombre']"/></div>
@@ -353,7 +353,7 @@
             <div class="fila" t-att-data-id="prod['id']" t-att-data-precio="prod['precio']"
                  t-att-data-sinprecio="'1' if prod['sin_precio'] else ''"
                  t-att-data-nombre="prod['nombre'].lower()">
-              <img t-att-src="'/web/image/product.template/%s/image_128' % prod['id']"
+              <img t-att-src="prod.get('foto') or '/web/image/product.template/%s/image_128' % prod['id']"
                    t-att-alt="prod['nombre']" loading="lazy"/>
               <div class="datos">
                 <div class="pnom"><t t-esc="prod['nombre']"/></div>
@@ -398,7 +398,7 @@
         <t t-foreach="mayoristas" t-as="prod">
           <div class="fila" t-att-data-id="prod['id']" t-att-data-precio="prod['precio']"
                data-may="1" t-att-data-nombre="prod['nombre'].lower()">
-            <img t-att-src="'/web/image/product.template/%s/image_128' % prod['id']"
+            <img t-att-src="prod.get('foto') or '/web/image/product.template/%s/image_128' % prod['id']"
                  t-att-alt="prod['nombre']" loading="lazy"/>
             <div class="datos">
               <div class="pnom"><t t-esc="prod['nombre']"/></div>
@@ -428,7 +428,7 @@
             <div class="fila" t-att-data-id="prod['id']" data-precio="0"
                  data-may="1" data-sinprecio="1"
                  t-att-data-nombre="prod['nombre'].lower()">
-              <img t-att-src="'/web/image/product.template/%s/image_128' % prod['id']"
+              <img t-att-src="prod.get('foto') or '/web/image/product.template/%s/image_128' % prod['id']"
                    t-att-alt="prod['nombre']" loading="lazy"/>
               <div class="datos">
                 <div class="pnom"><t t-esc="prod['nombre']"/></div>

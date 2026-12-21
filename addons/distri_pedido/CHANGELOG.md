@@ -3443,3 +3443,22 @@ Removed with it: `pagos_banner`, `_pendientes_count` and its cache. Credit
 is still applied when an invoice is posted (129.96), and the read-only
 list stays at /tablero/pagos-sin-aplicar. No migration. Tests:
 test_v129_134_inicio_sin_pagos; test_v129_96 no longer checks the banner.
+
+## 19.0.1.129.135
+
+Faster catalog («Nueva venta» and /pedido).
+- Prices: a list based on another list (the «mayorista» ones) made Odoo
+  search the base list's rules once per product (~1700 searches, 1.5–2.5 s
+  for /nueva-venta/catalogo). `_precios_en_lote` now runs inside
+  `rules_memo` (models/precios_lote.py): each list searches its rules once
+  for the whole batch; `_compute_price_rule` still picks the rule with
+  `_is_applicable_for`, so prices are identical (checked on the production
+  data: 31 lists, 24,025 prices, 0 differences; 46,406 → 418 queries).
+- Photos: Odoo does not load Pillow's WebP plugin, so a WebP product photo
+  was kept unresized in every size (thumbnails up to 231 KB). A WebP
+  image_1920 is now stored as JPEG on white (models/foto_sin_webp.py) and
+  resized as usual. The 125 existing WebP photos are converted by a
+  one-off script (scripts/correcciones), not by the update.
+- The catalog thumbnails carry `?unique=<write_date>`, so Odoo sends them
+  with a one-year cache instead of «no-cache» (≈4000 image requests a day).
+No migration. Tests: test_v129_135_catalogo_rapido.

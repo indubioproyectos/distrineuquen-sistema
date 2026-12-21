@@ -149,3 +149,5 @@ from . import bultos_por_unidad
 from . import ruta_en_reparto
 from . import encomienda_guias
 from . import cambio_entrega
+from . import precios_lote
+from . import foto_sin_webp

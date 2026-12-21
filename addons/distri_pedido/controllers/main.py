@@ -520,17 +520,24 @@ class TomaDePedidos(http.Controller):
             factor = self._unidad_de_venta(producto).relative_factor or 1.0
             por_factor.setdefault(factor, []).append(producto)
 
-        for factor, grupo in por_factor.items():
-            variantes = self.env["product.product"].browse([
-                p.product_variant_id.id for p in grupo if p.product_variant_id
-            ])
-            if not variantes:
-                continue
-            mapa = lista._get_products_price(variantes, factor)
-            for producto in grupo:
-                variante = producto.product_variant_id
-                if variante:
-                    precios[producto.id] = mapa.get(variante.id, 0.0) * factor
+        # 19.0.1.129.135: one rule search per list, not per product, for the
+        # lists based on another list (models/precios_lote.py)
+        from ..models.precios_lote import rules_memo
+        todas = self.env["product.product"].browse([
+            p.product_variant_id.id for grupo in por_factor.values() for p in grupo
+            if p.product_variant_id])
+        with rules_memo(todas):
+            for factor, grupo in por_factor.items():
+                variantes = self.env["product.product"].browse([
+                    p.product_variant_id.id for p in grupo if p.product_variant_id
+                ])
+                if not variantes:
+                    continue
+                mapa = lista._get_products_price(variantes, factor)
+                for producto in grupo:
+                    variante = producto.product_variant_id
+                    if variante:
+                        precios[producto.id] = mapa.get(variante.id, 0.0) * factor
         return precios
 
     def _renglon(self, producto, lista, precio=None, sin_precio=None):
@@ -557,6 +564,7 @@ class TomaDePedidos(http.Controller):
         return {
             "id": producto.id,
             "nombre": producto.name,
+            "foto": self._foto_catalogo(producto),
             "precio": final,
             "precio_texto": self._plata(final),
             "sin_precio": sin_precio,
@@ -565,6 +573,15 @@ class TomaDePedidos(http.Controller):
             "contiene": int(factor) if factor > 1 else 0,
             "vence": self._vence(producto.destacado_vence),
         }
+
+    @staticmethod
+    def _foto_catalogo(producto):
+        """19.0.1.129.135: the thumbnail with «unique», so Odoo sends it with
+        a long cache and the phone does not ask for it again on every visit;
+        a new photo (a new write_date) is a new URL."""
+        stamp = producto.sudo().write_date
+        return "/web/image/product.template/%s/image_128?unique=%s" % (
+            producto.id, int(stamp.timestamp()) if stamp else 0)
 
     def _plata(self, monto):
         """Miles con punto, como se lee aca y como ya lo escribe la barra."""
