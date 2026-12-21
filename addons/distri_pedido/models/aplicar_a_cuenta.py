@@ -74,8 +74,6 @@ RECEIVABLE = "asset_receivable"
 INTERNAL_JOURNALS = (AJC_JOURNAL_CODE, "VSR")
 # context key: posting without applying the credit (a script that applies it itself)
 NO_APLICAR = "distri_no_aplicar_a_cuenta"
-# {database: (signature, count)} of the /tablero banner (_pendientes_count)
-_COUNT_CACHE = {}
 
 
 def _money(amount):
@@ -327,29 +325,6 @@ class DistriACuenta(models.AbstractModel):
                            AND NOT (j.code = ANY(%s)))""",
                             [debt_account_ids(self.env) or [0], list(INTERNAL_JOURNALS)])
         return self.env["res.partner"].sudo().browse([row[0] for row in self.env.cr.fetchall()])
-
-    @api.model
-    def _pendientes_count(self):
-        """How many customers `_pendientes` lists, for the /tablero banner. A
-        plan reads every candidate's account, so the count is kept per
-        database until anything it reads changes (new or rewritten entries,
-        reconciliations, the Online history, a contact linked to a customer)."""
-        self.env.flush_all()
-        self.env.cr.execute("""
-            SELECT (SELECT max(id) FROM account_move_line),
-                   (SELECT max(write_date) FROM account_move),
-                   (SELECT count(*) FROM account_partial_reconcile),
-                   (SELECT max(id) FROM account_partial_reconcile),
-                   (SELECT max(write_date) FROM distri_cuenta_movimiento),
-                   (SELECT max(write_date) FROM res_partner)""")
-        signature = self.env.cr.fetchone()
-        key = self.env.cr.dbname
-        cached = _COUNT_CACHE.get(key)
-        if cached and cached[0] == signature:
-            return cached[1]
-        count = len(self._pendientes())
-        _COUNT_CACHE[key] = (signature, count)
-        return count
 
     @api.model
     def _pendientes(self):

@@ -7,9 +7,8 @@ from datetime import date
 from unittest.mock import patch
 
 from odoo import Command
-from odoo.tests import new_test_user, tagged
+from odoo.tests import tagged
 
-from odoo.addons.distri_pedido.controllers.tablero import pagos_banner
 from odoo.addons.distri_pedido.models.aplicar_a_cuenta import AccountMoveACuenta
 from odoo.addons.distri_pedido.tests.test_vf_s4 import VfS4Common
 
@@ -222,12 +221,5 @@ class TestV12996AplicarACuenta(VfS4Common):
         self.assertFalse(mine())
         self._pago(1000)
         self.assertEqual(len(mine()), 1)
-        n = len(ACuenta._pendientes())
-        banner = pagos_banner(self.env)
-        self.assertIn("Pagos sin aplicar", banner["text"])
-        self.assertIn("%s cliente" % n, banner["text"])
-        seller = new_test_user(self.env, login="vendedor_v129_96", name="Vendedor 96",
-                               groups="base.group_user,distri_pedido.grupo_vendedor")
-        self.assertIsNone(pagos_banner(self.env(user=seller)))
         ACuenta._aplicar(mine()[0])
         self.assertFalse(mine())

@@ -590,23 +590,13 @@ def agil_banner(env):
 
 
 # 19.0.1.129.96: «Pagos sin aplicar», customers whose eligible loose credit
-# can pay a real invoice (models/aplicar_a_cuenta.py), for administración.
+# can pay a real invoice (models/aplicar_a_cuenta.py), for administración;
+# 19.0.1.129.134: only the list, no Inicio banner (it slowed the Inicio).
 PAGOS_SIN_APLICAR_URL = "/tablero/pagos-sin-aplicar"
 
 
 def puede_ver_pagos_sin_aplicar(user):
     return not user.share and user.has_group("distri_pedido.grupo_administracion")
-
-
-def pagos_banner(env):
-    """The «Pagos sin aplicar» banner (or None)."""
-    if not puede_ver_pagos_sin_aplicar(env.user):
-        return None
-    n = env["distri.a.cuenta"]._pendientes_count()
-    if not n:
-        return None
-    return {"text": "Pagos sin aplicar: %s con saldo a favor y facturas abiertas" % _plural(
-        n, "cliente", "clientes"), "url": PAGOS_SIN_APLICAR_URL}
 
 
 def reclamar_row(env):
@@ -879,7 +869,6 @@ class Tablero(http.Controller):
             "tiles": tiles,
             "banner": banner,
             "agil_banner": agil_banner(env),
-            "pagos_banner": pagos_banner(env),
             "mi_ruta": my_route_today(env),
             # 19.0.1.129.37 (nueva_venta): «Lo manda después» left at his name;
             # 19.0.1.129.48: with ui_v2 the block below replaces that line

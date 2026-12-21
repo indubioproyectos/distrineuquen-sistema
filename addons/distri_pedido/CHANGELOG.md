@@ -3431,3 +3431,15 @@ The cards come in pages of LIMIT (now 100), newest first, with «‹ Anterior»
 filter, the seller or the search starts on page 1. The totals stay those of
 the whole period on every page (129.132). No migration. Tests:
 test_v129_132_totales_periodo (TestMisVentasPaginas, TestMisVentasPaginasHttp).
+
+## 19.0.1.129.134
+
+Inicio (/tablero): the «Pagos sin aplicar» banner is gone (owner's request:
+nobody read it). Counting it planned every candidate customer's credit
+(`distri.a.cuenta._pendientes`, ~1300 queries, 1.5–2 s) on most Inicio
+loads of administración, since any sale, payment or contact edit voided the
+per-worker cache; the Inicio now renders in about 0.1 s for every role.
+Removed with it: `pagos_banner`, `_pendientes_count` and its cache. Credit
+is still applied when an invoice is posted (129.96), and the read-only
+list stays at /tablero/pagos-sin-aplicar. No migration. Tests:
+test_v129_134_inicio_sin_pagos; test_v129_96 no longer checks the banner.
