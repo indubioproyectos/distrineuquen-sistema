@@ -76,7 +76,8 @@ class TestMisVentasPaginasHttp(MisVentasDatos, HttpCase):
         self.assertEqual(res.status_code, 200)
         self.assertIn("data-mv-pager", res.text)
         self.assertIn("Página <b>1</b> de <b>3</b>", res.text)
-        nxt = re.search(r'href="([^"]*)"\s+rel="next"', res.text).group(1).replace("&amp;", "&")
+        link = re.search(r'<a[^>]*rel="next"[^>]*>', res.text).group(0)
+        nxt = re.search(r'href="([^"]*)"', link).group(1).replace("&amp;", "&")
         for part in ("periodo=todo", "pagina=2"):
             self.assertIn(part, nxt)
         res = self.url_open(nxt)
