@@ -249,6 +249,10 @@ class TestV129138ArmadoZonas(PlanningMixin, HttpCase):
                          ["plottier_senillosa", "centro", "oeste", "centenario", "sin_ubicacion"])
         self.assertEqual(rule(4, {"oeste": 1}),
                          ["centenario", "oeste", "centro", "plottier_senillosa", "sin_ubicacion"])
+        # nothing to pack yet: no groups, the panel is there all the same
+        groups, panel = self._groups(self.env["sale.order"], weekday_near(0))
+        self.assertEqual(groups, [])
+        self.assertEqual([(z["key"], z["n"]) for z in panel], [(k, 0) for k in rule(0, {})])
 
     def test_preassignment_off_or_paused_is_one_neuquen_group(self):
         orders = self._pending(-2.0) | self._pending(2.0) | self._pending()

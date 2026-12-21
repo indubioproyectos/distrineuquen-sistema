@@ -272,7 +272,7 @@ class Armado(http.Controller):
 
         Flag off (or the pre-assignment off / paused): by city, exactly as
         before 19.0.1.129.138, and no panel. On: _grupos_del_dia."""
-        if pedidos and self._zonas_activas(pedidos.env):
+        if self._zonas_activas(pedidos.env):
             return self._grupos_del_dia(pedidos)
         return self._grupos_por_ciudad(pedidos), None
 
