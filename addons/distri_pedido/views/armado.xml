@@ -37,7 +37,8 @@
       <p>No hay pedidos para armar. Actualizá en un rato.</p>
     </div>
     <t t-foreach="grupos" t-as="g">
-      <section t-att-class="'arm-zona' if g['hoy'] or g['nombre'] == 'Sin zona' else 'arm-zona arm-zona--otra'">
+      <section t-att-class="'arm-zona' if g['hoy'] or g['nombre'] == 'Sin zona' else 'arm-zona arm-zona--otra'"
+               t-att-data-arm-zona="g.get('zona')">
         <h2 class="dn-label arm-zona__tit"><span t-esc="g['nombre']"/><small t-esc="g['detalle']"/></h2>
         <div class="arm-lista">
           <t t-foreach="g['pedidos']" t-as="p">
@@ -81,6 +82,41 @@
         </div>
       </section>
     </t>
+    <!-- 19.0.1.129.138: the day's order of the zones, refreshed with the
+         list: «Orden del día» (outside #lista) reads it when it opens -->
+    <div t-if="orden_dia" hidden="hidden" data-arm-orden-actual="">
+      <span t-foreach="orden_dia" t-as="z" t-att-data-key="z['key']" t-att-data-n="z['n']"/>
+    </div>
+  </template>
+
+  <!-- 19.0.1.129.138: «Orden del día» (controllers/armado.py orden_dia):
+       any packer orders the zones of today for every phone. Drag a tag
+       (pointer events, touch too) or use ▲▼; «Guardar orden» posts it.
+       Without JavaScript the sheet is a card at the end of the page and
+       each ▲▼ posts and saves at once. -->
+  <template id="armado_orden_dia" name="Armado: orden del día">
+    <section class="dn-sheet arm-orden" id="orden-dia" role="dialog" aria-labelledby="orden-dia-t">
+      <h2 id="orden-dia-t">Orden del día</h2>
+      <p class="arm-hint">Arrastrá las zonas o tocá las flechas para ordenar el trabajo de hoy.
+        Lo ven todos los armadores.</p>
+      <form method="post" action="/armado/orden-dia" class="arm-form" data-arm-orden-form="">
+        <input type="hidden" name="csrf_token" t-att-value="csrf_token"/>
+        <input type="hidden" name="orden" t-att-value="','.join(z['key'] for z in orden_dia)"/>
+        <ol class="arm-orden__lista" data-arm-orden-lista="">
+          <li t-foreach="orden_dia" t-as="z" class="arm-orden__tag" t-att-data-key="z['key']">
+            <span class="arm-orden__asa" aria-hidden="true">⠿</span>
+            <span class="arm-orden__nom" t-esc="z['nombre']"/>
+            <span class="arm-orden__n"><b class="dn-num" t-esc="z['n']"/> para armar</span>
+            <button type="submit" name="mover" t-att-value="'%s:arriba' % z['key']" class="arm-orden__btn"
+                    data-arm-paso="-1" t-att-aria-label="'Subir %s' % z['nombre']">▲</button>
+            <button type="submit" name="mover" t-att-value="'%s:abajo' % z['key']" class="arm-orden__btn"
+                    data-arm-paso="1" t-att-aria-label="'Bajar %s' % z['nombre']">▼</button>
+          </li>
+        </ol>
+        <button type="submit" class="dn-btn dn-btn--lg">Guardar orden</button>
+        <button type="submit" name="automatico" value="1" class="dn-btn dn-btn--ghost">Volver al orden automático</button>
+      </form>
+    </section>
   </template>
 
   <!-- 19.0.1.117.0: «Facturados sin armar» (models/factura_sin_armar.py):
@@ -194,6 +230,7 @@
     y lo puede tomar cualquiera.</span>
   </div>
   <div class="dn-banner dn-banner--err" t-if="error_ya" role="alert"><span t-esc="error_ya"/></div>
+  <div class="dn-banner dn-banner--err" t-if="error_orden" role="alert"><span t-esc="error_orden"/></div>
   <main class="dn-main arm-main">
     <!-- 19.0.1.127.0: filters the cards on the phone (armado.js); outside
          #lista so the 60 s refresh keeps what was typed -->
@@ -209,11 +246,15 @@
       <button t-foreach="estados" t-as="e" type="button" class="arm-chip" aria-pressed="false"
               t-att-data-arm-estado="e['key']"><t t-esc="e['label']"/> <b class="arm-chip__n dn-num" t-esc="e['n']"/></button>
     </div>
+    <!-- 19.0.1.129.138: «Orden del día» (the zones of today) -->
+    <a t-if="orden_dia" href="#orden-dia" class="dn-btn dn-btn--sm dn-btn--ghost arm-orden-abrir" data-arm-orden-abrir="">
+      <t t-call="distri_pedido.dn_icon"><t t-set="i" t-value="'list'"/></t> Orden del día</a>
     <p class="arm-search__nada" hidden="hidden" data-arm-nada="">Ningún pedido coincide con la búsqueda.</p>
     <div id="lista" class="arm-lista-box" aria-live="polite">
       <t t-call="distri_pedido.armado_lista_cuerpo"/>
       <t t-call="distri_pedido.armado_facturados"/>
     </div>
+    <t t-if="orden_dia" t-call="distri_pedido.armado_orden_dia"/>
   </main>
   <div class="dn-bottom"><t t-call="distri_pedido.dn_nav"/></div>
 </body>

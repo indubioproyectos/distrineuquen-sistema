@@ -297,6 +297,40 @@ class ResPartnerUbicacion(models.Model):
             "search_url": search_url(address),
         }
 
+    def _distri_location_points(self):
+        """19.0.1.129.138: {partner.id: (lat, lng, estado)} for many contacts
+        at once, the same answer as `_distri_location()` («has_point», «lat»,
+        «lng», «estado»; lat/lng None without a point) with ONE search of
+        «Ubicación» for all of them instead of up to two per contact (the
+        /armado list asks it for every order of Neuquén on each refresh).
+        Keep in step with `_distri_ubicacion` / `_distri_location`."""
+        partners = self.sudo()
+        places = {partner.id: partner._distri_place() for partner in partners}
+        ids = set(partners.ids) | {place.id for place in places.values()}
+        recs = {}
+        # the model's order (newest first) = what search(limit=1) answers
+        for rec in self.env["distri.ubicacion"].sudo().search([("partner_id", "in", list(ids))]):
+            recs.setdefault(rec.partner_id.id, rec)
+        out = {}
+        for partner in partners:
+            rec = recs.get(partner.id)
+            place = places[partner.id]
+            if not rec and place != partner:
+                rec = recs.get(place.id)
+            if rec:
+                lat, lng, confianza = rec.latitude, rec.longitude, rec.confianza
+            elif has_point(partner.partner_latitude, partner.partner_longitude):
+                lat, lng, confianza = partner.partner_latitude, partner.partner_longitude, "alta"
+            else:
+                lat = lng = None
+                confianza = "a_elegir"
+            if has_point(lat, lng):
+                out[partner.id] = (round(float(lat), 6), round(float(lng), 6),
+                                   estado_de(confianza, lat, lng))
+            else:
+                out[partner.id] = (None, None, "sin_ubicacion")
+        return out
+
     def _distri_location_card(self):
         """What a customer card shows (one row: label · Ver en el mapa ·
         Cómo llegar), for the templates and the JSON of «Nueva venta»."""

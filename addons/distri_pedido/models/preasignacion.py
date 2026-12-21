@@ -293,6 +293,80 @@ class DistriRoutePreassign(models.Model):
         return None
 
     @api.model
+    def _preassign_forecast(self, orders):
+        """19.0.1.129.138 («Armado» by zone): the Neuquén zone each order
+        falls into, READ-ONLY and for the whole list at once.
+
+        Returns {order.id: "a" | "b" | None} for the orders of Neuquén city
+        and the parcels (`_preassign_city`); the other orders are left out.
+        - An order on a stop of one of today's zone routes (A/B; not one that
+          came back): that route's zone, also when the dispatcher moved it
+          there by hand.
+        - Else the rule's side of TODAY'S line (the `distri_preassign_line`
+          of today's newest zone route that has one, as `_preassign_run`
+          reads it; the base line when there is none yet) with the same
+          geometry (`_preassign_point`, `_preassign_depot_eton`, km_xy,
+          projection): "a" when the projection is >= the line, else "b", as
+          `regla.try_line` places a new order. No balance, Fiorino limit or
+          hysteresis: a forecast, it may change during the day.
+        - None: no usable point (confirmed or to confirm).
+        Nothing is written (never `_preassign_run`); the locations are read
+        with one search (`res.partner._distri_location_points`)."""
+        Route = self.sudo()
+        orders = orders.sudo()
+        city = orders.filtered(lambda o: Route._preassign_city(o))
+        if not city:
+            return {}
+        day = today_ar()
+        params = preassign_params(self.env)
+        routes = Route.search([
+            ("kind", "=", "route"), ("date", "=", day), ("company_id", "in", city.company_id.ids),
+            ("distri_preassign_zone", "in", regla.LANES)], order="id desc")
+        on_route = {}
+        stops = self.env["distri.route.stop"].sudo().search(
+            [("route_id", "in", routes.ids), ("order_id", "in", city.ids)])
+        for stop in stops.sorted(lambda s: -s.route_id.id):
+            if stop.state == "not_delivered" and stop.unloaded:
+                continue
+            on_route.setdefault(stop.order_id.id, stop.route_id.distri_preassign_zone)
+        lines = {}
+        for route in routes:
+            company_id = route.company_id.id
+            if company_id in lines or not route.distri_preassign_line:
+                continue
+            try:
+                lines[company_id] = float(route.distri_preassign_line)
+            except ValueError:
+                lines[company_id] = None
+        need = city.filtered(lambda o: o.id not in on_route and not o.distri_encomienda)
+        partners = self.env["res.partner"].sudo()
+        for order in need:
+            partners |= order.partner_shipping_id or order.partner_id
+        points = partners._distri_location_points()
+        out = {}
+        for company in city.company_id:
+            depot, eton = Route.with_company(company)._preassign_depot_eton()
+            line = lines.get(company.id)
+            if line is None:
+                line = params["base_t"]
+            for order in city.filtered(lambda o, company=company: o.company_id == company):
+                if order.id in on_route:
+                    out[order.id] = on_route[order.id]
+                    continue
+                if order.distri_encomienda:
+                    point = eton
+                else:
+                    lat, lng, estado = points.get(
+                        (order.partner_shipping_id or order.partner_id).id, (None, None, ""))
+                    point = (lat, lng) if lat is not None and estado in USABLE else None
+                if point is None:
+                    out[order.id] = None
+                    continue
+                proj = regla.projection(*regla.km_xy(point[0], point[1], depot), params["angle"])
+                out[order.id] = "a" if proj >= line else "b"
+        return out
+
+    @api.model
     def _preassign_packed_today(self, order, day):
         if not order.distri_armado_fin:
             return False

@@ -3473,3 +3473,48 @@ of the page read their invoices, lines and reconciliations in one go
 (`_precargar`). Same output (checked on the production data: 4 users, every
 period, 2 states, 2 pages, 0 differences); «Este mes» 3064 → 99 queries,
 about 0.5 s. No migration. Tests: test_v129_136_mis_ventas_rapido.
+
+## 19.0.1.129.138
+
+«Armado» by zone of the day (owner, 21/12/2026), behind
+`distri_pedido.armado_zonas` (ir.config_parameter, OFF unless "1"). With it
+off — or with the pre-assignment (`distri_pedido.preasignacion`) off or
+paused — /armado is exactly as before: one group per city.
+- Groups: Neuquén city splits into «Centro», «Oeste» and «Sin ubicación»;
+  the parcels (encomiendas) go to «Centro»; Plottier and Senillosa are one
+  group «Plottier – Senillosa»; Centenario stays its own. Every other city
+  keeps its group, after these five, in the order of before.
+- The Neuquén zone comes from the pre-assignment, read-only
+  (`distri.route._preassign_forecast`, models/preasignacion.py, one call for
+  the whole list): an order on a stop of one of today's zone routes takes
+  that route's zone, also when the dispatcher moved it there by hand (zone A
+  «oeste y norte» = «Oeste», zone B «centro y este» = «Centro»); else the
+  side of TODAY'S line (the `distri_preassign_line` of today's newest zone
+  route, the base line when there is no zone route yet) with the
+  pre-assignment's own geometry, as `try_line` places a new order
+  (projection >= line: «Oeste», else «Centro»). No usable point (confirmed
+  or to confirm): «Sin ubicación». An order may change group during the day
+  when the line moves. The customers' points are read with one search
+  (`res.partner._distri_location_points`, the batched twin of
+  `_distri_location`).
+- «Orden del día»: a button next to the state chips (top of the list in the
+  old design) opens a sheet with the five zones as tags. Any packer
+  (grupo_armador) drags them (pointer events, touch too) or uses ▲▼ and
+  «Guardar orden» (POST /armado/orden-dia, JSON for fetch, form fallback
+  where each ▲▼ saves at once; only the five keys, each once).
+  «Volver al orden automático» drops the choice. Stored in ONE parameter,
+  `distri_pedido.armado_orden_dia` = {"fecha", "orden", "uid"}: it only
+  counts on that Argentina date, so it expires by itself. Every phone gets
+  it at its next refresh (60 s), or at once on the phone that saved it.
+- Default order of the five (nobody chose one today), Argentina weekday:
+  1. Thursday «Plottier – Senillosa», Friday «Centenario»;
+  2. «Centro» and «Oeste», the one with more orders still to pack (para
+     armar + en armado) first; a tie, «Centro» first;
+  3. the other town group(s): Centenario, then Plottier – Senillosa;
+  4. «Sin ubicación» last.
+  Empty groups are not shown. Inside a group: en armado, para armar,
+  armado, as before. «Siguiente pedido» (ui_v2): the same group first, then
+  the following groups in the day's order, then the ones above.
+No new model, no migration. Práctica: add `distri_pedido.armado_zonas` to
+the INSERT list of practica/flags.sql. Tests: test_v129_138_armado_zonas
+(and tests/data/armado_v129_138.js, Node).

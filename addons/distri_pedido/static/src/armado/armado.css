@@ -192,3 +192,20 @@ label.dn-btn{user-select:none}
 .arm-ped__print{margin:-4px 0 4px}
 .arm-recien{display:flex;flex-direction:column;gap:10px;margin:12px 16px 0}
 .arm-recien__t{margin:0;font-size:20px;color:var(--dn-navy)}
+
+/* 19.0.1.129.138: «Orden del día», the zones of today as draggable tags */
+.arm-orden-abrir{align-self:flex-start;width:auto;gap:6px}
+.arm-orden__lista{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.arm-orden__tag{display:flex;align-items:center;gap:8px;min-height:56px;padding:6px 6px 6px 10px;
+  background:var(--dn-card);border:1px solid var(--dn-line);border-radius:var(--dn-r);
+  touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab}
+.arm-orden__tag.arrastrando{border:2px solid var(--dn-navy);box-shadow:var(--dn-shadow-pop);cursor:grabbing;
+  background:var(--dn-tint)}
+.arm-orden__asa{flex:none;font-size:20px;line-height:1;color:var(--dn-muted)}
+.arm-orden__nom{flex:1;min-width:0;font-size:17px;font-weight:800;color:var(--dn-ink);overflow-wrap:anywhere}
+.arm-orden__n{flex:none;font-size:13px;color:var(--dn-muted)}
+.arm-orden__n b{color:var(--dn-ink)}
+.arm-orden__btn{flex:none;width:44px;height:44px;border:1px solid var(--dn-input);border-radius:10px;
+  background:#fff;color:var(--dn-navy);font-size:16px;cursor:pointer}
+.arm-orden__btn:active{background:var(--dn-tint)}
+.arm-orden__btn:disabled{opacity:.35;cursor:default}

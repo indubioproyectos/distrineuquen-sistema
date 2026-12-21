@@ -14,6 +14,7 @@ from odoo.http import request
 from ..models.armado import MAX_BULTOS
 from ..models.bultos_por_unidad import BULTOS_ENTEROS, bultos_a_packs
 from ..models.marca import marca_publica
+from ..models.preasignacion import TOWNS, plain, preassign_on, preassign_paused
 from ..models.res_users import ARMADO_ORDENES, ARMADO_VISTAS
 from .kit import kit_context, staff_nav, ui_v2_on
 from .main import HORA_ARGENTINA, ficha
@@ -38,9 +39,81 @@ MAX_SYNC = 256 * 1024
 
 UTC = ZoneInfo("UTC")
 
+# 19.0.1.129.138: «Armado» by zone of the day, behind this flag (OFF unless "1")
+PARAM_ZONAS = "distri_pedido.armado_zonas"
+# the day's order of the zones, chosen by any packer: one JSON parameter
+# {"fecha": "YYYY-MM-DD" (Argentina), "orden": [keys], "uid": id}; it only
+# counts on that date, so it expires by itself
+PARAM_ORDEN_DIA = "distri_pedido.armado_orden_dia"
+# the zones the «Orden del día» panel orders (Neuquén split by the
+# pre-assignment line, and the towns with a route of their own)
+ZONAS_DIA = ("centro", "oeste", "sin_ubicacion", "centenario", "plottier_senillosa")
+NOMBRES_ZONA = {"centro": "Centro", "oeste": "Oeste", "sin_ubicacion": "Sin ubicación",
+                "centenario": "Centenario", "plottier_senillosa": "Plottier – Senillosa"}
+DETALLES_ZONA = {"centro": "Neuquén · centro y este · encomiendas",
+                 "oeste": "Neuquén · oeste y norte",
+                 "sin_ubicacion": "Neuquén · sin ubicación confirmada en el mapa"}
+# the pre-assignment's lanes: «a» west and north, «b» centre and east
+# (models/preasignacion.py ZONE_LABELS)
+ZONA_DE_CARRIL = {"a": "oeste", "b": "centro"}
+# the town that goes first by default on its delivery day (Argentina weekday)
+PRIMERA_DEL_DIA = {3: "plottier_senillosa", 4: "centenario"}
+
 DIAS = ("Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo")
 MESES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
          "septiembre", "octubre", "noviembre", "diciembre")
+
+
+def armado_zonas_on(env):
+    return str(env["ir.config_parameter"].sudo().get_param(PARAM_ZONAS) or "").strip() == "1"
+
+
+def orden_valido(orden):
+    """The list when it is the five zones of the panel, each once; else None."""
+    if not isinstance(orden, (list, tuple)) or len(orden) != len(ZONAS_DIA):
+        return None
+    if not all(isinstance(k, str) for k in orden) or set(orden) != set(ZONAS_DIA):
+        return None
+    return list(orden)
+
+
+def orden_por_defecto(dia, cuenta):
+    """The day's order when nobody chose one (19.0.1.129.138, owner 21/12):
+    1. the town that delivers that weekday: Thursday «Plottier – Senillosa»,
+       Friday «Centenario»;
+    2. «Centro» and «Oeste», the one with more orders still to pack
+       (para armar + en armado) first; a tie, «Centro» first;
+    3. the other towns' groups (Centenario, then Plottier – Senillosa);
+    4. «Sin ubicación» last.
+    `dia`: date.weekday(); `cuenta`: {zone: orders to pack}."""
+    primera = PRIMERA_DEL_DIA.get(dia)
+    neuquen = sorted(("centro", "oeste"), key=lambda k: (-cuenta.get(k, 0), k != "centro"))
+    pueblos = [k for k in ("centenario", "plottier_senillosa") if k != primera]
+    return ([primera] if primera else []) + neuquen + pueblos + ["sin_ubicacion"]
+
+
+def orden_guardado(env, hoy):
+    """The order a packer chose today, or None (another day's, or broken)."""
+    raw = env["ir.config_parameter"].sudo().get_param(PARAM_ORDEN_DIA) or ""
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        return None
+    if not isinstance(data, dict) or data.get("fecha") != hoy.isoformat():
+        return None
+    return orden_valido(data.get("orden"))
+
+
+def mover_zona(orden, clave, paso):
+    """`orden` with `clave` one place up (paso -1) or down (+1)."""
+    orden = list(orden)
+    if clave not in orden:
+        return orden
+    i = orden.index(clave)
+    j = i + paso
+    if 0 <= j < len(orden):
+        orden[i], orden[j] = orden[j], orden[i]
+    return orden
 
 
 class Armado(http.Controller):
@@ -186,6 +259,80 @@ class Armado(http.Controller):
         ))
 
     def _grupos_por_zona(self, pedidos):
+        """The list's groups, in order (see _armar_grupos)."""
+        return self._armar_grupos(pedidos)[0]
+
+    def _zonas_activas(self, env):
+        """19.0.1.129.138: the list by zone of the day: its flag on, and the
+        pre-assignment on and not paused (its line splits Neuquén)."""
+        return armado_zonas_on(env) and preassign_on(env) and not preassign_paused(env)
+
+    def _armar_grupos(self, pedidos):
+        """(groups, «Orden del día» panel or None).
+
+        Flag off (or the pre-assignment off / paused): by city, exactly as
+        before 19.0.1.129.138, and no panel. On: _grupos_del_dia."""
+        if pedidos and self._zonas_activas(pedidos.env):
+            return self._grupos_del_dia(pedidos)
+        return self._grupos_por_ciudad(pedidos), None
+
+    def _grupos_del_dia(self, pedidos):
+        """19.0.1.129.138 (owner, 21/12/2026): Neuquén split into «Centro»,
+        «Oeste» and «Sin ubicación» by the pre-assignment
+        (`distri.route._preassign_forecast`: the zone route the order is on,
+        else the side of today's line; no usable point: «Sin ubicación»),
+        the parcels in «Centro», Plottier and Senillosa together, Centenario
+        alone. These five go first, in the day's order (the one a packer
+        chose today in «Orden del día», else `orden_por_defecto`); every
+        other city after them, as before. Inside a group: en armado, para
+        armar, armado, as before."""
+        env = pedidos.env
+        dia = self._hoy().weekday()
+        neuquen = env.ref("distri_pedido.zona_neuquen", raise_if_not_found=False)
+        ciudad = pedidos.filtered(
+            lambda p: not p.distri_encomienda and neuquen and p.distri_zona_id == neuquen)
+        pronostico = env["distri.route"]._preassign_forecast(ciudad)
+        por_clave = {clave: [] for clave in ZONAS_DIA}
+        resto = pedidos.browse()
+        for pedido in pedidos:
+            if pedido.distri_encomienda:
+                clave = "centro"
+            elif pedido in ciudad:
+                clave = ZONA_DE_CARRIL.get(pronostico.get(pedido.id), "sin_ubicacion")
+            else:
+                nombre = plain(pedido.distri_zona_id.name)
+                clave = next((g for g, nombres in TOWNS.items() if nombre and nombre in nombres), None)
+            if clave:
+                por_clave[clave].append(pedido)
+            else:
+                resto |= pedido
+        cuenta = {clave: sum(1 for p in lista if p.distri_armado in ("pendiente", "en_armado"))
+                  for clave, lista in por_clave.items()}
+        orden = orden_guardado(env, self._hoy()) or orden_por_defecto(dia, cuenta)
+        orden_estado = {"en_armado": 0, "pendiente": 1, "armado": 2}
+        grupos = []
+        for clave in orden:
+            lista = sorted(por_clave[clave], key=lambda p: orden_estado[p.distri_armado])
+            if not lista:
+                continue
+            if clave in DETALLES_ZONA:
+                hoy = bool(neuquen) and neuquen.reparte_el(dia)
+                detalle = DETALLES_ZONA[clave]
+            else:
+                zonas = env["distri.zona"]
+                for pedido in lista:
+                    zonas |= pedido.distri_zona_id
+                reparten = zonas.filtered(lambda z: z.reparte_el(dia))
+                hoy = bool(reparten)
+                detalle = ("Viaje %s" % reparten[0].viaje if reparten
+                           else "Hoy no reparte · %s" % zonas[:1].dias_texto)
+            grupos.append({"clave": (clave,), "zona": clave, "nombre": NOMBRES_ZONA[clave],
+                           "detalle": detalle, "hoy": hoy, "pedidos": lista})
+        panel = [{"key": clave, "nombre": NOMBRES_ZONA[clave], "n": cuenta[clave]}
+                 for clave in orden]
+        return grupos + self._grupos_por_ciudad(resto), panel
+
+    def _grupos_por_ciudad(self, pedidos):
         """Las zonas que reparten hoy primero, en el orden de los viajes.
 
         Despues las que no reparten hoy, y al final "Sin zona": un cliente
@@ -224,11 +371,15 @@ class Armado(http.Controller):
     # --------------------------------------------------------------- rutas
 
     @http.route("/armado", type="http", auth="user", website=True, sitemap=False)
-    def lista(self, dejado="", terminado="", error_ya="", **kw):
+    def lista(self, dejado="", terminado="", error_ya="", error_orden="", **kw):
         self._exigir_armador()
         pedidos = self._pedidos_del_dia()
+        grupos, orden_dia = self._armar_grupos(pedidos)
         return self._render("distri_pedido.armado_lista", self._base(
-            grupos=self._grupos_por_zona(pedidos),
+            grupos=grupos,
+            # 19.0.1.129.138: the «Orden del día» panel (None: flag off)
+            orden_dia=orden_dia,
+            error_orden=(error_orden or "")[:300] if orden_dia else "",
             cuantos=len(pedidos),
             hoy=self._hoy(),
             dejado=self._dejado(dejado),
@@ -306,8 +457,19 @@ class Armado(http.Controller):
         """19.0.1.129.42: the next order to pack after `pedido`: the first
         «Para armar» of the list (its order: zones of today first) in the
         same zone, else the first one of any zone; None when there is none."""
+        grupos = self._grupos_por_zona(self._pedidos_del_dia())
+        if self._zonas_activas(pedido.env):
+            # 19.0.1.129.138 (by zone of the day): the same group first, then
+            # the following groups in the day's order, then the ones above
+            donde = next((i for i, g in enumerate(grupos)
+                          if any(p.id == pedido.id for p in g["pedidos"])), 0)
+            for grupo in grupos[donde:] + grupos[:donde]:
+                for p in grupo["pedidos"]:
+                    if p.distri_armado == "pendiente" and p.id != pedido.id:
+                        return p
+            return None
         pendientes = []
-        for grupo in self._grupos_por_zona(self._pedidos_del_dia()):
+        for grupo in grupos:
             pendientes += [p for p in grupo["pedidos"]
                            if p.distri_armado == "pendiente" and p.id != pedido.id]
         misma = [p for p in pendientes if p.distri_zona_id == pedido.distri_zona_id]
@@ -732,6 +894,43 @@ class Armado(http.Controller):
             return self._json({"ok": True, "vista": request.env.user.distri_armado_vista,
                                "orden": request.env.user.distri_armado_orden})
         return request.redirect(volver)
+
+    @http.route("/armado/orden-dia", type="http", auth="user", methods=["POST"],
+                sitemap=False)
+    def orden_dia(self, orden="", mover="", automatico="", **post):
+        """19.0.1.129.138: «Orden del día». Any packer saves the order of the
+        zones for today, for every phone (one parameter, PARAM_ORDEN_DIA).
+        `orden`: the five keys of ZONAS_DIA, comma-separated, each once.
+        Without JavaScript the ▲▼ buttons post `mover=<key>:arriba|abajo`
+        and save at once. `automatico=1` goes back to the default order."""
+        if not request.env.user.has_group(GRUPO_ARMADOR):
+            if self._por_fetch():
+                return self._json({"ok": False, "error": "No tenés permiso de armador."}, 403)
+            raise Forbidden()
+        if not self._zonas_activas(request.env):
+            if self._por_fetch():
+                return self._json({"ok": False, "error": "El orden por zonas no está activo."}, 404)
+            raise NotFound()
+        Param = request.env["ir.config_parameter"].sudo()
+        if automatico == "1":
+            Param.set_param(PARAM_ORDEN_DIA, "")
+            nuevo = None
+        else:
+            claves = [c.strip() for c in (orden or "")[:300].split(",")]
+            clave, _sep, hacia = (mover or "").partition(":")
+            if clave and hacia in ("arriba", "abajo"):
+                claves = mover_zona(claves, clave, -1 if hacia == "arriba" else 1)
+            nuevo = orden_valido(claves)
+            if not nuevo:
+                error = "No entendimos el orden de las zonas. Recargá la página y probá de nuevo."
+                if self._por_fetch():
+                    return self._json({"ok": False, "error": error}, 422)
+                return request.redirect("/armado?" + urlencode({"error_orden": error}))
+            Param.set_param(PARAM_ORDEN_DIA, json.dumps({
+                "fecha": self._hoy().isoformat(), "orden": nuevo, "uid": request.env.user.id}))
+        if self._por_fetch():
+            return self._json({"ok": True, "orden": nuevo})
+        return request.redirect("/armado#orden-dia")
 
     @http.route("/armado/pedido/<int:pedido_id>/sync", type="http", auth="user",
                 methods=["POST"], sitemap=False)

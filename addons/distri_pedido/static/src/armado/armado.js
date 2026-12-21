@@ -51,6 +51,26 @@
     mostrar: function (text, words, estado, estadoCard) {
       return words.every(function (w) { return text.indexOf(w) !== -1; }) &&
         (!estado || estado === estadoCard);
+    },
+    // 19.0.1.129.138 «Orden del día»:
+    // - moverZona: the zones' order with `clave` one place up (paso -1) or
+    //   down (+1); unchanged at the ends or for an unknown key (as the
+    //   server's mover_zona);
+    // - posicion: where a dragged tag goes: the number of the other tags
+    //   whose vertical centre is above the pointer.
+    moverZona: function (orden, clave, paso) {
+      var out = orden.slice();
+      var i = out.indexOf(clave);
+      var j = i + paso;
+      if (i < 0 || j < 0 || j >= out.length) { return out; }
+      out[i] = out[j];
+      out[j] = clave;
+      return out;
+    },
+    posicion: function (centros, y) {
+      var i = 0;
+      while (i < centros.length && centros[i] < y) { i += 1; }
+      return i;
     }
   };
   function irDespues(DN, url) {
@@ -569,6 +589,107 @@
     setInterval(refresh, REFRESH);
     document.addEventListener('visibilitychange', function () {
       if (document.visibilityState === 'visible' && Date.now() - last > REFRESH) { refresh(); }
+    });
+    ordenDia(DN, refresh);
+  }
+
+  // 19.0.1.129.138: «Orden del día». The tags are put in the order the list
+  // was last refreshed with (another phone may have changed it) when the
+  // sheet opens; drag (pointer events: mouse and touch) or ▲▼ reorder them
+  // here, «Guardar orden» posts them and refreshes the list at once.
+  function ordenDia(DN, refresh) {
+    var el = DN.$('#orden-dia');
+    var abrir = DN.$('[data-arm-orden-abrir]');
+    if (!el || !abrir) { return; }
+    var sheet = DN.sheet(el);
+    var form = DN.$('form[data-arm-orden-form]', el);
+    var ol = DN.$('[data-arm-orden-lista]', el);
+    var ultimo = null;
+    var drag = null;
+    function tags() { return DN.$$('.arm-orden__tag', ol); }
+    function claves() { return tags().map(function (t) { return t.getAttribute('data-key'); }); }
+    function sync() {
+      form.querySelector('input[name=orden]').value = claves().join(',');
+      var all = tags();
+      all.forEach(function (t, i) {
+        var b = t.querySelectorAll('[data-arm-paso]');
+        b[0].disabled = i === 0;
+        b[1].disabled = i === all.length - 1;
+      });
+    }
+    function pintar(orden) {
+      orden.forEach(function (k) {
+        var t = ol.querySelector('[data-key="' + k + '"]');
+        if (t) { ol.appendChild(t); }
+      });
+      sync();
+    }
+    function desdeLista() {
+      var marcas = DN.$$('#lista [data-arm-orden-actual] [data-key]');
+      marcas.forEach(function (m) {
+        var t = ol.querySelector('[data-key="' + m.getAttribute('data-key') + '"]');
+        var n = t && t.querySelector('.arm-orden__n b');
+        if (n) { n.textContent = m.getAttribute('data-n'); }
+      });
+      if (marcas.length) { pintar(marcas.map(function (m) { return m.getAttribute('data-key'); })); }
+    }
+    sync();
+    abrir.addEventListener('click', function (ev) {
+      ev.preventDefault();
+      desdeLista();
+      sheet.open();
+    });
+    ol.addEventListener('click', function (ev) {
+      var b = ev.target.closest('[data-arm-paso]');
+      if (!b) { return; }
+      ev.preventDefault();
+      var key = b.closest('.arm-orden__tag').getAttribute('data-key');
+      pintar(Armado.moverZona(claves(), key, parseInt(b.getAttribute('data-arm-paso'), 10)));
+      if (b.disabled) {
+        var otro = b.parentNode.querySelector('[data-arm-paso]:not(:disabled)');
+        if (otro) { otro.focus(); }
+      } else { b.focus(); }
+    });
+    ol.addEventListener('pointerdown', function (ev) {
+      var tag = ev.target.closest('.arm-orden__tag');
+      if (!tag || ev.target.closest('button') || (ev.button && ev.button !== 0)) { return; }
+      drag = {tag: tag, id: ev.pointerId};
+      tag.classList.add('arrastrando');
+      if (tag.setPointerCapture) { tag.setPointerCapture(ev.pointerId); }
+      ev.preventDefault();
+    });
+    ol.addEventListener('pointermove', function (ev) {
+      if (!drag || ev.pointerId !== drag.id) { return; }
+      var otros = tags().filter(function (t) { return t !== drag.tag; });
+      var centros = otros.map(function (t) {
+        var r = t.getBoundingClientRect();
+        return r.top + r.height / 2;
+      });
+      var antes = otros[Armado.posicion(centros, ev.clientY)] || null;
+      if (drag.tag.nextElementSibling !== antes) { ol.insertBefore(drag.tag, antes); }
+    });
+    function soltar(ev) {
+      if (!drag || ev.pointerId !== drag.id) { return; }
+      drag.tag.classList.remove('arrastrando');
+      drag = null;
+      sync();
+    }
+    ol.addEventListener('pointerup', soltar);
+    ol.addEventListener('pointercancel', soltar);
+    form.addEventListener('click', function (ev) {
+      var b = ev.target.closest('button[type=submit]');
+      if (b && !b.hasAttribute('data-arm-paso')) { ultimo = b; }
+    });
+    form.addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      var data = new FormData(form);
+      if (ultimo && ultimo.name === 'automatico') { data.append('automatico', '1'); }
+      ultimo = null;
+      DN.api(form.action, {body: data}).then(function () {
+        sheet.close();
+        DN.toast('Listo: el orden del día quedó para todos los armadores.', 'ok');
+        refresh();
+      }, DN.fail);
     });
   }
 
