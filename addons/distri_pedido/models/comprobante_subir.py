@@ -148,7 +148,8 @@ def file_key(raw):
 
 
 def can_upload(user):
-    return bool(user) and not user.share and any(user.has_group(g) for g in UPLOAD_GROUPS)
+    # 19.0.1.129.139: not an external seller (res.users._distri_money_role)
+    return bool(user) and not user.share and user._distri_money_role(UPLOAD_GROUPS)
 
 
 # see any uploaded receipt (not only their own) in «Ver comprobante»

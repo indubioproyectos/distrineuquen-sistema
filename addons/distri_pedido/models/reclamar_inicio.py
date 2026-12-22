@@ -26,6 +26,7 @@ from urllib.parse import quote
 from odoo import api, models
 
 from .comprobante_pendiente import OPEN_STATES, document_of
+from .comprobante_subir import can_upload
 from .reparto_cliente import today_ar
 
 ROLE_ORDER = ("deposito", "reparto", "vendedor")
@@ -130,6 +131,8 @@ class DistriPromisedTransferInicio(models.Model):
             # who claimed and when) and the receipt upload of /comprobantes
             if digits:
                 row["wa_post"] = "/rendiciones/comprobantes/%s/reclamar" % promise.id
-            row["subir_url"] = "/comprobantes?cliente_id=%s" % partner.commercial_partner_id.id
+            # 19.0.1.129.139: never for an external seller (he only sells)
+            if can_upload(self.env.user):
+                row["subir_url"] = "/comprobantes?cliente_id=%s" % partner.commercial_partner_id.id
         return row
 

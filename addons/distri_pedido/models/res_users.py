@@ -17,6 +17,10 @@ PARAM_SELLER_ONLY_ACCOUNTS = "distri_pedido.vendedor_solo_cuentas"
 TIPOS_VENDEDOR = [("interno", "Interno"), ("externo", "Externo")]
 TIPO_VENDEDOR_EDITORS = ("distri_pedido.grupo_administracion", "base.group_system")
 TIPO_VENDEDOR_DENIED = "Solo administración, gerencia o sistemas cambian el tipo de vendedor."
+# 19.0.1.129.139 (owner, 22/12/2026): an external seller only sells; he
+# never collects (neither cash nor transfers), so the seller group alone
+# opens no money screen for him (_distri_money_role)
+SELLER_GROUP = "distri_pedido.grupo_vendedor"
 ARMADO_VISTAS = [("tradicional", "Tradicional"), ("tarjetas", "Tarjetas")]
 ARMADO_ORDENES = [("alfabetico", "Alfabético"), ("secciones", "Por secciones")]
 # the roles named on the «Ajustes» sheet, in this order
@@ -116,6 +120,21 @@ class ResUsers(models.Model):
                 or user.has_group("base.group_system"):
             return False
         return user.has_group("distri_pedido.grupo_vendedor")
+
+    def _distri_money_role(self, groups):
+        """19.0.1.129.139: whether this user has one of `groups` (the roles
+        of a money screen: upload a receipt, credit it, collect). The seller
+        group does not count for an external seller (_distri_is_external_
+        seller): he only sells. Any other group of `groups` still counts (an
+        external seller who is also cashier keeps the cashier's screens)."""
+        self.ensure_one()
+        user = self.sudo()
+        if user.share:
+            return False
+        if any(user.has_group(g) for g in groups if g != SELLER_GROUP):
+            return True
+        return SELLER_GROUP in groups and user.has_group(SELLER_GROUP) \
+            and not user._distri_is_external_seller()
 
     def _distri_chosen_customers(self):
         """The customers of these external sellers: the commercial partners

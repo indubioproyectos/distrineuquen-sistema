@@ -47,10 +47,13 @@ async function main() {
     pill({ state: "zero" }) === "ok|Al día" && pill({ state: "credit" }) === "ok|A favor" &&
     pill({ state: "uncollectible" }) === "neutral|Incobrable";
 
-  const seller = api.menuItems({ can_export: false, can_see_transfers: false, last_load: null }, "all");
+  const seller = api.menuItems({ can_export: false, can_see_transfers: false, can_collect: true, last_load: null }, "all");
   const labels = seller.filter((i) => !i.sep).map((i) => i.label);
   out.menu_seller = labels.join(",") === "Actualizar,Cobro en efectivo,Salir";
-  const admin = api.menuItems({ can_export: true, can_see_transfers: true, last_load: { receipts_until: "x" } }, "italo");
+  // 19.0.1.129.139: an external seller never collects: no «Cobro en efectivo»
+  const externo = api.menuItems({ can_export: false, can_see_transfers: false, can_collect: false, last_load: null }, "all");
+  out.menu_externo = externo.filter((i) => !i.sep).map((i) => i.label).join(",") === "Actualizar,Salir";
+  const admin = api.menuItems({ can_export: true, can_see_transfers: true, can_collect: true, last_load: { receipts_until: "x" } }, "italo");
   const pdf = admin.find((i) => i.label === "Descargar PDF");
   const xls = admin.find((i) => i.label === "Descargar Excel");
   out.menu_admin = !!pdf && pdf.href === "/cuentas/deudores.pdf?seller=italo" && pdf.blank === true &&

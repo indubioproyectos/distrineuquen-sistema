@@ -250,3 +250,4 @@ from . import test_v129_134_inicio_sin_pagos
 from . import test_v129_135_catalogo_rapido
 from . import test_v129_136_mis_ventas_rapido
 from . import test_v129_138_armado_zonas
+from . import test_v129_139_externo_sin_cobros

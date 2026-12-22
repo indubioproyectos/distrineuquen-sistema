@@ -8,7 +8,8 @@ becomes a later check.
 Who credits («Acreditar comprobantes», `can_credit`): cajero, reparto,
 administración contable, vendedores, gerencia and the system administrators. It is a check
 over those groups, not a group of its own: nobody has to be added anywhere
-and grupo_cobros is not needed. Who receives the receipt decides who may
+and grupo_cobros is not needed. 19.0.1.129.139: the seller group does not
+count for an external seller (res.users._distri_money_role). Who receives the receipt decides who may
 credit it (`_distri_credit_flow`):
 
 - «staff»: a receipt the staff uploaded themselves (/comprobantes/subir,
@@ -187,7 +188,9 @@ CREDITED_LEVELS = ("operation", "operation_close", "time", "customer", "bank", "
 
 
 def _in_groups(user, groups):
-    return bool(user) and not user.share and any(user.has_group(g) for g in groups)
+    # 19.0.1.129.139: the seller group does not count for an external seller
+    # (res.users._distri_money_role): he neither credits nor collects
+    return bool(user) and not user.share and user._distri_money_role(groups)
 
 
 def can_credit(user):

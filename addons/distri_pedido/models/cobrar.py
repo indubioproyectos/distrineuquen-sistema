@@ -38,7 +38,8 @@ cobro» on the card).
 
 Who collects (`can_collect`, also who opens /cobro): cajero, reparto,
 vendedor, administración, gerencia and Sistemas, the v126 «Acreditar
-comprobantes» set.
+comprobantes» set. 19.0.1.129.139: never an external seller who has no
+other of those roles (res.users._distri_money_role): he only sells.
 """
 import logging
 from datetime import timedelta
@@ -60,8 +61,9 @@ from .reparto_cliente import today_ar
 _logger = logging.getLogger(__name__)
 
 COLLECT_GROUPS = CREDIT_GROUPS
-COLLECT_DENIED = ("Tu usuario no cobra. Cobran cajeros, repartidores, vendedores, administración, "
-                  "gerencia y Sistemas: si lo necesitás, pedile acceso a administración.")
+COLLECT_DENIED = ("Tu usuario no cobra. Cobran cajeros, repartidores, vendedores internos, "
+                  "administración, gerencia y Sistemas: si lo necesitás, pedile acceso a "
+                  "administración.")
 DESTINATIONS = [("account", "A cuenta"), ("lab", "Factura del sistema"),
                 ("online", "Factura de Online")]
 MAX_TRANSFERS = 5

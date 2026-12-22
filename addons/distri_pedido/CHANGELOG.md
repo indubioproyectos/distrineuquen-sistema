@@ -3518,3 +3518,31 @@ paused — /armado is exactly as before: one group per city.
 No new model, no migration. Práctica: add `distri_pedido.armado_zonas` to
 the INSERT list of practica/flags.sql. Tests: test_v129_138_armado_zonas
 (and tests/data/armado_v129_138.js, Node).
+
+## 19.0.1.129.139
+
+External sellers never collect (owner, 22/12/2026): a seller of type
+«Externo» (res.users distri_tipo_vendedor, e.g. sebastian) only sells; he
+takes neither transfers nor cash. `res.users._distri_money_role(groups)`:
+the seller group does not count for an external seller
+(`_distri_is_external_seller`); any other group of the list still does (an
+external seller who is also cashier, driver, packer or administración keeps
+what that role gives). It backs the three checks of the money screens, so
+every caller follows:
+- `comprobante_subir.can_upload`: «Subir comprobante» (/comprobantes and
+  every /comprobantes/* route, «Compartir con Distri» /comprobantes/
+  compartir) answers 403; its Inicio tile and bottom-bar item, the «Subir
+  comprobantes» of the customer sheet and of /verificacion are not drawn;
+- `acreditar.can_credit` (`_in_groups`): «Acreditar» of an uploaded receipt;
+- `cobrar.can_collect` (= CREDIT_GROUPS): /cobro and its routes (403),
+  «Cobrar» of «Nueva venta» (phone and PC), of the order sheet and of the
+  customer sheet, the backend «Cobrar» wizard, the Inicio tile.
+Entry points that did not ask: «Subir comprobante» of «Mis comprobantes a
+reclamar» on Inicio (models/reclamar_inicio.py) now asks can_upload, and
+«Cobro en efectivo» of the accounts app (cuentas_app.js, three places)
+follows the new `can_collect` of /cuentas/api (app_debtors, app_list).
+Unchanged: «Reclamar por WhatsApp» and «Marcar llegó el comprobante» of
+pending receipts (not a collection). The home-screen app's share target is
+one manifest for everyone: an external seller's share is refused (403).
+No migration. Tests: test_v129_139_externo_sin_cobros (and the adjusted
+test_v129_20_vendedor_externo, tests/data/cuentas_v129_43.js).

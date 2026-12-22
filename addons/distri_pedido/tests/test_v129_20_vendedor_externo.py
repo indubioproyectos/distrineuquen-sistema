@@ -339,6 +339,11 @@ class TestVendedorExterno(HttpCase):
                 Cash.with_user(self.externo).cash_account(partner.id)
         self.assertTrue(Cash.with_user(self.interno).cash_account(self.ajeno.id))
 
+        # 19.0.1.129.139: an external seller alone never collects nor uploads
+        # (test_v129_139_externo_sin_cobros); also a cashier, he keeps both
+        # screens, still limited to his customers
+        self.externo.sudo().group_ids = [Command.link(
+            self.env.ref("distri_pedido.grupo_cajero").id)]
         self.authenticate(self.externo.login, self.externo.login)
         # the page shows the refusal (AccessError is a UserError) and nothing of him
         page = self.url_open("/cobro?cliente=%d" % self.ajeno.id)
@@ -464,9 +469,15 @@ class TestVendedorBloqueadoInicio(HttpCase):
                 self.assertTrue(res.headers["Location"].endswith("/tablero"), url)
             page = self.url_open("/tablero", allow_redirects=False)
             self.assertEqual(page.status_code, 200, seller.login)
-            for href in ('href="/cuentas"', 'href="/mis-ventas"', 'href="/pedido"',
-                         'href="/cobro"', 'href="/comprobantes"'):
+            for href in ('href="/cuentas"', 'href="/mis-ventas"', 'href="/pedido"'):
                 self.assertIn(href, page.text, (seller.login, href))
+            # 19.0.1.129.139: an external seller only sells (no money screens)
+            money = ('href="/cobro"', 'href="/comprobantes"')
+            for href in money:
+                if seller.distri_tipo_vendedor == "externo":
+                    self.assertNotIn(href, page.text, (seller.login, href))
+                else:
+                    self.assertIn(href, page.text, (seller.login, href))
             for href in ('href="/odoo', 'href="/armado"', 'href="/reparto"', 'href="/revisar"',
                          'href="/caja"', 'href="/rutas"', 'href="/deposito"'):
                 self.assertNotIn(href, page.text, (seller.login, href))

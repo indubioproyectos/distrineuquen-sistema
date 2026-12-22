@@ -493,8 +493,9 @@
         (S.showLoad ? "true" : "false") + '">Última carga</button>' : "") +
       // 19.0.1.129.8: only administración, gerencia and sistemas (the API checks again)
       (D && D.can_see_transfers ? '<a class="loadbtn" href="#transferencias">Transferencias</a>' : "") +
-      // 19.0.1.92.0: register a cash payment of any customer (controllers/cobro.py)
-      '<a class="loadbtn" href="/cobro">Cobro en efectivo</a>' +
+      // 19.0.1.92.0: register a cash payment of any customer (controllers/cobro.py);
+      // 19.0.1.129.139: only who collects (never an external seller)
+      (D && D.can_collect ? '<a class="loadbtn" href="/cobro">Cobro en efectivo</a>' : "") +
       // the only way out for a seller locked to this app (distri_pedido.vendedor_solo_cuentas)
       '<a class="loadbtn logout" href="/web/session/logout?redirect=%2Fweb%2Flogin">Salir</a>' +
       "</span></div>";
@@ -614,7 +615,7 @@
       items.push({ href: "/cuentas/deudores.xlsx" + s, label: "Descargar Excel", icon: "download" });
     }
     if (D && D.can_see_transfers) items.push({ href: "#transferencias", label: "Transferencias", icon: "receipt" });
-    items.push({ href: "/cobro", label: "Cobro en efectivo", icon: "cash" });
+    if (D && D.can_collect) items.push({ href: "/cobro", label: "Cobro en efectivo", icon: "cash" });
     if (D && D.last_load) items.push({ id: "cu-lastload", label: "Última carga de comprobantes", icon: "clock" });
     items.push({ sep: true });
     items.push({ href: "/web/session/logout?redirect=%2Fweb%2Flogin", label: "Salir", icon: "logout" });
@@ -1355,7 +1356,7 @@
         " · " + h(D.user) : "") + (S.refreshing ? ' · <span class="upd">actualizando…</span>' : "") + "</span>" +
       '<span class="grow"></span>' +
       (D && D.can_see_transfers ? '<a class="loadbtn" href="#transferencias">Transferencias</a>' : "") +
-      '<a class="loadbtn" href="/cobro">Cobro en efectivo</a>' +
+      (D && D.can_collect ? '<a class="loadbtn" href="/cobro">Cobro en efectivo</a>' : "") +
       '<a class="loadbtn logout" href="/web/session/logout?redirect=%2Fweb%2Flogin">Salir</a></header>';
     var f = '<div class="dfilters"><div class="frow">';
     if (D && D.can_filter_seller) {

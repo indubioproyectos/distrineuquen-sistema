@@ -344,6 +344,13 @@ class DistriAccountApp(models.AbstractModel):
         return scope
 
     @api.model
+    def _app_can_collect(self):
+        """19.0.1.129.139: «Cobro en efectivo» on the app (cobrar.can_collect:
+        never an external seller, who only sells)."""
+        from .cobrar import can_collect
+        return can_collect(self.env.user)
+
+    @api.model
     def _app_hides_distributors(self):
         """Staff without Administración (sellers and drivers) never reach a
         wholesale customer. 19.0.1.115.0 (owner): the drivers too, and
@@ -482,6 +489,9 @@ class DistriAccountApp(models.AbstractModel):
             # 19.0.1.129.8: «Transferencias» (models/cuentas_transferencias.py);
             # the API checks the same groups again
             "can_see_transfers": self._app_can_see_transfers(),
+            # 19.0.1.129.139: «Cobro en efectivo» only for who collects
+            # (cobrar.can_collect: never an external seller); /cobro checks again
+            "can_collect": self._app_can_collect(),
             "seller": seller,
             "zone": (zone or "").strip(),
             "zones": zones,
@@ -676,6 +686,7 @@ class DistriAccountApp(models.AbstractModel):
             "can_filter_seller": scope == "all",
             "can_see_uncollectible": not hide_uncollectible,
             "can_see_transfers": self._app_can_see_transfers(),
+            "can_collect": self._app_can_collect(),
             # «Descargar PDF / Excel»: the «Deudores» report (administración)
             "can_export": self.env.user.has_group(ADMIN_GROUP),
             "zones": sorted(zones) if with_zones else None,
