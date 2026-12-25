@@ -21,7 +21,8 @@ reuses the path that already exists for it, so the records are the same:
                  It never enters route planning nor the depot delivery.
 
 Who: «Mostrador» and «Ya entregado» are for administración (gerencia
-implies it): Gonzalo, Denis and Ale. Sellers get «A armar» and
+implies it): Gonzalo, Denis and Ale. 19.0.1.129.140: «Mostrador» also for a
+cashier with «Venta en el local» (models/venta_local.py). Sellers get «A armar» and
 «Presupuesto»; an external seller only for his own customers (19.0.1.129.20).
 
 Everything is behind the parameter distri_pedido.nueva_venta, OFF by
@@ -86,8 +87,12 @@ def salidas_de(user):
     """The exits this user may choose, in screen order."""
     if not puede_nueva_venta(user):
         return []
+    # 19.0.1.129.140: «Mostrador» also with «Venta en el local»
+    from .venta_local import puede_mostrador
     admin = user.has_group(ADMIN_GROUP)
-    return [key for key, _label, _help in SALIDAS if admin or key not in SALIDAS_ADMIN]
+    return [key for key, _label, _help in SALIDAS
+            if admin or key not in SALIDAS_ADMIN
+            or (key == MOSTRADOR and puede_mostrador(user))]
 
 
 # 19.0.1.129.59 (owner, 27/11/2026: «como podían en Odoo»): administración
@@ -314,8 +319,15 @@ class SaleOrderNuevaVenta(models.Model):
                 "product_uom_qty": float(cantidad),
                 "product_uom_id": unidad_de_venta(plantilla).id,
             }))
-        return self.create({"partner_id": partner.id, "order_line": lineas,
-                            "partner_shipping_id": (entrega or partner).id})
+        valores = {"partner_id": partner.id, "order_line": lineas,
+                   "partner_shipping_id": (entrega or partner).id}
+        from .venta_local import vende_en_local
+        if vende_en_local(self.env.user):
+            # 19.0.1.129.140: the salesperson is who sells, as in a seller's
+            # «A armar» (/pedido); the customer's own could be another seller,
+            # whose orders he does not read
+            valores["user_id"] = self.env.user.id
+        return self.create(valores)
 
     def _distri_nueva_venta_mostrador(self):
         """«Mostrador»: the depot page's «Venta en mostrador» (controllers/

@@ -604,8 +604,9 @@ def reclamar_row(env):
     delivered at the depot with «Lo manda después» (nueva_venta only; None
     when there is nothing or the user cannot open /deposito)."""
     from .deposito import is_depot
+    from ..models.venta_local import vende_en_local
     user = env.user
-    if not is_depot(user):
+    if not (is_depot(user) or vende_en_local(user)):
         return None
     count, total = env["distri.promised.transfer"]._distri_user_summary(user)
     if not count:
@@ -635,7 +636,8 @@ def reclamar_roles(env):
     if user.share or not ui_v2_on(env):
         return set()
     roles = set()
-    if is_depot(user) and nueva_venta_on(env):
+    from ..models.venta_local import vende_en_local
+    if (is_depot(user) or vende_en_local(user)) and nueva_venta_on(env):
         roles.add("deposito")
     if user.has_group("distri_pedido.grupo_reparto") and reparto_v2_on(env):
         roles.add("reparto")

@@ -716,6 +716,9 @@ class DistriCaja(models.Model):
         # closes with that caja, it is not received again
         taken = self._collections_in_a_caja(boxes).payment_id
         boxes = boxes.filtered(lambda b: not (b.payment_ids & taken))
+        # 19.0.1.129.140: «Venta en el local» never takes another cashier's
+        from .venta_local import no_recibe_caja
+        boxes = boxes.filtered(lambda b: not no_recibe_caja(user, b))
         return routes, boxes
 
     def receive_route(self, route, counted, papers=(), no_paper_ok=False, difference_mode="",
@@ -732,6 +735,9 @@ class DistriCaja(models.Model):
                             % route.name)
         if route.kind == "depot" and (route.state == "settled" or route.driver_id == caja.user_id):
             raise UserError("Esa caja no se puede recibir.")
+        from .venta_local import no_recibe_caja
+        if no_recibe_caja(self.env.user, route):
+            raise UserError("Esa caja es de otro cajero.")
         if route.kind == "depot":
             counted_in = self._collections_in_a_caja(route)
             if counted_in:

@@ -142,8 +142,9 @@ class SaleOrderDeposito(models.Model):
     def action_distri_depot_delivery(self):
         """«Entrega en depósito»: opens the wizard."""
         self.ensure_one()
-        _check_admin(self.env)
-        self._distri_check_depot_delivery()
+        # 19.0.1.129.140: or his own counter sale (models/venta_local.py)
+        local = self._distri_exigir_entrega()
+        (self.sudo() if local else self)._distri_check_depot_delivery()
         return {
             "type": "ir.actions.act_window",
             "name": "Venta en mostrador" if self.env.context.get("distri_counter_sale")
@@ -210,7 +211,19 @@ class SaleOrderDeposito(models.Model):
         packing it.
         """
         self.ensure_one()
-        _check_admin(self.env)
+        if self._distri_exigir_mostrador():
+            # 19.0.1.129.140 «Venta en el local» (models/venta_local.py): his
+            # own quotation, at list prices. From here with sudo, which keeps
+            # the user (he packs and signs), as he is neither packer nor
+            # dispatcher; the delivery is checked again as himself
+            self._distri_precios_de_lista()
+            self.sudo()._distri_counter_sale()
+        else:
+            self._distri_counter_sale()
+        return self.with_context(distri_counter_sale=True).action_distri_depot_delivery()
+
+    def _distri_counter_sale(self):
+        """The steps of «Venta en mostrador», already allowed."""
         self._distri_bloquear()
         error = self._distri_counter_sale_bloqueo()
         if error:
@@ -220,6 +233,7 @@ class SaleOrderDeposito(models.Model):
             self.action_confirm()
         # before the packing: writing «armado» triggers the pre-assignment
         self.write({"distri_venta_mostrador": True})
+        self.sudo().distri_mostrador_user_id = self.env.user
         error = self.distri_tomar() or self.distri_terminar(1)
         if error:
             raise UserError(error)
@@ -227,7 +241,6 @@ class SaleOrderDeposito(models.Model):
             raise UserError("No salió la factura: %s" % self.distri_factura_error)
         self.message_post(body="Venta en mostrador%s: %s lo armó completo, tal como se pidió." % (
             " desde una orden ya confirmada" if confirmed else "", self.env.user.name))
-        return self.with_context(distri_counter_sale=True).action_distri_depot_delivery()
 
 
 class DistriDepotDelivery(models.TransientModel):
@@ -393,14 +406,17 @@ class DistriDepotDelivery(models.TransientModel):
             if error:
                 raise UserError(error)
 
-        route = self.env["distri.route"]._depot_route_for(company=order.company_id)
+        # 19.0.1.129.140: a counter sale of «Venta en el local» gets here with
+        # sudo, after its own check (controllers/deposito.py _wizard)
+        su = self.env.su
+        route = self.env["distri.route"]._depot_route_for(company=order.company_id).sudo(su)
         stop = route._add_orders(order)
         if not stop:
             raise UserError("El pedido ya está en las entregas en depósito de hoy.")
         payload = self._visit_payload(stop)
         self.env["distri.sync.event"].sudo()._record_visit(
             stop.sudo(), payload["visit_uuid"], payload, fields.Datetime.now())
-        stop = stop.sudo(False)
+        stop = stop.sudo(su)
         stop.invalidate_recordset()
         stop.no_code_reason = self._no_code_reason()
 

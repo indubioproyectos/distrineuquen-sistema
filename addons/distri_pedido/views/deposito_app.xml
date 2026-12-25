@@ -135,9 +135,8 @@
   <title>Entrega en depósito · Distri Neuquén</title>
   <t t-call="distri_pedido.dn_head"/>
 </head>
-<body class="dp" data-parent="/deposito" data-page="entrega">
+<body class="dp" t-att-data-parent="volver" data-page="entrega">
   <t t-call="distri_pedido.deposito_top">
-    <t t-set="volver" t-value="'/deposito'"/>
     <t t-set="kicker" t-value="'Venta en mostrador' if mostrador else 'Depósito'"/>
     <t t-set="titulo" t-value="'Entrega en depósito'"/>
     <t t-set="sub" t-value="'%s · %s%s' % (order.name, order.partner_id.name, (' · %s %s' % (v.get('parcels'), 'bulto' if v.get('parcels') == 1 else 'bultos')) if v.get('parcels') else '')"/>
@@ -258,9 +257,32 @@
 
       <div class="dp-acts">
         <button type="submit" class="dn-btn dn-btn--lg">Registrar entrega</button>
-        <a class="dn-btn dn-btn--ghost" href="/deposito" data-dn="up">Cancelar</a>
+        <a class="dn-btn dn-btn--ghost" t-att-href="volver" data-dn="up">Cancelar</a>
       </div>
     </form>
+  </main>
+</body>
+</html>
+  </template>
+
+  <!-- 19.0.1.129.140: why «Venta en el local» cannot deliver now (who has the
+       depot role sees it on /deposito) -->
+  <template id="deposito_no_entrega" name="Depósito: no se puede entregar">&lt;!DOCTYPE html&gt;
+<html lang="es">
+<head>
+  <title>Venta en mostrador · Distri Neuquén</title>
+  <t t-call="distri_pedido.dn_head"/>
+</head>
+<body class="dp" t-att-data-parent="volver" data-page="no-entrega">
+  <t t-call="distri_pedido.deposito_top">
+    <t t-set="kicker" t-value="'Venta en mostrador'"/>
+    <t t-set="titulo" t-value="'Entrega en depósito'"/>
+    <t t-set="sub" t-value="''"/>
+  </t>
+  <main class="dn-main">
+    <div class="dp-acts">
+      <a class="dn-btn" t-att-href="volver" data-dn="up">Volver a la venta</a>
+    </div>
   </main>
 </body>
 </html>
@@ -274,9 +296,8 @@
   <title>Mis comprobantes a reclamar · Distri Neuquén</title>
   <t t-call="distri_pedido.dn_head"/>
 </head>
-<body class="dp dn-has-nav dn-wide" data-parent="/deposito" data-page="reclamar">
+<body class="dp dn-has-nav dn-wide" t-att-data-parent="volver" data-page="reclamar">
   <t t-call="distri_pedido.deposito_top">
-    <t t-set="volver" t-value="'/deposito'"/>
     <t t-set="kicker" t-value="'Depósito'"/>
     <t t-set="titulo" t-value="'Mis comprobantes a reclamar'"/>
     <t t-set="sub" t-value="('1 comprobante' if len(rows) == 1 else '%s comprobantes' % len(rows)) if rows else 'Nada para reclamar'"/>

@@ -155,13 +155,15 @@ class NuevaVentaPlanilla(http.Controller):
         (the backend button's own checks, nothing written), else None."""
         from .deposito import is_depot
         user = request.env.user
-        if not is_depot(user):
+        # 19.0.1.129.140: or his own counter sale («Venta en el local»)
+        local = not is_depot(user) and order._distri_mi_mostrador()
+        if not is_depot(user) and not local:
             return None
         try:
-            order._distri_check_depot_delivery()
+            (order.sudo() if local else order)._distri_check_depot_delivery()
         except UserError:
             return None
-        Wizard = request.env["distri.depot.delivery"].with_context(
+        Wizard = request.env["distri.depot.delivery"].sudo(local).with_context(
             default_order_id=order.id, default_counter_sale=True)
         values = Wizard.default_get(["order_id", "counter_sale", "parcels", "order_amount",
                                      "previous_debt"])

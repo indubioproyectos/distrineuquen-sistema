@@ -3546,3 +3546,32 @@ pending receipts (not a collection). The home-screen app's share target is
 one manifest for everyone: an external seller's share is refused (403).
 No migration. Tests: test_v129_139_externo_sin_cobros (and the adjusted
 test_v129_20_vendedor_externo, tests/data/cuentas_v129_43.js).
+
+## 19.0.1.129.140
+
+«Venta en el local» (owner, 25/12/2026): who is not administración sells at
+the counter, into his own caja (models/venta_local.py). New group
+`grupo_venta_local` with a privilege of its own (security/grupos.xml): it
+adds to the user's roles, implies none and nobody has it on update. It works
+together with «Vendedor» (which opens «Nueva venta») and «Cajero» (the caja);
+without «Cajero» it opens nothing.
+- «Nueva venta» (phone and PC) shows him the exit «Mostrador», never «Ya
+  entregado», prices, lists nor «Producto nuevo». The sale takes him as
+  salesperson, as a seller's «A armar» does.
+- `action_distri_counter_sale`: only a quotation he created, not yet
+  confirmed, with his «Caja del día» open; it is repriced with the customer's
+  list first. The packing, remito and invoice then run with sudo (same user).
+- `distri_mostrador_user_id` (new column, no access outside sudo): who made
+  the counter sale. /deposito/entrega/<id> and `action_distri_depot_delivery`
+  let him deliver only those; the rest of /deposito, /deposito/mostrador and
+  /pedidos/<id>/cobrar stay for administración (403).
+- The cash enters his open caja in the same request, instead of at the next
+  visit to /caja, so no other cashier can receive it. He does not receive
+  the box of another cashier («Recibir plata»); drivers' settlements and the
+  boxes of who is not a cashier stay as for any cashier.
+- «Mis comprobantes a reclamar» (/deposito/reclamar and the Inicio block):
+  also for him, always only his own.
+A cashier without administración already had his own caja (open, count,
+close); only the counter sale was missing. Administración and the users
+without the group: no change. No migration.
+Tests: test_v129_140_venta_local.

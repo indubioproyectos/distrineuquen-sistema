@@ -135,6 +135,9 @@ def _cobrar(order):
             motivo = exc.args[0] if exc.args else str(exc)
         else:
             return {"url": "/deposito/entrega/%s" % o.id, "kind": "", "down": True}
+    if not depot and not entregado and order._distri_mi_mostrador():
+        # 19.0.1.129.140: his own counter sale («Venta en el local»)
+        return {"url": "/deposito/entrega/%s?mostrador=1&nv=1" % o.id, "kind": "", "down": True}
     if a_cuenta:
         return a_cuenta
     if not (depot or can_collect(user)):

@@ -140,6 +140,7 @@ from . import ubicacion
 from . import documentos
 from . import caja_gerencia
 from . import caja_reposicion
+from . import venta_local
 from . import ruta_sugerida
 from . import preasignacion
 from . import encomienda_reparto

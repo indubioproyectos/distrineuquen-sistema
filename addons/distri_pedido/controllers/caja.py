@@ -281,7 +281,11 @@ class Caja(http.Controller):
         caja = self._caja()
         if not caja:
             return request.redirect("/caja", 303)
-        return self._reception(caja, self._route(route_id))
+        route = self._route(route_id)
+        from ..models.venta_local import no_recibe_caja
+        if no_recibe_caja(request.env.user, route):
+            raise NotFound()
+        return self._reception(caja, route)
 
     def _reception(self, caja, route, error="", field="", form=None, status=200):
         expenses = route.expense_ids.filtered(lambda e: e.state != "cancelled") \
@@ -637,6 +641,10 @@ class Caja(http.Controller):
             row["ver"] = row["ver"] if ver else ""
             row["cobrar"] = ("/deposito/entrega/%s" % row["id"]
                              if depot and row["kind"] == "sin_entregar" else "")
+            # 19.0.1.129.140: his own counter sale («Venta en el local»)
+            if not depot and row["kind"] == "sin_entregar" \
+                    and env["sale.order"].browse(row["id"])._distri_mi_mostrador():
+                row["cobrar"] = "/deposito/entrega/%s?mostrador=1&nv=1" % row["id"]
             # 19.0.1.129.102: a sale already paid only waits for its delivery
             row["cobrar_label"] = "Entregar" if row.get("cobrada") else "Cobrar"
         return rows

@@ -65,6 +65,7 @@ from ..models.deposito import (
 from ..models.deposito_acreditar import depot_credit_text
 from ..models.reparto import DEPOT_RECEIPT_ANSWERS, DEPOT_TO_CASHIER, _money
 from ..models.reparto_cliente import today_ar
+from ..models.venta_local import vende_en_local
 from .caja import _dia, _firmado, _dif_class, _hora
 from .kit import depot_nav, kit_context
 from .tablero import wants_tablero
@@ -121,6 +122,34 @@ class Deposito(http.Controller):
         if not is_depot(user):
             raise Forbidden()
         return user
+
+    def _check_entrega(self, order_id):
+        """19.0.1.129.140: the delivery form, for the depot role (any order)
+        and for «Venta en el local» (only the counter sale he made). Returns
+        (order, whether it is the second case); the model checks again
+        (sale.order._distri_exigir_entrega)."""
+        user = request.env.user
+        if is_depot(user):
+            return self._order(order_id), False
+        if not vende_en_local(user):
+            raise Forbidden()
+        order = self._order(order_id)
+        if not order._distri_mi_mostrador():
+            raise Forbidden()
+        return order, True
+
+    def _check_reclamar(self):
+        """19.0.1.129.140: «Mis comprobantes a reclamar» lists and takes only
+        the user's own, so also for «Venta en el local»."""
+        user = request.env.user
+        return user if vende_en_local(user) else self._check()
+
+    def _wizard(self, order, context):
+        """The delivery wizard. «Venta en el local» has no access to it: with
+        sudo (the user stays the same), only after _delivery_action let this
+        order through."""
+        return request.env["distri.depot.delivery"].sudo(
+            order._distri_mi_mostrador()).with_context(context)
 
     def _by_fetch(self):
         return request.httprequest.headers.get("X-Distri-Fetch") == "1"
@@ -296,14 +325,20 @@ class Deposito(http.Controller):
 
     def _entrega(self, order, mostrador=False, error="", form=None, status=200, nv=False):
         from .fichas import agregar_url
+        # 19.0.1.129.140: who has no /deposito goes back to the sale
+        local = order._distri_mi_mostrador()
+        volver = "/nueva-venta/hecho/%s?mostrador=1" % order.id if local else "/deposito"
         try:
             action = self._delivery_action(order, mostrador)
         except (UserError, AccessError) as exc:
+            if status == 200 and local:
+                return self._render("distri_pedido.deposito_no_entrega", {
+                    "volver": volver, "error": _error_text(exc)})
             if status == 200:
                 return request.redirect("/deposito?" + urlencode({"aviso": _error_text(exc)}), 303)
             action = {"context": {"default_order_id": order.id,
                                   "default_counter_sale": bool(mostrador)}}
-        Wizard = request.env["distri.depot.delivery"].with_context(action["context"])
+        Wizard = self._wizard(order, action["context"])
         # order_id and counter_sale must be asked for: the wizard's
         # default_get computes the amounts from them
         values = Wizard.default_get(["order_id", "counter_sale", "parcels", "order_amount",
@@ -324,7 +359,7 @@ class Deposito(http.Controller):
         paid, transfer = self._typed_paid(form)
         mode = form.get("modo_efectivo") if form.get("modo_efectivo") in dict(CASH_MODES) else False
         return self._render("distri_pedido.deposito_entrega", {
-            "order": order, "mostrador": bool(mostrador), "v": values,
+            "order": order, "mostrador": bool(mostrador), "v": values, "volver": volver,
             "saldo": saldo,
             # 19.0.1.129.121: credit he already had paid it (models/saldo_a_favor.py)
             "saldo_a_favor": order._distri_saldo_a_favor(),
@@ -372,10 +407,10 @@ class Deposito(http.Controller):
     @http.route("/deposito/entrega/<int:order_id>", type="http", auth="user", methods=["GET"],
                 sitemap=False)
     def entrega_page(self, order_id, mostrador="", nv="", **kw):
-        self._check()
+        order, local = self._check_entrega(order_id)
         if not installed(request.env):
             return self._not_yet()
-        return self._entrega(self._order(order_id), mostrador=mostrador == "1",
+        return self._entrega(order, mostrador=local or mostrador == "1",
                              nv=self._back_to_nv(nv))
 
     def _back_to_nv(self, nv):
@@ -414,9 +449,8 @@ class Deposito(http.Controller):
     @http.route("/deposito/entrega/<int:order_id>", type="http", auth="user", methods=["POST"],
                 sitemap=False)
     def entrega(self, order_id, mostrador="", nv="", **kw):
-        self._check()
-        order = self._order(order_id)
-        mostrador = mostrador == "1"
+        order, local = self._check_entrega(order_id)
+        mostrador = local or mostrador == "1"
         nv = self._back_to_nv(nv) and mostrador
         form = self._form()
         answers, files, results = dict(form), [], []
@@ -437,9 +471,12 @@ class Deposito(http.Controller):
             with request.env.cr.savepoint():
                 action = self._delivery_action(order, mostrador)
                 context = dict(action["context"], **({CTX_UPLOAD: True} if files else {}))
-                Wizard = request.env["distri.depot.delivery"].with_context(context)
+                Wizard = self._wizard(order, context)
                 wizard = Wizard.create(self._wizard_values(order, answers, mostrador))
                 wizard.action_confirm()
+                if local:
+                    # 19.0.1.129.140: the cash, in his own caja at once
+                    order._distri_a_mi_caja()
                 if files:
                     results = request.env["distri.whatsapp.message"]._distri_depot_upload(
                         order, files, amount=wizard.transfer_amount)
@@ -454,7 +491,7 @@ class Deposito(http.Controller):
                 message += " " + credit
         elif answers.get("comprobante") == LATER_ANSWER and self._v137():
             message += " El comprobante queda a tu cargo hasta que llegue."
-        if nv:
+        if nv or local:
             return self._done("/nueva-venta/hecho/%s?mostrador=1" % order.id)
         return self._done("/deposito", message)
 
@@ -540,6 +577,7 @@ class Deposito(http.Controller):
         return self._render("distri_pedido.deposito_reclamar", {
             "rows": rows, "total": sum(r["importe"] for r in rows),
             "ok": ok[:300], "error": error,
+            "volver": "/deposito" if is_depot(user) else "/tablero",
             "nav": depot_nav(request.env, "entregas"),
         }, status=status)
 
@@ -549,7 +587,7 @@ class Deposito(http.Controller):
         name (nueva_venta only)."""
         if not self._v137():
             raise NotFound()
-        self._check()
+        self._check_reclamar()
         if not installed(request.env):
             return self._not_yet()
         return self._reclamar(ok=ok)
@@ -561,7 +599,7 @@ class Deposito(http.Controller):
         the delivery (it names the order, so it resolves that one)."""
         if not self._v137():
             raise NotFound()
-        user = self._check()
+        user = self._check_reclamar()
         promise = request.env["distri.promised.transfer"].sudo().browse(promise_id).exists()
         if not promise:
             raise NotFound()

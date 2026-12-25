@@ -1253,7 +1253,9 @@ class NuevaVenta(http.Controller):
             lambda m: m.move_type == "out_invoice" and m.state == "posted")
         debe = sum(facturas.mapped("amount_residual"))
         pasos = {}
-        if not entregado and is_depot(user):
+        # 19.0.1.129.140: or his own counter sale («Venta en el local»)
+        if not entregado and (is_depot(user)
+                              or request.env["sale.order"].browse(o.id)._distri_mi_mostrador()):
             pasos["entregar"] = "/deposito/entrega/%s?mostrador=1&nv=1" % o.id
         if debe > 0.005 and can_collect(user):
             pasos["cobrar"] = "/cobro?" + urlencode({"cliente": o.partner_id.commercial_partner_id.id})

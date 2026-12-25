@@ -67,6 +67,25 @@
       <field name="user_ids" eval="[(4, ref('base.user_admin'))]"/>
     </record>
 
+    <!-- 19.0.1.129.140 (owner, 25/12/2026): «Venta en el local», the counter
+         sale of who is not administración, into his own caja
+         (models/venta_local.py). A privilege of its own, so it adds to the
+         user's roles; it needs «Vendedor» and «Cajero» and implies neither.
+         Nobody has it: it is given by hand. -->
+    <record id="privilegio_venta_local" model="res.groups.privilege">
+      <field name="name">Venta en el local</field>
+      <field name="category_id" ref="categoria_distri"/>
+      <field name="sequence">45</field>
+      <field name="description">Quién vende en mostrador sin ser de administración, con su propia caja.</field>
+    </record>
+
+    <record id="grupo_venta_local" model="res.groups">
+      <field name="name">Venta en el local</field>
+      <field name="privilege_id" ref="privilegio_venta_local"/>
+      <field name="sequence">10</field>
+      <field name="comment">Vende en «Mostrador» de «Nueva venta»: arma, factura, entrega y cobra sus propias ventas, a precio de lista, con su caja abierta. Funciona junto con Vendedor y Cajero. No da contabilidad, precios ni las cajas de otros.</field>
+    </record>
+
     <record id="grupo_gerencia" model="res.groups">
       <field name="name">Gerencia</field>
       <field name="privilege_id" ref="privilegio_distri"/>
