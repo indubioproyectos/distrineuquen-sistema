@@ -127,6 +127,13 @@ docker exec -i "$ID-db" pg_restore -U odoo --no-owner --no-privileges --exit-on-
 # uninstalled here (only in this throwaway copy)
 docker exec "$ID-db" psql -U odoo -d probar -qc \
   "UPDATE ir_module_module SET state = 'uninstalled' WHERE name = 'distri_practica'"
+# two parameters of the sanitized copy differ from production and change what
+# the pages answer: the practice flag (/proyecto links to itself) and the
+# «reset password» switch, blanked by the sanitizer's secrets rule because of
+# its name. As in production, only in this throwaway copy
+docker exec "$ID-db" psql -U odoo -d probar -v ON_ERROR_STOP=1 -qc \
+  "DELETE FROM ir_config_parameter WHERE key = 'distri_practica.activo';
+   UPDATE ir_config_parameter SET value = 'True' WHERE key = 'auth_signup.reset_password'"
 
 echo "4/6 carpeta de datos descartable ($ID-data)"
 docker volume create "$ID-data" >/dev/null

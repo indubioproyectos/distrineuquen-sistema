@@ -1627,6 +1627,9 @@ class TestCobros(RepartoMixin, AccountTestInvoicingCommon):
         self.assertTrue(card.confirmed_without_receipt)
 
     def test_migration_flags_the_past_confirmed_without_receipt(self):
+        # on a copy of the lab, its own past cards (their receipts are not in the
+        # sanitized copy) are flagged first, so the count below is only ours
+        self.Collection._flag_confirmed_without_receipt()
         self._receipt("5491100000000", datetime(2026, 9, 24, 20, 0),
                       caption="Comprobante del pedido. Operación 900000000004"
                       ).distri_partner_id = self.other
