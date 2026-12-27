@@ -3575,3 +3575,6 @@ A cashier without administración already had his own caja (open, count,
 close); only the counter sale was missing. Administración and the users
 without the group: no change. No migration.
 Tests: test_v129_140_venta_local.
+
+19.0.1.129.141: «Orden del día» of Armado shows «0 para armar» for a zone
+with nothing to pack (QWeb dropped the zero and the count went blank).

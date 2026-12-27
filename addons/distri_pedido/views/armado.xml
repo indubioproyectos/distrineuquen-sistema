@@ -83,9 +83,10 @@
       </section>
     </t>
     <!-- 19.0.1.129.138: the day's order of the zones, refreshed with the
-         list: «Orden del día» (outside #lista) reads it when it opens -->
+         list: «Orden del día» (outside #lista) reads it when it opens.
+         str(): QWeb drops an attribute whose value is 0 -->
     <div t-if="orden_dia" hidden="hidden" data-arm-orden-actual="">
-      <span t-foreach="orden_dia" t-as="z" t-att-data-key="z['key']" t-att-data-n="z['n']"/>
+      <span t-foreach="orden_dia" t-as="z" t-att-data-key="z['key']" t-att-data-n="str(z['n'])"/>
     </div>
   </template>
 
