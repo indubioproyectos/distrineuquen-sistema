@@ -48,7 +48,8 @@ SELECT p.id,
        row_number() OVER (ORDER BY p.id) AS n,
        upper(substring(p.name FROM '^\s*(ZC|C|X|Y|Z|W|S)\s*-')) AS pref,
        coalesce(nullif(trim(p.city), ''), 'Neuquén') AS town,
-       lower(trim(regexp_replace(p.name, '^\s*(ZC|C|X|Y|Z|W|S)\s*-\s*', '', 'i'))) AS orig
+       lower(trim(regexp_replace(p.name, '^\s*(ZC|C|X|Y|Z|W|S)\s*-\s*', '', 'i'))) AS orig,
+       CASE WHEN p.street ~ '\d' THEN lower(trim(p.street)) END AS orig_street
 FROM res_partner p
 WHERE p.id NOT IN (SELECT partner_id FROM res_company WHERE partner_id IS NOT NULL)
   AND p.id NOT IN (SELECT partner_id FROM res_users WHERE share IS NOT TRUE AND partner_id IS NOT NULL)
@@ -89,6 +90,10 @@ FROM anon a, res_partner c WHERE a.id = p.id AND c.id = coalesce(p.commercial_pa
 -- `orig` are the names before this run; on a second run they are the
 -- anonymized ones, so it stays idempotent.
 CREATE TEMP TABLE orig_names AS SELECT DISTINCT orig FROM anon WHERE length(orig) >= 8;
+-- names and street addresses: a typed product line may carry either
+DROP TABLE IF EXISTS pg_temp.orig_texts;
+CREATE TEMP TABLE orig_texts AS SELECT orig AS val FROM orig_names
+  UNION SELECT orig_street FROM anon WHERE length(orig_street) >= 8;
 UPDATE account_payment SET memo = 'Pago ' || id WHERE memo IS NOT NULL AND memo <> 'Pago ' || id;
 UPDATE account_move SET ref = NULL WHERE ref IS NOT NULL AND move_type = 'entry';
 UPDATE account_move m SET ref = 'Ref. ' || m.id WHERE m.ref IS NOT NULL
@@ -107,7 +112,8 @@ UPDATE distri_cuenta_movimiento m SET concepto = 'Movimiento (texto borrado en p
   AND EXISTS (SELECT 1 FROM orig_names o WHERE position(o.orig IN lower(m.concepto)) > 0);
 -- 19.0.1.129.127: «Detalle» copied from the Online invoice notes. Many start with
 -- the AgilPedido greeting (real name and delivery address): keep only product
--- lines («N x …») and totals; any other line becomes a placeholder.
+-- lines («N x …») and totals; any other line becomes a placeholder, and so does
+-- a product line that quotes a customer's name or address (26/12/2026).
 DO $$ BEGIN
   IF EXISTS (SELECT 1 FROM information_schema.columns
              WHERE table_name = 'distri_cuenta_movimiento' AND column_name = 'detalle') THEN
@@ -115,6 +121,7 @@ DO $$ BEGIN
       SELECT string_agg(CASE WHEN (t.ln ~* '^\s*([-*•]\s*)?\d+([.,]\d+)?\s*x\s' OR t.ln ~* '^\s*total\M'
                                    OR btrim(t.ln) = '')
                               AND t.ln !~* '(siguiente pedido|\msoy\M|\mhacia\M)'
+                              AND NOT EXISTS (SELECT 1 FROM orig_texts o WHERE position(o.val IN lower(t.ln)) > 0)
                              THEN t.ln ELSE '(texto borrado en práctica)' END, E'\n' ORDER BY t.ord)
       FROM regexp_split_to_table(m.detalle, E'\n') WITH ORDINALITY AS t(ln, ord))
       WHERE m.detalle IS NOT NULL;
@@ -247,6 +254,37 @@ UPDATE distri_parcel SET ocr_text = NULL WHERE ocr_text IS NOT NULL;
 UPDATE distri_route_stop SET not_delivered_reason = 'Motivo (texto borrado en práctica)'
   WHERE not_delivered_reason IS NOT NULL;
 UPDATE mail_activity SET feedback = NULL WHERE feedback IS NOT NULL;
+-- 26/12/2026: free text of the newer versions. verificar.sh flagged credit_mark,
+-- the guides' OCR and the parcel recipient; the others hold the same kind of
+-- typed or generated text (payers, reasons, file names) and are blanked before
+-- a customer shows up in them. Columns a version does not have are skipped.
+DO $$
+DECLARE r record;
+BEGIN
+  FOR r IN
+    SELECT c.table_name, c.column_name
+    FROM (VALUES
+      ('distri_mp_collection', 'credit_mark'), ('distri_parcel_guide', 'ocr_text'),
+      ('distri_parcel', 'recipient'), ('distri_parcel', 'comment'),
+      ('distri_cobro', 'memo'), ('distri_cobro', 'note'),
+      ('distri_cuenta_movimiento', 'distri_owed_note'), ('distri_owed_allocation', 'reason'),
+      ('distri_mp_anomaly', 'detail'), ('distri_mp_anomaly', 'review_note'),
+      ('distri_mp_audit', 'summary'), ('distri_credit_summary', 'text'),
+      ('distri_promised_transfer_history', 'cause'), ('distri_route_credit', 'note'),
+      ('distri_caja', 'opening_note'), ('distri_caja_cierre', 'reason'),
+      ('distri_supplier_payment', 'receipt_filename'),
+      ('distri_receipt_upload_attempt', 'file_name')
+    ) AS t(table_name, column_name)
+    JOIN information_schema.columns c USING (table_name, column_name)
+    JOIN information_schema.tables b ON b.table_schema = c.table_schema AND b.table_name = c.table_name
+    WHERE c.table_schema = 'public' AND b.table_type = 'BASE TABLE'
+      AND c.data_type IN ('character varying', 'text')
+  LOOP
+    EXECUTE format('UPDATE %I SET %I = %L WHERE %I IS NOT NULL AND %I <> %L',
+                   r.table_name, r.column_name, 'Texto borrado en práctica',
+                   r.column_name, r.column_name, 'Texto borrado en práctica');
+  END LOOP;
+END $$;
 -- draft-sale screen state (JSON with the typed customer data) and the typed shop/contact names
 UPDATE sale_order SET distri_borrador_datos = NULL, distri_comercio = NULL, distri_contacto_nombre = NULL
   WHERE distri_borrador_datos IS NOT NULL OR distri_comercio IS NOT NULL OR distri_contacto_nombre IS NOT NULL;
