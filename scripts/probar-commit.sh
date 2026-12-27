@@ -90,7 +90,9 @@ fi
 mkdir -p "$STAMPS" && chmod 700 "$LAB/run" "$STAMPS"
 SRC=
 cleanup() {
-  docker rm -f "$ID-odoo" "$ID-db" >/dev/null 2>&1 || true
+  # -v: the Postgres image declares an anonymous volume; without it every run
+  # left one behind (188 volumes, 74 GB on 26/12/2026)
+  docker rm -f -v "$ID-odoo" "$ID-db" >/dev/null 2>&1 || true
   docker network rm "$ID-net" >/dev/null 2>&1 || true
   docker volume rm "$ID-data" >/dev/null 2>&1 || true
   [[ -n "$SRC" ]] && rm -rf "$SRC"
