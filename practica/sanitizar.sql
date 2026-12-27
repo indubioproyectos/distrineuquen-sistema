@@ -57,14 +57,16 @@ WHERE p.id NOT IN (SELECT partner_id FROM res_company WHERE partner_id IS NOT NU
                    WHERE model = 'res.partner' AND module NOT IN ('__export__', '__import__'))
   AND p.distri_generic_kind IS NULL;
 
+-- fake phones start at 555-5000: the module's tests type 555-0101, 555-0142…
+-- and a customer holding the same number changes what they find
 UPDATE res_partner p SET
   name = CASE WHEN a.pref IS NOT NULL THEN a.pref || '-Cliente ' || lpad(a.n::text, 4, '0')
               ELSE 'Cliente ' || lpad(a.n::text, 4, '0') || ' - ' || a.town END,
   email = NULL, email_normalized = NULL,
-  phone = CASE WHEN p.phone IS NULL OR p.phone = '' THEN NULL ELSE '299 555-' || lpad(a.n::text, 4, '0') END,
-  phone_sanitized = CASE WHEN p.phone IS NULL OR p.phone = '' THEN NULL ELSE '+549299555' || lpad(a.n::text, 4, '0') END,
+  phone = CASE WHEN p.phone IS NULL OR p.phone = '' THEN NULL ELSE '299 555-' || (5000 + a.n) END,
+  phone_sanitized = CASE WHEN p.phone IS NULL OR p.phone = '' THEN NULL ELSE '+549299555' || (5000 + a.n) END,
   distri_whatsapp = CASE WHEN p.distri_whatsapp IS NULL OR p.distri_whatsapp = '' THEN NULL
-                         ELSE '549299555' || lpad(a.n::text, 4, '0') END,
+                         ELSE '549299555' || (5000 + a.n) END,
   vat = CASE WHEN p.vat IS NULL OR p.vat = '' THEN NULL
              WHEN regexp_replace(p.vat, '\D', '', 'g') ~ '^\d{11}$'
                THEN pg_temp.cuit('20' || lpad((90000000 + a.n)::text, 8, '0'))
