@@ -7,7 +7,8 @@
 # No filestore: attachments are already in the hourly restic copy and in the
 # daily backups-auto, and copying 850 MB per change filled the disk.
 # Keeps the manual backups of the last KEEP_DAYS=7 days; older ones are
-# removed, except the go-live cut (*-corte-*).
+# removed, except the go-live cut (*-corte-*) and any backup holding a file
+# named .conservar (keep: touch <dir>/.conservar; release: delete that file).
 set -euo pipefail
 umask 077
 MOTIVO=${1:?usage: respaldo-antes.sh <motivo>}
@@ -28,6 +29,7 @@ mv "$TMP" "$DIR" && chmod 700 "$DIR" && chmod 600 "$DIR/$DB.dump"
 trap - EXIT
 echo "respaldo: $DIR ($(du -h "$DIR/$DB.dump" | cut -f1))"
 
-# rotation: manual backups older than KEEP_DAYS, never the go-live cut
+# rotation: manual backups older than KEEP_DAYS, never the go-live cut nor
+# the ones marked with .conservar
 find "$DEST" -mindepth 1 -maxdepth 1 -type d -name '20??-??-??-*' ! -name '*-corte-*' \
-  -mtime +"$KEEP_DAYS" -print -exec rm -rf {} +
+  -mtime +"$KEEP_DAYS" ! -exec test -e '{}/.conservar' \; -print -exec rm -rf {} +
